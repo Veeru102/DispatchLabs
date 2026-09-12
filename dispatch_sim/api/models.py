@@ -12,7 +12,13 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from dispatch_sim.api.presets import CITY_PRESETS, DEFAULT_CITY, get_city
-from dispatch_sim.config import ScenarioConfig, StrategyName, TravelModelName, WorldName
+from dispatch_sim.config import (
+    ScenarioConfig,
+    StrategyName,
+    TravelModelName,
+    WorldName,
+)
+from dispatch_sim.demand import DEFAULT_DEMAND, DemandName
 from dispatch_sim.travel import DEFAULT_TRAVEL_MODEL
 from dispatch_sim.travel.haversine import DEFAULT_SPEED_MS
 from dispatch_sim.world import DEFAULT_WORLD
@@ -49,6 +55,9 @@ class SimulationRequest(BaseModel):
     #: a straight-line run on road-network geography is the baseline that makes the
     #: road-vs-straight comparison paired rather than also a different-orders comparison.
     world: WorldName = DEFAULT_WORLD
+    #: Uniform or clustered demand. The profile itself is not exposed: the point of the
+    #: control is to switch workloads, not to tune one.
+    demand: DemandName = DEFAULT_DEMAND
     dasher_speed_ms: float = Field(default=DEFAULT_SPEED_MS, gt=0, le=MAX_SPEED_MS)
     #: Record how the H3 ring search behaved, for the h3_greedy overlay. Off by default: it
     #: costs allocation per query and is only useful when something is going to draw it.
@@ -98,6 +107,7 @@ class SimulationRequest(BaseModel):
             batch_window_seconds=self.batch_window_seconds,
             travel_model=self.travel_model,
             world=self.world,
+            demand=self.demand,
             city=self.city,
             dasher_speed_ms=self.dasher_speed_ms,
         )

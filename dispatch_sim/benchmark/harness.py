@@ -57,6 +57,7 @@ class RunSpec:
     travel_model: str = "haversine"
     world: str = "uniform_box"
     city: str | None = None
+    demand: str = "uniform"
 
     def to_config(self, bounds: AreaBounds | None = None) -> ScenarioConfig:
         if bounds is None:
@@ -72,6 +73,7 @@ class RunSpec:
             travel_model=self.travel_model,  # type: ignore[arg-type]
             world=self.world,  # type: ignore[arg-type]
             city=self.city,
+            demand=self.demand,  # type: ignore[arg-type]
         )
 
 

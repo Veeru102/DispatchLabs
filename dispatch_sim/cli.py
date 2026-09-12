@@ -49,6 +49,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="override where dashers and orders are placed",
     )
     p.add_argument(
+        "--demand",
+        choices=["uniform", "clustered"],
+        help="override how orders are distributed over the world",
+    )
+    p.add_argument(
         "--city",
         help="city whose road graph to use (required for --travel-model road / --world road)",
     )
@@ -165,6 +170,7 @@ def main(argv: list[str] | None = None) -> int:
         strategy=args.strategy,
         travel_model=args.travel_model,
         world=args.world,
+        demand=args.demand,
         city=args.city,
         dasher_speed_ms=args.dasher_speed_ms,
     )

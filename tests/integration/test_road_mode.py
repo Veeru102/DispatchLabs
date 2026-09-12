@@ -180,6 +180,22 @@ def test_road_and_straight_line_runs_share_their_geography() -> None:
     )
 
 
+def test_clustered_road_and_straight_line_runs_share_their_geography() -> None:
+    """The same pairing must survive the demand layer: hotspots come from the seed and the
+    world, not from the travel model, so both arms still place every order identically."""
+    road = SimulationEngine.from_config(_config(demand="clustered")).run()
+    straight = SimulationEngine.from_config(
+        _config(demand="clustered", travel_model="haversine")
+    ).run()
+    assert [o["pickup_location"] for o in road.orders] == [
+        o["pickup_location"] for o in straight.orders
+    ]
+    assert [o["dropoff_location"] for o in road.orders] == [
+        o["dropoff_location"] for o in straight.orders
+    ]
+    assert road.stats["demand"] == straight.stats["demand"]
+
+
 def test_every_trip_the_engine_schedules_is_routable() -> None:
     """An unroutable leg would surface as an infinite travel time and an event scheduled at
     the end of the universe, so the graph's strong connectivity has to hold in practice."""

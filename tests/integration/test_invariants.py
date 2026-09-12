@@ -124,6 +124,12 @@ def assert_invariants(result: RunResult, config: ScenarioConfig) -> None:
         ("instant batch window", {"batch_window_seconds": 0.0}),
         ("window longer than the run", {"batch_window_seconds": 900.0}),
         ("a one-minute run", {"duration_minutes": 1}),
+        ("clustered demand", {"demand": "clustered"}),
+        ("clustered, undersupplied", {"demand": "clustered", "num_dashers": 3}),
+        (
+            "clustered, one tight hotspot",
+            {"demand": "clustered", "demand_profile": {"pickup_hotspots": 1, "pickup_sigma_m": 50}},
+        ),
     ],
 )
 def test_invariants_hold_in_degenerate_scenarios(

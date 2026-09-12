@@ -1,0 +1,18 @@
+# Clustered demand on Madison's road network. Hotspots sit on road junctions, so every
+# order is reachable by road; run with --travel-model haversine for the straight-line twin
+# on identical geography.
+seed: 42
+duration_minutes: 20
+area_bounds:
+  min_lat: 43.03
+  max_lat: 43.13
+  min_lon: -89.51
+  max_lon: -89.30
+num_dashers: 300
+arrival_rate_per_min: 20.0
+strategy: h3_greedy
+batch_window_seconds: 5.0
+travel_model: road
+world: road
+city: madison
+demand: clustered

@@ -9,6 +9,7 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from dispatch_sim.demand import DEFAULT_DEMAND, DemandName, DemandProfile
 from dispatch_sim.models import Location
 from dispatch_sim.travel import DEFAULT_TRAVEL_MODEL
 from dispatch_sim.travel.haversine import DEFAULT_SPEED_MS
@@ -62,6 +63,12 @@ class ScenarioConfig(BaseModel):
     #: committed artifact in ``data/``; straight-line scenarios are defined entirely by
     #: their bounding box and leave this unset.
     city: str | None = None
+    #: How orders are distributed over the world. ``uniform`` is the baseline every result
+    #: before Phase 3 was measured on; ``clustered`` draws pickups and dropoffs around
+    #: seeded hotspots (see :mod:`dispatch_sim.demand`). Dashers are never clustered.
+    demand: DemandName = DEFAULT_DEMAND
+    #: Shape of the clusters. Only read when ``demand`` is ``clustered``.
+    demand_profile: DemandProfile | None = None
     #: Metres per second. Until now this was reachable only by constructing a
     #: ``SimulationEngine`` directly, so no YAML, CLI or API caller could change it.
     dasher_speed_ms: float = Field(default=DEFAULT_SPEED_MS, gt=0, allow_inf_nan=False)
@@ -91,15 +98,19 @@ class ScenarioConfig(BaseModel):
     def scenario_id(self) -> str:
         """Short, human-readable identifier for this configuration.
 
-        The travel model is appended only when it is not the default, so every id minted
-        before road mode existed is unchanged — and a road run and its straight-line twin
+        The travel model and demand are appended only when not the default, so every id
+        minted before they existed is unchanged — and a road run and its straight-line twin
         stop being indistinguishable in a directory listing.
         """
         base = (
             f"{self.strategy}-s{self.seed}-d{self.num_dashers}"
             f"-r{self.arrival_rate_per_min:g}-t{self.duration_minutes:g}"
         )
-        return base if self.travel_model == DEFAULT_TRAVEL_MODEL else f"{base}-{self.travel_model}"
+        if self.travel_model != DEFAULT_TRAVEL_MODEL:
+            base = f"{base}-{self.travel_model}"
+        if self.demand != DEFAULT_DEMAND:
+            base = f"{base}-{self.demand}"
+        return base
 
     def to_record(self) -> dict[str, Any]:
         return self.model_dump(mode="json")

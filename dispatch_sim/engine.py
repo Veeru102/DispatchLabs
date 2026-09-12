@@ -42,6 +42,7 @@ from dispatch_sim.clock import (
 )
 from dispatch_sim.config import ScenarioConfig
 from dispatch_sim.dashers import DasherPool, spawn_dashers
+from dispatch_sim.demand import ClusteredWorld, apply_demand
 from dispatch_sim.generator import OrderGenerator
 from dispatch_sim.geo import GeoIndex
 from dispatch_sim.geo.h3_index import H3GeoIndex
@@ -59,7 +60,7 @@ from dispatch_sim.models import (
 )
 from dispatch_sim.rng import RandomStreams
 from dispatch_sim.travel import HaversineTravelModel, TravelModel, build_travel_model
-from dispatch_sim.world import build_world
+from dispatch_sim.world import World, build_world
 
 EventObserver = Callable[[Event, "SimulationEngine"], None]
 
@@ -187,6 +188,7 @@ class SimulationEngine:
         dasher_speed_ms: float = DEFAULT_DASHER_SPEED_MS,
         travel: TravelModel | None = None,
         batch_window_seconds: float = 0.0,
+        world: World | None = None,
     ) -> None:
         if dasher_speed_ms <= 0:
             raise ValueError("dasher_speed_ms must be positive")
@@ -212,6 +214,9 @@ class SimulationEngine:
         #: deadhead it records goes through this, so the timings and the metrics cannot come
         #: from different models.
         self.travel = travel or HaversineTravelModel(speed_ms=dasher_speed_ms)
+        #: Where the scenario placed things. Only consulted at the end, to report the
+        #: realised demand layout; every draw already happened in the pool and generator.
+        self.world = world
         self.metrics = MetricsCollector(num_dashers=len(pool))
         # Captured before anything runs: dashers move, and their records will hold final
         # positions by the time the run ends. Replay needs the starting ones.
@@ -327,6 +332,10 @@ class SimulationEngine:
             bounds=config.area_bounds,
             **(graph_kwargs if config.world == "road" else {}),
         )
+        # Demand is layered over the world from its own stream, so hotspots depend on the
+        # seed alone — not on the fleet size or anything else drawn later.
+        world = apply_demand(world, config.demand, streams.fresh("demand"), config.demand_profile)
+        kwargs["world"] = world
         pool = DasherPool(
             spawn_dashers(config.num_dashers, config.area_bounds, streams.stream("dashers"), world)
         )
@@ -530,6 +539,10 @@ class SimulationEngine:
                     "occupied_cells": self.geo.occupied_cells,
                     "truncated_queries": self.geo.truncated_queries,
                 }
+            if isinstance(self.world, ClusteredWorld):
+                # Seed-derived, so deterministic — safe inside the byte-compared output.
+                # Absent for uniform demand, so those runs serialize exactly as before.
+                stats["demand"] = self.world.to_record()
             summary = self.metrics.summary(
                 strategy_name=self.strategy.name,
                 scenario_id=self.scenario_id,

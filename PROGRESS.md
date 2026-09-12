@@ -387,3 +387,40 @@ Decisions worth remembering:
 Bugs found and fixed:
 - **The benchmark e2e test summed three suites** while `total_runs` counts four; it now sums
   whatever suites the record contains.
+
+## Milestone 11 — Deterministic clustered spatial demand (phase 3) — DONE 2026-09-12
+- [x] `dispatch_sim/demand.py` — `DemandProfile`, `Hotspot`, `ClusteredWorld` layered over
+      any `World`; `apply_demand` returns the world untouched for `uniform`
+- [x] Pickups: few tight hotspots (6 @ σ 400 m); dropoffs: more, broader clusters (12 @
+      σ 1,200 m); 15% uniform background so density is never zero. Dashers stay uniform
+- [x] Hotspots drawn from a dedicated `demand` RNG stream, centres from the base world (so
+      they sit on junctions in road mode); box centres inset by 3σ so clamping is rare
+- [x] Fixed draw count per sample: road = 1 (precomputed kernel-weighted junction CDF),
+      box = 3 (component pick + Rayleigh radius + angle = exact 2-D Gaussian)
+- [x] `ScenarioConfig.demand` / `demand_profile`, `-clustered` id suffix, CLI `--demand`,
+      API `demand`, `RunSpec.demand`; `configs/madison_clustered.yaml`,
+      `configs/madison_road_clustered.yaml`; realised hotspots in `stats["demand"]`
+- [x] Tests: draw count, seed-only dependence, byte determinism, junction validity,
+      in-bounds + clamp rate < 1%, concentration vs uniform, invariant sweep gains three
+      clustered cells, road/straight pairing holds under clustering
+- [x] `ruff` + `mypy` clean; 558 -> 589 tests
+
+**Uniform output is unchanged.** The 20 reference scenarios' events/orders/dashers/summary
+digest byte-identically before and after; only the config record grew (`demand`,
+`demand_profile`), as with the `World` change in M9.
+
+Decisions worth remembering:
+- **Demand is a layer over the world, not a new world.** Geography and travel model are
+  untouched, so uniform-vs-clustered, road-vs-straight and strategy-vs-strategy all stay
+  paired comparisons on identical seeds.
+- **No `rng.gauss`, no `normalvariate`.** The first caches a second value on alternate
+  calls, the second rejection-samples; either makes the draw count per order variable and
+  shifts every later order in the run. Rayleigh radius + uniform angle is the same
+  distribution in exactly two draws.
+- **Sample on the graph, weighted by a kernel, rather than sample-then-snap.** The road
+  sampler is a single draw against a precomputed CDF and every result is a junction, so the
+  "all locations valid for the travel model" requirement holds by construction.
+- First clustered smoke run (`madison_clustered.yaml`, 400 dashers, 25/min): `h3_greedy`
+  scans **59 candidates per assignment** versus ~12 under uniform demand — the nearest idle
+  dasher is farther from a hotspot than from a uniform pickup, so the ring search expands
+  more. Worth watching in M14; the decision is still exact.

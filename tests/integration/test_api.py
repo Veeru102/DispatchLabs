@@ -64,6 +64,13 @@ def test_request_builds_the_config_the_caller_described() -> None:
     assert config.strategy == "h3_greedy"
     # The city is not a free-form box: it must be exactly the preset's bounds.
     assert config.area_bounds == get_city("madison").bounds
+    assert config.demand == "uniform"
+
+
+def test_request_can_ask_for_clustered_demand() -> None:
+    config = SimulationRequest(**SMALL, demand="clustered").to_config()
+    assert config.demand == "clustered"
+    assert config.scenario_id().endswith("-clustered")
 
 
 @pytest.mark.parametrize("city", [c.id for c in CITY_PRESETS])

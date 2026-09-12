@@ -1,0 +1,16 @@
+# Clustered demand over Madison's bounding box, straight-line travel. Pickups concentrate
+# around a few tight hotspots and dropoffs around broader residential clusters, all derived
+# from the seed. Compare against configs/default.yaml with the same seed: the world and the
+# fleet are the same, only where the orders fall differs.
+seed: 42
+duration_minutes: 20
+area_bounds:
+  min_lat: 43.03
+  max_lat: 43.13
+  min_lon: -89.51
+  max_lon: -89.30
+num_dashers: 400
+arrival_rate_per_min: 25.0
+strategy: h3_greedy
+batch_window_seconds: 5.0
+demand: clustered
