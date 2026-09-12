@@ -297,12 +297,18 @@ sys.stdout.write(hashlib.sha256(out).hexdigest())
 """
 
 
+@pytest.mark.parametrize("strategy", ["naive", "h3_greedy"])
 def test_determinism_across_processes_with_different_hash_seeds(
-    small_config: ScenarioConfig,
+    small_config: ScenarioConfig, strategy: str
 ) -> None:
     """Guard against hidden set/dict-hash ordering dependence: run in two fresh interpreters
-    with different PYTHONHASHSEED values and require identical output digests."""
-    cfg_json = small_config.model_dump_json()
+    with different PYTHONHASHSEED values and require identical output digests.
+
+    ``h3_greedy`` matters most here — its index keys dicts by H3 cell id, and iterating a
+    *set* of those strings anywhere in the lookup path would make results depend on the
+    interpreter's hash seed while still looking perfectly deterministic within one process.
+    """
+    cfg_json = small_config.model_copy(update={"strategy": strategy}).model_dump_json()
     digests = []
     for hash_seed in ("1", "424242"):
         env = {**os.environ, "PYTHONHASHSEED": hash_seed}

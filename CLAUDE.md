@@ -43,6 +43,15 @@ interview project, not a production logistics platform.
 - **Strategies decide, the engine applies.** `MatchingStrategy.assign` must not mutate the
   pool or the orders, and must return only currently-idle dashers, at most one per order.
 - Record metrics when an event actually fires, never projected forward at assignment time.
+- **A spatial index is an optimisation, never a policy change.** `h3_greedy` must choose the
+  same dasher a full scan would; there is a 300-config test and a whole-run byte-equality
+  test holding that line. Never trade exactness for speed here — the benchmark's whole
+  premise is that strategies are compared on identical decisions.
+- **Never assume ring order is distance order.** Stop expanding only when the best candidate
+  is nearer than `min_distance_outside_disk(k)`, and keep that bound conservative: real H3
+  cells are smaller than `average_hexagon_edge_length` suggests.
+- The `GeoIndex` holds **idle dashers only**, and is updated in the same handlers that mutate
+  `DasherPool`, so the two can never drift.
 - Keep the repository layout from spec §9 (`dispatch_sim/`, `scripts/`, `configs/`, `runs/`,
   `tests/{unit,integration,e2e}`, `docs/`).
 

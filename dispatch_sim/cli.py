@@ -84,6 +84,18 @@ def _print_summary(result: RunResult, elapsed: float) -> None:
         )
         print(f"  utilization  : {summary.avg_dasher_utilization * 100:.1f}%")
         print(f"  throughput   : {summary.throughput_per_min:.2f} deliveries/min")
+        scanned = s["candidates_scanned"]
+        per_decision = scanned / summary.total_assigned if summary.total_assigned else 0.0
+        print(
+            f"  lookup cost  : {scanned:,} candidates scanned ({per_decision:.1f} per assignment)"
+        )
+        geo = s.get("geo")
+        if geo is not None:
+            print(
+                f"  index        : h3 res {geo['resolution']}  "
+                f"{geo['indexed_at_end']} idle dashers in {geo['occupied_cells']} cells  "
+                f"(max ring {geo['max_ring']}, {geo['truncated_queries']} truncated)"
+            )
 
     digest = hashlib.sha256(result.to_json().encode()).hexdigest()
     print(f"output sha256  : {digest}")

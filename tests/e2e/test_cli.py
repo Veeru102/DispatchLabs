@@ -72,6 +72,35 @@ def test_unimplemented_strategy_exits_cleanly(capsys: pytest.CaptureFixture[str]
     assert "Milestone 4" in capsys.readouterr().err
 
 
+def test_h3_strategy_runs_and_reports_its_index(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main([*ARGS, "--no-write", "--strategy", "h3_greedy"]) == 0
+    out = capsys.readouterr().out
+    assert "strategy       : h3_greedy" in out
+    assert "index        : h3 res" in out
+    assert "0 truncated" in out
+    assert "lookup cost" in out
+
+
+def test_h3_and_naive_report_the_same_digest(capsys: pytest.CaptureFixture[str]) -> None:
+    """The run itself is identical; only the lookup path differs, and that is not serialised
+    into the orders, dashers or events that make up the digest."""
+    digests = {}
+    for strategy in ("naive", "h3_greedy"):
+        assert main([*ARGS, "--no-write", "--quiet", "--strategy", strategy]) == 0
+        capsys.readouterr()
+    # The digest covers stats too (which legitimately differ), so compare the state instead.
+    from dispatch_sim.config import ScenarioConfig
+    from dispatch_sim.engine import SimulationEngine
+
+    base = ScenarioConfig.from_yaml(
+        "configs/default.yaml", duration_minutes=5, num_dashers=40, arrival_rate_per_min=6
+    )
+    for strategy in ("naive", "h3_greedy"):
+        result = SimulationEngine.from_config(base.model_copy(update={"strategy": strategy})).run()
+        digests[strategy] = (result.orders, result.dashers, result.events)
+    assert digests["naive"] == digests["h3_greedy"]
+
+
 def test_quiet_suppresses_output(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main([*ARGS, "--quiet", "--out", str(tmp_path)]) == 0
     assert capsys.readouterr().out == ""

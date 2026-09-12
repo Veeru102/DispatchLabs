@@ -46,8 +46,40 @@ Decisions worth remembering:
   100 dashers is ~4x undersupplied and made the default demo look broken.
 - Metrics are recorded when events *fire*, never projected at assignment time.
 
-## Milestone 3 — H3 index + H3-greedy strategy (spec M4)
-- [ ] not started
+## Milestone 3 — H3 index + H3-greedy strategy (spec M4) — DONE 2026-09-11
+- [x] `geo/h3_index.py` — `H3GeoIndex` over `h3-py`: cell → idle dasher ids, ring expansion
+- [x] Provable exactness: `min_distance_outside_disk(k)` lets the search stop only once
+      everything unexplored is provably farther than the best candidate so far
+- [x] Adaptive resolution: `H3GeoIndex.for_scenario` sizes cells to density, which is what
+      keeps lookup cost flat as the pool grows
+- [x] `matching/h3_greedy.py` — `H3GreedyStrategy`, registered as `h3_greedy`
+- [x] `MatchingStrategy.requires_geo` + `candidates_scanned` + `reset_stats()`
+- [x] Engine builds the index and keeps it in lockstep with the pool (dispatch removes,
+      delivery re-indexes at the dropoff)
+- [x] CLI reports lookup cost and index state
+- [x] Tests: 300-config brute-force equivalence, bound validated against real H3 geometry,
+      scaling (flat vs linear), index/pool sync after *every* event, cross-process
+      determinism for `h3_greedy`, cross-strategy e2e comparison
+- [x] `ruff` + `mypy` clean; 165 tests passing
+
+Measured, same seed, 20-minute runs (`orders`/`dashers`/`events` byte-identical throughout):
+
+| dashers | naive scans/assign | naive wall | h3 scans/assign | h3 wall | h3 res | speedup |
+|--------:|-------------------:|-----------:|----------------:|--------:|-------:|--------:|
+|     100 |               36.0 |       5 ms |             8.9 |    6 ms |      7 |    4.1x |
+|     500 |              333.2 |      53 ms |            15.7 |   12 ms |      8 |   21.2x |
+|   2,000 |            1,542.6 |     640 ms |            13.0 |   39 ms |      9 |  118.9x |
+|  10,000 |            7,767.1 |  15,977 ms |            11.6 |  218 ms |     10 |  672.1x |
+
+Decisions worth remembering:
+- **The ring search is exact, not best-effort.** Stopping at the first candidate found
+  (spec §10.3's suggested shape) returns a farther dasher sometimes; the disk bound fixes it.
+- **The idealised hexagon bound is wrong for real H3 cells** — measured violations up to 27%,
+  worst global ratio 0.63 — so it is scaled by `EDGE_SAFETY_FACTOR = 0.5`.
+- **Resolution must track density.** At a fixed resolution, lookup cost grows with the pool
+  and the "flat query time" claim would be false.
+- The index holds **idle dashers only** and is mutated in the same handlers that mutate the
+  pool, with a test asserting the two agree after every single event.
 
 ## Milestone 4 — Batch window + Hungarian + heuristic batching (spec M5, M6)
 - [ ] not started

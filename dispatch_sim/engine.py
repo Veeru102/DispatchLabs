@@ -43,6 +43,7 @@ from dispatch_sim.dashers import DasherPool, spawn_dashers
 from dispatch_sim.generator import OrderGenerator
 from dispatch_sim.geo import GeoIndex
 from dispatch_sim.geo.distance import haversine
+from dispatch_sim.geo.h3_index import H3GeoIndex
 from dispatch_sim.matching import MatchingStrategy, build_strategy
 from dispatch_sim.metrics.collector import MetricsCollector
 from dispatch_sim.models import Assignment, Order, OrderStatus, RunSummary
@@ -163,6 +164,11 @@ class SimulationEngine:
         self._primed = False
         self._emit_depth = 0
         self._pending_notifications: list[Event] = []
+        if self.geo is not None:
+            # The index tracks idle dashers only, so it starts as a copy of the idle set and
+            # is then kept in step by the dispatch and delivery handlers.
+            for dasher in self.pool.idle_dashers():
+                self.geo.index_dasher(dasher)
         self._handlers: dict[EventKind, Callable[[Any], None]] = {
             EventKind.ORDER_ARRIVED: self._on_order_arrived,
             EventKind.DASHER_DISPATCHED: self._on_dasher_dispatched,
@@ -193,6 +199,9 @@ class SimulationEngine:
             rng=streams.stream("orders"),
             horizon=config.duration_seconds,
         )
+        strategy = kwargs.get("strategy")
+        if strategy is not None and strategy.requires_geo and kwargs.get("geo") is None:
+            kwargs["geo"] = H3GeoIndex.for_scenario(config.area_bounds, config.num_dashers)
         return cls(
             pool,
             horizon=config.duration_seconds,
@@ -309,6 +318,10 @@ class SimulationEngine:
         if self._primed:
             return
         self._primed = True
+        # Counters belong to a run, not to a strategy instance, so a caller that reuses one
+        # instance across runs still gets identical, comparable output.
+        if self.strategy is not None:
+            self.strategy.reset_stats()
         if self.generator is not None:
             self._schedule_next_generated()
 
@@ -353,6 +366,18 @@ class SimulationEngine:
         if self.strategy is not None:
             elapsed = self.clock.now
             stats["metrics"] = self.metrics.extra_stats(elapsed)
+            # The headline indexing number: candidates examined to make every decision in
+            # this run. Comparable across strategies because the decisions are the same.
+            stats["candidates_scanned"] = self.strategy.candidates_scanned
+            if isinstance(self.geo, H3GeoIndex):
+                stats["geo"] = {
+                    "kind": "h3",
+                    "resolution": self.geo.resolution,
+                    "max_ring": self.geo.max_ring,
+                    "indexed_at_end": len(self.geo),
+                    "occupied_cells": self.geo.occupied_cells,
+                    "truncated_queries": self.geo.truncated_queries,
+                }
             summary = self.metrics.summary(
                 strategy_name=self.strategy.name,
                 scenario_id=self.scenario_id,
@@ -389,6 +414,11 @@ class SimulationEngine:
         if order.status is not OrderStatus.PENDING:
             raise ValueError(f"order {order.id!r} is {order.status.value}, cannot dispatch")
         self.pool.dispatch(event.dasher_id, event.order_id)
+        # The index holds idle dashers only, so it changes in lockstep with the pool. Doing
+        # it anywhere else invites the two drifting apart, which would surface as a strategy
+        # proposing a dasher that is already busy.
+        if self.geo is not None:
+            self.geo.remove_dasher(event.dasher_id)
         order.status = OrderStatus.ASSIGNED
         order.dasher_id = event.dasher_id
         order.assigned_at = event.time
@@ -406,6 +436,10 @@ class SimulationEngine:
             raise ValueError(f"order {order.id!r} is not held by dasher {event.dasher_id!r}")
         origin = self.pool.get(event.dasher_id).current_location
         self.pool.complete_delivery(event.dasher_id, new_location=order.dropoff_location)
+        # Idle again, and at the dropoff rather than where it started — so this is a move,
+        # not just a re-add, and the index must learn the new position.
+        if self.geo is not None:
+            self.geo.index_dasher(self.pool.get(event.dasher_id))
         order.status = OrderStatus.DELIVERED
         order.delivered_at = event.time
         if self.strategy is not None:

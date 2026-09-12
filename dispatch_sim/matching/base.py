@@ -30,6 +30,18 @@ class MatchingStrategy(ABC):
 
     #: Short name used in configs, run ids, and benchmark tables.
     name: str = "base"
+    #: Whether the engine must build and maintain a ``GeoIndex`` for this strategy.
+    requires_geo: bool = False
+
+    def __init__(self) -> None:
+        #: Candidate dashers examined this run. The headline "why indexing matters" number
+        #: (spec §16) — a count rather than a wall-clock timing, so the scaling claim is a
+        #: deterministic assertion instead of a flaky benchmark.
+        self.candidates_scanned = 0
+
+    def reset_stats(self) -> None:
+        """Clear per-run counters. The engine calls this once, before the first event."""
+        self.candidates_scanned = 0
 
     @abstractmethod
     def assign(

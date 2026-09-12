@@ -52,6 +52,7 @@ class NaiveGreedyStrategy(MatchingStrategy):
             for dasher in idle:
                 if dasher.id in claimed:
                     continue
+                self.candidates_scanned += 1
                 # Select on distance to pickup (spec Flow A step 3). The dropoff leg is
                 # identical for every candidate, so it cannot change the argmin, but
                 # selecting on it would be the wrong thing the moment batching arrives.

@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 from dispatch_sim.matching.base import MatchingStrategy
+from dispatch_sim.matching.h3_greedy import H3GreedyStrategy
 from dispatch_sim.matching.naive_greedy import NaiveGreedyStrategy
 
-#: Strategy name -> factory. Milestones 3 and 4 fill in the remaining three.
+#: Strategy name -> factory. Milestone 4 fills in the remaining two.
 _REGISTRY: dict[str, type[MatchingStrategy]] = {
     NaiveGreedyStrategy.name: NaiveGreedyStrategy,
+    H3GreedyStrategy.name: H3GreedyStrategy,
 }
 
 #: Names the config schema accepts but that are not implemented yet, with their milestone.
 _PLANNED: dict[str, str] = {
-    "h3_greedy": "Milestone 3 (spec M4)",
     "hungarian_batch": "Milestone 4 (spec M5)",
     "batched": "Milestone 4 (spec M6)",
 }
@@ -42,6 +43,7 @@ def build_strategy(name: str) -> MatchingStrategy:
 
 
 __all__ = [
+    "H3GreedyStrategy",
     "MatchingStrategy",
     "NaiveGreedyStrategy",
     "available_strategies",
