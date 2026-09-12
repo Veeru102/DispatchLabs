@@ -129,8 +129,17 @@ function renderMarkdown(source: string): React.JSX.Element[] {
 
     if (/^\s*[-*]\s+/.test(line)) {
       const items: string[] = []
-      while (index < lines.length && /^\s*[-*]\s+/.test(lines[index] ?? '')) {
-        items.push((lines[index] ?? '').replace(/^\s*[-*]\s+/, ''))
+      while (index < lines.length) {
+        const current = lines[index] ?? ''
+        if (/^\s*[-*]\s+/.test(current)) {
+          items.push(current.replace(/^\s*[-*]\s+/, ''))
+        } else if (/^\s+\S/.test(current) && items.length > 0) {
+          // The generator wraps long items at 100 columns; an indented line continues the
+          // item above it rather than starting a paragraph.
+          items[items.length - 1] += ` ${current.trim()}`
+        } else {
+          break
+        }
         index += 1
       }
       out.push(

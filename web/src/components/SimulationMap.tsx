@@ -12,12 +12,22 @@ import {
   GeoJSONSource,
   Map as MapLibreMap,
   NavigationControl,
+  setWorkerUrl,
   type LngLatLike,
   type MapLayerMouseEvent,
   type MapMouseEvent,
 } from 'maplibre-gl'
 import { useCallback, useEffect, useRef } from 'react'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
+
+// MapLibre 6 runs tile parsing in a worker it loads as a *sibling file* of its own module,
+// resolved against `import.meta.url`. In a production bundle that URL is `assets/index-*.js`,
+// so the sibling lookup 404s and the map renders nothing — no basemap, no layers, and no
+// error beyond one failed request. Handing it a worker Vite has bundled (with the shared
+// chunk the worker imports) makes the build self-contained. The dev-server side of the same
+// problem is handled in vite.config.ts.
+setWorkerUrl(mapWorkerUrl)
 
 import type { CityPreset } from '../api/types'
 import type { DasherState, OrderState } from '../replay/state'

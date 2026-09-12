@@ -22,9 +22,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    uvicorn.run(
-        "dispatch_sim.api.app:app", host=args.host, port=args.port, reload=args.reload
-    )
+    uvicorn.run("dispatch_sim.api.app:app", host=args.host, port=args.port, reload=args.reload)
     return 0
 
 

@@ -25,3 +25,8 @@ benchmark_plots/
 .idea/
 .DS_Store
 .Rhistory
+
+# Web UI (Vite/React)
+node_modules/
+*.tsbuildinfo
+web/dist/

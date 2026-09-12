@@ -69,11 +69,30 @@ cells — measured up to 27% — so it carries an empirically calibrated safety 
 uv venv && source .venv/bin/activate
 uv pip install -e ".[dev,bench]"
 
-pytest                                          # 430 tests
+pytest                                          # 469 tests
 python scripts/run_scenario.py                  # one scenario
 python scripts/run_scenario.py --strategy batched --trace order-000001
 python scripts/run_benchmark.py                 # regenerate the full comparison (~25s)
 python scripts/run_benchmark.py --profile quick # same shape, ~2s
+```
+
+### Interactive replay
+
+A React + MapLibre front end over a thin FastAPI control plane. It runs the real engine on
+demand, then replays the recorded event log on a map: dashers colour-coded by state, orders
+appearing / assigned / picked up / delivered, dasher motion interpolated along each leg (the
+same straight-line, constant-speed motion the engine integrated when it scheduled the
+events), the H3 cell overlay, and a metrics readout that updates as the clock scrubs. A
+Compare tab runs two strategies on the same seed side by side, and the benchmark report is
+served in place.
+
+```bash
+uv pip install -e ".[dev,bench,web]"
+npm --prefix web install && npm --prefix web run build
+dispatch-api                                    # http://127.0.0.1:8000 — API + built UI
+
+npm --prefix web run dev                        # dev server with hot reload on :5173
+npm --prefix web test                           # replay-reconstruction tests (vitest)
 ```
 
 ## Design notes
@@ -107,6 +126,8 @@ dispatch_sim/
   batching/       batch window, pairing heuristic
   metrics/        collectors and summaries
   benchmark/      harness, suites, report generation
+  api/            FastAPI control plane (run, replay, compare, serve the report)
+web/              React + MapLibre replay UI (Vite, vitest)
 scripts/          run_scenario.py, run_benchmark.py
 tests/            unit, integration, e2e
 docs/             benchmark_results.md and plots

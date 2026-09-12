@@ -198,5 +198,37 @@ Decisions worth remembering:
 - Three of my own assertions were false (p95 >= mean, completed == delivered, and the
   tautology). A hardening pass is as much about auditing the tests as the code.
 
-## Milestone 7 — Replay visualization (spec M8, stretch/simplifiable)
-- [ ] not started
+## Milestone 7 — Replay visualization + control plane (spec M8, plus M9's FastAPI item) — DONE 2026-09-12
+- [x] `dispatch_sim/api/` — FastAPI control plane: `POST /api/simulate` runs the real engine
+      and returns a replay bundle; `/api/compare` runs two strategies on one seed; `/api/runs`
+      reads finished runs back off disk; `/api/benchmarks` serves the generated report
+- [x] `web/` — React + MapLibre UI: Simulate (map replay + inspector + live metrics), Compare
+      (side-by-side, paired), Benchmarks (the report, in place), Runs (history)
+- [x] `web/src/replay/timeline.ts` — event log → per-dasher legs; `stateAt(t)` is a pure
+      function of the recorded run, so scrubbing backwards is exact, not accumulated
+- [x] Distinct dasher states, order lifecycle, interpolated motion, H3 cell + ring-search
+      overlay (opt-in `trace_searches` on `H3GeoIndex`, capped, observation-only)
+- [x] `dispatch-api` serves `web/dist` at `/` when it exists — one process is the demo
+- [x] `web/node_modules` and `*.tsbuildinfo` untracked (1,835 files had slipped into the
+      previous commit); `.gitignore` extended
+- [x] Tests: 39 API tests holding "the API is a window onto the engine, never a second
+      implementation"; 42 vitest tests on the replay reconstruction against recorded fixtures
+- [x] `ruff` + `mypy` clean; 469 pytest + 42 vitest passing
+
+Decisions worth remembering:
+- **Replay is derived, never invented.** The engine moves dashers in straight lines at a
+  constant speed and schedules arrivals at `distance / speed`, so linear interpolation between
+  recorded stops *is* the model — the viewer evaluates the same motion the engine integrated.
+  Nothing on screen (ETAs, speeds) that the engine did not track.
+- **The UI's p95 uses the same quantile method as `summary.py`**, so the number at the horizon
+  equals `summary.json` rather than being merely close to it.
+- **Runs are synchronous in the API.** A 20-minute, 400-dasher scenario finishes in well under
+  a second; a job queue would be machinery for a problem that does not exist. Scenario size
+  is bounded in the request model instead.
+- **Search tracing is off everywhere but the UI**, and it only observes — a traced query
+  returns the same dasher an untraced one would, so the exactness tests still hold.
+- **MapLibre 6 loads its tile worker as a sibling file of its own module**, resolved against
+  `import.meta.url`. That breaks twice: in dev under Vite's pre-bundling (fixed by excluding
+  it), and in the production bundle where `import.meta.url` is `assets/index-*.js` (fixed by
+  `setWorkerUrl` with a Vite-bundled worker). Either way the symptom is a blank map with no
+  error beyond one 404 — the first production build shipped exactly that.

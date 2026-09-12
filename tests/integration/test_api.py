@@ -173,12 +173,10 @@ def test_infinite_values_are_rejected(client: TestClient, field: str) -> None:
     Sent as the bare JSON literal ``Infinity``, which is what a JavaScript client
     serialising ``Number.POSITIVE_INFINITY`` actually puts on the wire.
     """
-    body = ", ".join(
-        f'"{k}": {json.dumps(v)}' for k, v in SMALL.items() if k != field
-    )
+    body = ", ".join(f'"{k}": {json.dumps(v)}' for k, v in SMALL.items() if k != field)
     response = client.post(
         "/api/simulate",
-        content=f"{{{body}, \"{field}\": Infinity}}",
+        content=f'{{{body}, "{field}": Infinity}}',
         headers={"content-type": "application/json"},
     )
     assert response.status_code == 422, f"{field}=Infinity must be rejected, got {response.text}"
@@ -232,7 +230,9 @@ def test_indexing_changes_cost_not_decisions(client: TestClient, isolated_runs: 
 
 
 def test_comparison_rejects_one_strategy_against_itself(client: TestClient) -> None:
-    response = client.post("/api/compare", json={**SMALL, "strategy_a": "naive", "strategy_b": "naive"})
+    response = client.post(
+        "/api/compare", json={**SMALL, "strategy_a": "naive", "strategy_b": "naive"}
+    )
     assert response.status_code == 422
 
 
@@ -340,3 +340,31 @@ def test_benchmarks_endpoint_reads_artifacts_without_recomputing(client: TestCli
     assert body["source"]["command"] == "python scripts/run_benchmark.py"
     if body["available"] and body["report_markdown"]:
         assert "benchmark" in body["report_markdown"].lower()
+
+
+# -- the built UI is served from the same process ----------------------------------------
+
+
+def test_web_ui_is_mounted_only_when_a_build_exists(tmp_path: Path) -> None:
+    from fastapi import FastAPI
+
+    from dispatch_sim.api.app import mount_web_ui
+
+    bare = FastAPI()
+    assert mount_web_ui(bare, dist=tmp_path / "missing") is False
+    assert TestClient(bare).get("/").status_code == 404
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<title>dispatch-lab</title>")
+    built = FastAPI()
+
+    @built.get("/api/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    assert mount_web_ui(built, dist=dist) is True
+    served = TestClient(built)
+    assert served.get("/").text == "<title>dispatch-lab</title>"
+    # API routes registered before the mount still win over the static files.
+    assert served.get("/api/health").json() == {"status": "ok"}

@@ -218,3 +218,25 @@ def docs_asset(asset: str) -> FileResponse:
     if media_type is None:
         raise HTTPException(status_code=404, detail="not an image")
     return FileResponse(path, media_type=media_type)
+
+
+#: The production build of the web UI (``npm --prefix web run build``).
+WEB_DIST = Path("web/dist")
+
+
+def mount_web_ui(application: FastAPI, dist: Path = WEB_DIST) -> bool:
+    """Serve the built UI at ``/`` so one process is the whole demo.
+
+    Mounted last so every ``/api`` route above takes precedence. In development the Vite dev
+    server serves the UI instead and proxies ``/api`` here, so a missing build is not an
+    error — the API is complete without it.
+    """
+    if not (dist / "index.html").is_file():
+        return False
+    from fastapi.staticfiles import StaticFiles
+
+    application.mount("/", StaticFiles(directory=dist, html=True), name="web")
+    return True
+
+
+mount_web_ui(app)
