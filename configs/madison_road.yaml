@@ -1,0 +1,17 @@
+# Road-network scenario over Madison, WI. Dashers and orders are placed on the OpenStreetMap
+# road graph and travel is shortest-path distance over it. Compare against the same seed with
+# --travel-model haversine to see what straight-line distance gets wrong.
+seed: 42
+duration_minutes: 20
+area_bounds:
+  min_lat: 43.03
+  max_lat: 43.13
+  min_lon: -89.51
+  max_lon: -89.30
+num_dashers: 300
+arrival_rate_per_min: 20.0
+strategy: h3_greedy
+batch_window_seconds: 5.0
+travel_model: road
+world: road
+city: madison

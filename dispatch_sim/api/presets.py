@@ -5,9 +5,12 @@ supply stay entirely synthetic — the box says *where* the synthetic orders and
 drawn, not anything about real restaurants, real couriers, or real demand. Nothing here
 feeds back into matching or metrics.
 
-Boxes are drawn around each city's built-up area so that uniformly sampled points land on
-land and at a plausible urban scale. They are deliberately coarse: the simulation models
-straight-line travel, so a box is exactly as much geography as it can honestly use.
+Boxes are drawn around each city's built-up area so that uniformly sampled points *mostly*
+land on land and at a plausible urban scale. "Mostly" is doing real work: Madison's box
+contains two lakes, and under straight-line travel a fifth of uniform samples fall in them.
+That is what the ``road`` world exists to fix — it places entities on the OpenStreetMap road
+graph instead — and it is why the box alone is the honest limit of what straight-line travel
+can use.
 """
 
 from __future__ import annotations

@@ -1,8 +1,9 @@
 """Great-circle distance helpers.
 
-Distances are **straight-line (haversine) metres** on a spherical Earth. Spec §4/§15 put
-real road-network routing explicitly out of scope for this project, so nothing here should
-ever grow into a router.
+Distances are **straight-line (haversine) metres** on a spherical Earth. This module is the
+geometry primitive, not a travel model: the simulation reaches distance through
+:mod:`dispatch_sim.travel`, where straight-line and road-network travel are both available.
+Nothing here should grow into a router — the router lives in :mod:`dispatch_sim.geo.road`.
 """
 
 from __future__ import annotations

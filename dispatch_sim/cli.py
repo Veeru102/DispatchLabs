@@ -12,6 +12,7 @@ from dispatch_sim.clock import Event
 from dispatch_sim.config import ScenarioConfig
 from dispatch_sim.engine import EventObserver, RunResult, SimulationEngine
 from dispatch_sim.travel import available_travel_models
+from dispatch_sim.world import available_worlds
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -42,6 +43,15 @@ def build_parser() -> argparse.ArgumentParser:
         dest="dasher_speed_ms",
         help="override dasher speed, metres per second",
     )
+    p.add_argument(
+        "--world",
+        choices=available_worlds(),
+        help="override where dashers and orders are placed",
+    )
+    p.add_argument(
+        "--city",
+        help="city whose road graph to use (required for --travel-model road / --world road)",
+    )
     p.add_argument("--out", type=Path, default=Path("runs"), help="output root directory")
     p.add_argument("--no-write", action="store_true", help="do not write run artifacts")
     p.add_argument("--trace", metavar="ORDER_ID", help="print every event touching one order")
@@ -65,6 +75,12 @@ def _print_summary(result: RunResult, elapsed: float) -> None:
     s = result.stats
     counts = s["order_status_counts"]
     print(f"scenario       : {result.scenario_id}")
+    if result.config:
+        travel = result.config.get("travel_model", "haversine")
+        world = result.config.get("world", "uniform_box")
+        city = result.config.get("city")
+        where = f" ({city})" if city else ""
+        print(f"travel         : {travel}, world {world}{where}")
     print(f"strategy       : {s['strategy']}")
     print(f"sim time       : {s['final_time']:.1f}s (horizon {s['horizon']})")
     print(f"wall time      : {elapsed * 1000:.1f} ms")
@@ -148,6 +164,8 @@ def main(argv: list[str] | None = None) -> int:
         arrival_rate_per_min=args.arrival_rate_per_min,
         strategy=args.strategy,
         travel_model=args.travel_model,
+        world=args.world,
+        city=args.city,
         dasher_speed_ms=args.dasher_speed_ms,
     )
     engine = SimulationEngine.from_config(config)

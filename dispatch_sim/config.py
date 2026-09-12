@@ -89,11 +89,17 @@ class ScenarioConfig(BaseModel):
         return self.arrival_rate_per_min / 60.0
 
     def scenario_id(self) -> str:
-        """Short, human-readable identifier for this configuration."""
-        return (
+        """Short, human-readable identifier for this configuration.
+
+        The travel model is appended only when it is not the default, so every id minted
+        before road mode existed is unchanged — and a road run and its straight-line twin
+        stop being indistinguishable in a directory listing.
+        """
+        base = (
             f"{self.strategy}-s{self.seed}-d{self.num_dashers}"
             f"-r{self.arrival_rate_per_min:g}-t{self.duration_minutes:g}"
         )
+        return base if self.travel_model == DEFAULT_TRAVEL_MODEL else f"{base}-{self.travel_model}"
 
     def to_record(self) -> dict[str, Any]:
         return self.model_dump(mode="json")

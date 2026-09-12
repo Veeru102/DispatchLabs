@@ -84,6 +84,9 @@ export function App(): React.JSX.Element {
         duration_minutes: opened.config?.duration_minutes ?? current.duration_minutes,
         batch_window_seconds:
           opened.config?.batch_window_seconds ?? current.batch_window_seconds,
+        travel_model: opened.config?.travel_model ?? current.travel_model,
+        world: opened.config?.world ?? current.world,
+        dasher_speed_ms: opened.config?.dasher_speed_ms ?? current.dasher_speed_ms,
       }))
     }
     setMode('simulate')
