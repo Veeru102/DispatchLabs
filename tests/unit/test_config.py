@@ -71,12 +71,14 @@ def test_literals_stay_in_step_with_the_registries() -> None:
     """
     from typing import get_args
 
-    from dispatch_sim.config import StrategyName, TravelModelName
+    from dispatch_sim.config import StrategyName, TravelModelName, WorldName
     from dispatch_sim.matching import available_strategies
     from dispatch_sim.travel import available_travel_models
+    from dispatch_sim.world import available_worlds
 
     assert sorted(get_args(StrategyName)) == available_strategies()
     assert sorted(get_args(TravelModelName)) == available_travel_models()
+    assert sorted(get_args(WorldName)) == available_worlds()
 
 
 def test_travel_model_and_speed_round_trip() -> None:

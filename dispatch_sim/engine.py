@@ -57,6 +57,7 @@ from dispatch_sim.models import (
 )
 from dispatch_sim.rng import RandomStreams
 from dispatch_sim.travel import HaversineTravelModel, TravelModel, build_travel_model
+from dispatch_sim.world import build_world
 
 EventObserver = Callable[[Event, "SimulationEngine"], None]
 
@@ -257,14 +258,19 @@ class SimulationEngine:
         kwargs.setdefault("dasher_speed_ms", travel.speed_ms)
         kwargs.setdefault("strategy", build_strategy(config.strategy, travel=travel))
         streams = RandomStreams(config.seed)
+        # One world for the whole scenario: dashers and orders must be placed by the same
+        # rules, or a road-backed run would have its fleet in the lake and its orders on
+        # the street.
+        world = kwargs.pop("world", None) or build_world(config.world, bounds=config.area_bounds)
         pool = DasherPool(
-            spawn_dashers(config.num_dashers, config.area_bounds, streams.stream("dashers"))
+            spawn_dashers(config.num_dashers, config.area_bounds, streams.stream("dashers"), world)
         )
         generator = OrderGenerator(
             rate_per_sec=config.arrival_rate_per_sec,
             bounds=config.area_bounds,
             rng=streams.stream("orders"),
             horizon=config.duration_seconds,
+            world=world,
         )
         strategy = kwargs.get("strategy")
         if strategy is not None and strategy.requires_geo and kwargs.get("geo") is None:

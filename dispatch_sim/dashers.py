@@ -22,6 +22,7 @@ from collections.abc import Iterable, Iterator
 
 from dispatch_sim.config import AreaBounds
 from dispatch_sim.models import Dasher, DasherStatus, Location
+from dispatch_sim.world import UniformBoxWorld, World
 
 # Self-transitions are the batched trip (Milestone 4): a dasher carrying two orders visits
 # two pickups in a row, then two dropoffs, and stays in the same phase in between. Every
@@ -51,13 +52,19 @@ def random_location(bounds: AreaBounds, rng: random.Random) -> Location:
     )
 
 
-def spawn_dashers(count: int, bounds: AreaBounds, rng: random.Random) -> list[Dasher]:
+def spawn_dashers(
+    count: int,
+    bounds: AreaBounds,
+    rng: random.Random,
+    world: World | None = None,
+) -> list[Dasher]:
     """Create ``count`` idle dashers at random locations. IDs are zero-padded and sequential."""
     if count < 0:
         raise ValueError("count must be non-negative")
+    placement = world or UniformBoxWorld(bounds)
     width = max(4, len(str(max(count - 1, 0))))
     return [
-        Dasher(id=f"dasher-{i:0{width}d}", current_location=random_location(bounds, rng))
+        Dasher(id=f"dasher-{i:0{width}d}", current_location=placement.sample(rng))
         for i in range(count)
     ]
 

@@ -15,7 +15,8 @@ import random
 from collections.abc import Iterator
 
 from dispatch_sim.config import AreaBounds
-from dispatch_sim.models import Location, Order
+from dispatch_sim.models import Order
+from dispatch_sim.world import UniformBoxWorld, World
 
 
 class OrderGenerator:
@@ -27,6 +28,7 @@ class OrderGenerator:
         horizon: float,
         start: float = 0.0,
         id_width: int = 6,
+        world: World | None = None,
     ) -> None:
         if rate_per_sec < 0:
             raise ValueError("rate_per_sec must be non-negative")
@@ -34,6 +36,9 @@ class OrderGenerator:
             raise ValueError("horizon must be >= start")
         self.rate_per_sec = rate_per_sec
         self.bounds = bounds
+        #: Where orders may be placed. Defaults to the bounding box, which is what this
+        #: generator did inline before worlds existed.
+        self.world = world or UniformBoxWorld(bounds)
         self.horizon = horizon
         self._rng = rng
         self._clock = start
@@ -51,13 +56,6 @@ class OrderGenerator:
         """True once the process has advanced past ``horizon`` (no more orders will come)."""
         return self._exhausted
 
-    def _random_location(self) -> Location:
-        b = self.bounds
-        return Location(
-            lat=self._rng.uniform(b.min_lat, b.max_lat),
-            lon=self._rng.uniform(b.min_lon, b.max_lon),
-        )
-
     def next_order(self) -> Order | None:
         """Draw the next arrival. Returns ``None`` once the next arrival would exceed ``horizon``.
 
@@ -73,8 +71,8 @@ class OrderGenerator:
         order = Order(
             id=f"order-{self._count:0{self._id_width}d}",
             created_at=self._clock,
-            pickup_location=self._random_location(),
-            dropoff_location=self._random_location(),
+            pickup_location=self.world.sample_pickup(self._rng),
+            dropoff_location=self.world.sample_dropoff(self._rng),
         )
         return order
 
