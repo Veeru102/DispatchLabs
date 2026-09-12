@@ -1,0 +1,71 @@
+name: CI
+
+# Runs on every push and PR. The Python and web suites are independent, so they run as
+# separate jobs and both report even when one fails.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          # The declared floor in pyproject.toml, and what mypy is configured to target.
+          # Developing on a newer interpreter than this is fine; shipping syntax it cannot
+          # parse is not, which is what pinning the floor here catches.
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[dev,bench,web]"
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Format
+        run: ruff format --check .
+
+      - name: Types
+        run: mypy
+
+      - name: Tests
+        run: pytest
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Types
+        run: npx tsc -b --noEmit
+
+      - name: Tests
+        run: npm test
+
+      # The production build is its own check: the replay UI has already shipped a bundle
+      # that type-checked and tested clean but rendered a blank map, because MapLibre
+      # resolves its tile worker relative to its own module URL. Building in CI catches the
+      # class of failure that only exists after bundling.
+      - name: Build
+        run: npm run build

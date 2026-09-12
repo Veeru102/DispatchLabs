@@ -1,5 +1,6 @@
 # dispatch-lab — project rules for Claude Code
 
+
 Enduring rules distilled from `PROJECT_SPEC.md`. Read the spec for rationale; treat the
 items below as hard constraints unless the user explicitly changes them.
 
@@ -8,11 +9,22 @@ A **single-process discrete-event simulation** of DoorDash-style order dispatch,
 produce reproducible benchmark numbers comparing matching strategies. It is a portfolio /
 interview project, not a production logistics platform.
 
+
+## Git commits
+
+Never add Claude, Anthropic, or any AI tool as a commit author or co-author.
+Do not add Co-Authored-By trailers.
+Use only the repository's configured Git user identity for commits.
+
 ## Hard constraints (do not redesign)
 - **Python** for all core simulation + matching logic.
 - **`h3-py`** is the geospatial index (not a custom grid, S2, or Geohash).
 - **Single process.** No services, message brokers, microservices, or "distributed" framing.
-- **Haversine / straight-line distance only.** No road-network routing, OSRM, or ML ETA.
+- **Travel cost goes through a `TravelModel`.** Haversine is the default and the benchmark
+  baseline. Road-network distance over a preprocessed city graph is in scope as of 2026-09-12
+  (see the scope-change note in spec §6). Still out of scope, and not to be reopened without
+  the same explicit process: contraction hierarchies or other heavy preprocessing, traffic or
+  time-of-day speed models, ML ETA prediction, and any out-of-process router (OSRM et al).
 - **In-memory state + flat-file output** (`runs/{run_id}/config.json`, `summary.json`,
   optional event log). No database.
 - **Compressed virtual time only** in the core loop. Never sleep or pace the engine by

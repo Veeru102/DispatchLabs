@@ -134,3 +134,47 @@ def test_readme_strategy_table_lists_exactly_the_implemented_strategies() -> Non
     readme = Path("README.md").read_text()
     for strategy in available_strategies():
         assert f"`{strategy}`" in readme, strategy
+
+
+def _largest_speedup_under(heading: str) -> float:
+    """The speedup on the last data row of the table following ``heading``.
+
+    Parses the committed report rather than re-running the benchmark, which is the point:
+    the README must agree with the document that is actually checked in.
+    """
+    report = Path("docs/benchmark_results.md").read_text().splitlines()
+    start = next(i for i, line in enumerate(report) if line.strip() == heading)
+    rows = []
+    for line in report[start + 1 :]:
+        if line.startswith("#") and rows:
+            break
+        if line.startswith("|"):
+            rows.append([cell.strip() for cell in line.strip().strip("|").split("|")])
+    data = [r for r in rows if r and r[0][0].isdigit()]
+    assert data, f"no data rows under {heading!r}"
+    speedup = next(cell for cell in data[-1] if cell.endswith("x"))
+    return float(speedup.removesuffix("x"))
+
+
+def test_readme_speedups_match_the_generated_report() -> None:
+    """The README's two headline multiples must be the ones the harness produced.
+
+    These are different measurements and the difference matters: one is the cost of a single
+    matching decision, the other is a whole simulation. Quoting the per-decision figure as if
+    it described the run is the specific overstatement this guards against, so the README has
+    to carry both and both have to be current.
+    """
+    readme = Path("README.md").read_text()
+
+    per_decision = round(_largest_speedup_under("### Dasher lookup cost"))
+    whole_run = round(_largest_speedup_under("### Whole-run cost at scale"))
+    assert per_decision != whole_run, "the contrast is the point; if these converge, reword"
+
+    # The README writes these with a real multiplication sign; accept a plain "x" too so a
+    # later edit that reaches for the ASCII form does not fail for the wrong reason.
+    times = "\u00d7"  # MULTIPLICATION SIGN, spelled out so it is unambiguous in source
+    for value, label in ((per_decision, "per-decision"), (whole_run, "whole-run")):
+        assert f"{value}{times}" in readme or f"{value}x" in readme, (
+            f"README does not quote the current {label} speedup of {value}x - "
+            "re-run scripts/run_benchmark.py and update the README together"
+        )

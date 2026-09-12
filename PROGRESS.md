@@ -64,6 +64,13 @@ Decisions worth remembering:
 
 Measured, same seed, 20-minute runs (`orders`/`dashers`/`events` byte-identical throughout):
 
+> **Historical, superseded — measured 2026-09-11 at Milestone 3.** These are *whole-run* wall
+> times for 20-minute runs on an engine that predates the batch-solver caps and the current
+> benchmark harness, and they are not comparable to the numbers quoted elsewhere in this file
+> or in the README. Do not cite the 672x. The authoritative figures are in
+> `docs/benchmark_results.md`: **243x per matching decision** and **28x whole-run** at 10,000
+> dashers. Kept for the record of what was measured when, not as a current claim.
+
 | dashers | naive scans/assign | naive wall | h3 scans/assign | h3 wall | h3 res | speedup |
 |--------:|-------------------:|-----------:|----------------:|--------:|-------:|--------:|
 |     100 |               36.0 |       5 ms |             8.9 |    6 ms |      7 |    4.1x |
@@ -74,8 +81,12 @@ Measured, same seed, 20-minute runs (`orders`/`dashers`/`events` byte-identical 
 Decisions worth remembering:
 - **The ring search is exact, not best-effort.** Stopping at the first candidate found
   (spec §10.3's suggested shape) returns a farther dasher sometimes; the disk bound fixes it.
-- **The idealised hexagon bound is wrong for real H3 cells** — measured violations up to 27%,
-  worst global ratio 0.63 — so it is scaled by `EDGE_SAFETY_FACTOR = 0.5`.
+- **The idealised hexagon bound is wrong for real H3 cells** — so it is scaled by
+  `EDGE_SAFETY_FACTOR = 0.5`. Two numbers, re-measured 2026-09-12 and they are not the same
+  measurement: sampled globally (70°S–70°N) the bound overstates true clearance by up to **37%**
+  (worst ratio 0.63); inside the city-sized boxes actually simulated here, up to **26%** (worst
+  ratio 0.74). The safety factor is calibrated against the global figure. The README previously
+  quoted the city-box number while describing real H3 cells in general.
 - **Resolution must track density.** At a fixed resolution, lookup cost grows with the pool
   and the "flat query time" claim would be false.
 - The index holds **idle dashers only** and is mutated in the same handlers that mutate the
@@ -143,7 +154,7 @@ Headline results (10 seeds, 400 dashers, 20 min, mean ± sd):
 
 | | light (15/min) | loaded (40/min) |
 |---|---|---|
-| lookup at 10,000 dashers | 3,502 us scan vs 14 us indexed — **250x** | — |
+| lookup at 10,000 dashers | 3,502 us scan vs 14 us indexed — **243x per decision**, 28x whole-run | — |
 | optimal vs greedy deadhead | **+0.2%** (no benefit, 6/10 seeds) | **-60.0%** (10/10 seeds) |
 | batching vs optimal, distance | -0.9% | **-5.3%** (10/10) |
 | batching vs optimal, trips/order | -9.5% | **-21.2%** (10/10) |
@@ -232,3 +243,44 @@ Decisions worth remembering:
   it), and in the production bundle where `import.meta.url` is `assets/index-*.js` (fixed by
   `setWorkerUrl` with a Vite-bundled worker). Either way the symptom is a blank map with no
   error beyond one 404 — the first production build shipped exactly that.
+
+## Milestone 8 — CI + claims audit (plan phase 0) — DONE 2026-09-12
+- [x] `.github/workflows/ci.yml` — Python job (`ruff check`, `ruff format --check`, `mypy`,
+      `pytest`) on 3.12, the declared floor; Node job (`tsc -b`, `vitest`, production build)
+- [x] Road-routing scope change recorded in `CLAUDE.md` and `PROJECT_SPEC.md` §4/§6/§15/§17,
+      with what stays out (CH preprocessing, traffic, ML ETA, out-of-process routers)
+- [x] Claims audit: README and `PROGRESS.md` reconciled against the generated report
+- [x] `tests/e2e/test_benchmark_cli.py::test_readme_speedups_match_the_generated_report`
+- [x] 469 -> 470 tests; `ruff` + `mypy` clean
+
+Bugs found and fixed:
+- **`httpx` was an undeclared test dependency.** `starlette.testclient` prefers `httpx2` and
+  falls back to a deprecated `httpx` if it happens to be installed. It was, locally, so the
+  39 API tests passed — but on a clean install neither is present and the whole file fails to
+  *collect*. CI would have been red on its first run. Now declared as `httpx2` in `dev`,
+  which also drops a deprecation warning. Rehearsing CI in a clean 3.12 venv is what caught it.
+- **The README quoted the wrong bound-violation number.** It said the idealised hexagon bound
+  is violated by "up to 27%" while `h3_index.py` documents a worst ratio of 0.63 (37%). Both
+  were real: re-measuring shows **37% globally** (70S-70N, worst ratio 0.63) and **26% inside
+  the city-sized boxes actually simulated**. The README had the city-box figure attached to a
+  sentence about real H3 cells in general.
+- **"Provably exact" was over-broad.** True of `naive` vs `h3_greedy`, which provably agree.
+  `hungarian_batch` and `batched` solve optimally over the *pruned* candidate set (12 nearest
+  per order), which is not global optimality. The README now says so.
+- **243x and 28x were never shown together.** The README quoted only the per-decision figure;
+  the whole-run speedup at the same fleet size is 28x. Both now appear, with the distinction
+  stated, and a test fails if either drifts from the generated report.
+- **`PROGRESS.md` carried a stale 672x table** from M3 — whole-run wall time on a pre-cap
+  engine, unlabelled next to a speedup column. Marked historical rather than deleted.
+
+Decisions worth remembering:
+- **Rehearse CI in a clean interpreter before committing the workflow.** The local venv had
+  accumulated an undeclared dependency; a fresh 3.12 venv found it in one run. Everything the
+  workflow does was run start to finish against that venv before the file was committed.
+- **Reconcile a claims discrepancy by re-measuring, not by picking a number.** The 27%/0.63
+  conflict looked like a typo and was actually two correct measurements of different things.
+  Picking one would have deleted a true fact; measuring produced a better-conditioned claim.
+- The bound's safety factor is calibrated *globally* while this project only ever simulates
+  city-sized boxes, so it is more conservative here than it needs to be. Left as is: the cost
+  is an occasional extra ring, and a bound calibrated to the current cities would silently
+  become wrong the moment someone adds a city near a pole.

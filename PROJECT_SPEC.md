@@ -102,7 +102,7 @@ Control flow is a classic discrete-event simulation (DES) loop: a priority queue
 ### Strongly implied (not stated outright, but follows from the above)
 - This is a **single-process** simulation, not a literally distributed system (see architecture note above) — this needs to be stated explicitly to whoever implements it, or they may over-build a multi-service architecture that adds complexity without adding to what's actually being demonstrated
 - State is **in-memory** for the MVP — the "or just in-memory structures if you want to move faster" framing, combined with the emphasis on shipping in a few weeks, implies in-memory is the default and PostgreSQL/PostGIS is not needed for v1
-- Distance calculations use **straight-line / haversine distance**, not real road-network routing. Real routing (OSRM, contraction hierarchies, OpenStreetMap graphs) was explicitly scoped as a *separate* project idea (the ETA/routing engine) earlier in this conversation. This project should not quietly absorb that scope.
+- Distance calculations use **straight-line / haversine distance**, not real road-network routing. Real routing (OSRM, contraction hierarchies, OpenStreetMap graphs) was explicitly scoped as a *separate* project idea (the ETA/routing engine) earlier in this conversation. This project should not quietly absorb that scope. *(Amended 2026-09-12: in-process shortest-path distance over a cached OSM graph is now in scope by the explicit scope change in §6. The heavy parts this bullet was guarding against — CH preprocessing, traffic, ML ETA, an external routing service — remain out.)*
 - The API layer, if built, is a **control plane** (start a run, fetch its results) rather than a live order-intake system a real client would hit — there's no real "customer" submitting real orders
 
 ### Genuinely unresolved (needs a decision before/at handoff)
@@ -173,7 +173,36 @@ Control flow is a classic discrete-event simulation (DES) loop: a priority queue
 - Abstract 2D canvas visualization (replayed from a recorded run's event log), built to a real visual-design bar: distinct dasher states, smooth interpolated movement, live metrics readout — simplify this milestone first if the timeline gets tight, since it's polish, not evidence
 
 **Explicitly postponed (not part of this project at all — belongs to a different project idea already discussed):**
-- Real road-network shortest-path routing (contraction hierarchies / A* over OpenStreetMap data) and ML-based ETA prediction
+- ~~Real road-network shortest-path routing (contraction hierarchies / A* over OpenStreetMap data) and ML-based ETA prediction~~ — **partially superseded 2026-09-12, see the scope-change note below**
+
+---
+
+### Scope change — road-network distance (2026-09-12)
+
+This document originally placed road routing out of scope in §4, §6, §15 and §17, on the
+reasoning that a matching project should not quietly absorb a routing project. That reasoning
+was sound and is not being discarded; the boundary is being moved deliberately and narrowly.
+
+**Now in scope:** shortest-path *distance* over a preprocessed, cached city road graph
+(OpenStreetMap extract → CSR adjacency, Dijkstra/A*), snapping generated points to the graph,
+and route geometry for replay. Travel time remains `road_metres / speed` at the existing
+constant speed.
+
+**Still out of scope**, on the original reasoning: contraction hierarchies or comparable
+preprocessing pipelines, traffic and time-of-day speed models, ML-based ETA prediction, and any
+out-of-process routing service (OSRM and friends) — the project stays single-process.
+
+**Why the boundary moved.** Straight-line distance does not merely look wrong on a map with a
+lake in the middle of it; it changes *which dasher is nearest*, which is the decision the whole
+project is about. With a real cost function the H3 index stops being a way to compute the same
+cheap number faster and becomes a way to avoid computing an expensive one — prune spatially,
+evaluate the true cost only on candidates. That is how production dispatch systems are actually
+built, and it is not demonstrable under a metric where the prune and the cost are the same
+function.
+
+**What it costs.** Haversine remains the benchmark baseline and keeps the 100–10,000 dasher
+scaling claim; road mode is benchmarked separately at 100–2,000 and no figure is quoted across
+both. Every claim states its travel model.
 
 ---
 
@@ -433,7 +462,7 @@ python scripts/run_benchmark.py --config configs/default.yaml
 
 ## 15. Things We Should Not Build Yet
 
-- Real road-network routing (OSRM/OpenStreetMap graph search) — belongs to the separate ETA/routing project idea, not this one
+- ~~Real road-network routing (OSRM/OpenStreetMap graph search) — belongs to the separate ETA/routing project idea, not this one~~ — **amended 2026-09-12**: in-process shortest-path distance over a cached OSM graph is now in scope; CH preprocessing, traffic models, ML ETA and out-of-process routers remain out. See the scope-change note in §6.
 - A production-style microservice split (separate deployable services, message broker, service discovery) — this is a single-process simulation; pretending otherwise adds complexity without adding to what's being demonstrated
 - Any persistent database (Postgres/PostGIS) — flat files are sufficient for MVP
 - Authentication, multi-tenant accounts, or any notion of real "users"
@@ -463,7 +492,7 @@ python scripts/run_benchmark.py --config configs/default.yaml
 - `h3-py` as the geospatial indexing library (not a custom grid, not S2, not Geohash) — this is a deliberate DoorDash-relevant choice
 - A single-process discrete-event simulation architecture — no premature distribution into services
 - The `MatchingStrategy` interface with exactly **four** core implementations: naive greedy, H3-indexed greedy, Hungarian optimal batch, and heuristic-batched — batching is core v1 scope, not deferred
-- No real road-network routing in this project (haversine/straight-line distance only) — this boundary must not quietly expand
+- Travel cost is selected through a `TravelModel`; haversine is the default and the benchmark baseline. In-process road-network distance was added 2026-09-12 by the explicit scope change in §6 — the point of the original rule was that the boundary must not expand *quietly*, and that still holds for anything further (CH, traffic, ML ETA, external routers)
 - Benchmarking-with-fixed-seeds-across-strategies, averaged over 5–10 seeds per configuration, as the required methodology for any comparative claim — no headline number should come from a single run
 - Benchmark scale range: 100–10,000 dashers; exact arrival rates left to implementation to tune for reasonable laptop runtime within that range
 - In-memory state + flat-file run output for MVP — no database

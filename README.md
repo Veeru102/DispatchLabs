@@ -14,9 +14,14 @@ Ten seeds per configuration, mean ± spread, strategies compared on **identical*
 same orders arrive at the same times and places in every arm.
 
 **Spatial indexing makes lookup cost independent of fleet size.** At 10,000 dashers the full
-scan compares against all 10,000; the index compares against ~11 and provably still picks the
-nearest. That is **~250× less wall-clock time per decision** (3.5 ms → 14 µs on this machine;
-the exact multiple is hardware-dependent, the candidate counts behind it are not).
+scan compares against all 10,000; the index compares against ~11 and still picks the same
+dasher. That is **243× less wall-clock time per matching decision** (3.5 ms → 14 µs on this
+machine; the exact multiple is hardware-dependent, the candidate counts behind it are not).
+
+That figure is *per decision*, and it is the honest way to state it: end to end the same
+10,000-dasher run gets **28× faster** (0.70 s → 0.02 s), because a simulation does plenty that
+matching does not. The per-decision number is the one that describes the index; the whole-run
+number is the one that describes what the index is worth here.
 
 ![lookup cost](docs/plots/lookup_scaling.png)
 
@@ -46,8 +51,8 @@ found, never which one. [Full results, method and caveats.](docs/benchmark_resul
 | name | how it picks | cost |
 |---|---|---|
 | `naive` | scans every idle dasher | O(n) per order |
-| `h3_greedy` | expanding H3 ring search, provably exact | ~constant per order |
-| `hungarian_batch` | buffers a window, solves the whole assignment with `scipy` | one solve per window |
+| `h3_greedy` | expanding H3 ring search, provably the same choice as `naive` | ~constant per order |
+| `hungarian_batch` | buffers a window, solves it optimally with `scipy` over a pruned candidate set | one solve per window |
 | `batched` | pairs compatible orders first, then solves over trips | plus O(k²) pairing |
 
 ## Built on H3
@@ -59,9 +64,20 @@ Dashers are indexed by cell and found by expanding ring search.
 Ring order is not distance order, so a search that stopped at the first candidate it found
 would sometimes return a farther dasher. `H3GeoIndex.min_distance_outside_disk` bounds how
 close anything outside the searched disk can be, so expansion stops only once the best
-candidate is *provably* nearest. A 300-configuration test asserts the result matches a
-brute-force scan every time. The idealised hexagon bound turned out to be violated by real H3
-cells — measured up to 27% — so it carries an empirically calibrated safety factor.
+candidate is provably nearest. A 300-configuration test asserts the result matches a
+brute-force scan every time.
+
+Worth stating precisely, since the proof is only as good as the bound: the textbook bound
+assumes regular hexagons, and real H3 cells are not regular. Sampled globally between 70°S and
+70°N it overstates the true clearance by up to **37%** (worst observed ratio 0.63); inside the
+city-sized boxes this project actually simulates, up to **26%**. `EDGE_SAFETY_FACTOR = 0.5`
+covers both with margin. So the stopping rule is a proof *given* an admissible bound, and the
+bound is empirically calibrated rather than derived — which is why the differential test
+against brute force is what actually holds the line.
+
+The exactness claim is about `naive` vs `h3_greedy`, which provably agree. `hungarian_batch`
+and `batched` solve their batch optimally over a **pruned** candidate set (the 12 nearest
+dashers per order), which is not the same as globally optimal over every idle dasher.
 
 ## Running it
 
