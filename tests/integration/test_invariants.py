@@ -21,6 +21,7 @@ from typing import Any
 
 import pytest
 
+from dispatch_sim.clock import EventKind
 from dispatch_sim.config import AreaBounds, ScenarioConfig
 from dispatch_sim.engine import RunResult, SimulationEngine
 
@@ -301,3 +302,57 @@ def test_an_unlogged_run_still_writes_usable_artifacts(
     assert (out / "summary.json").read_text().strip()
     assert (out / "events.jsonl").read_text() == "", "no events, but the file still exists"
     assert (out / "final_state.json").read_text().strip()
+
+
+@pytest.mark.parametrize("strategy", STRATEGIES)
+def test_a_finished_trip_drove_exactly_what_was_projected(
+    strategy: str, bounds: AreaBounds
+) -> None:
+    """What a strategy promised and what the engine charged must be the same number.
+
+    ``Assignment.projected_distance`` is computed by the *strategy*, from its own travel
+    model; the distance the engine accumulates comes from walking the route with the
+    engine's. They agree only because ``from_config`` hands both the same model instance.
+    Let those drift and ``RunSummary.avg_delivery_distance`` starts reporting a journey
+    nobody took, while every internal consistency check still passes.
+
+    Restricted to trips that actually finished: one cut off by the horizon has legitimately
+    driven less than its projection, which is a different fact and already reported as
+    ``orders_delivered_on_unfinished_trips``.
+
+    Read through an observer rather than the event log, because ``trip_distance_so_far`` is
+    engine bookkeeping and deliberately not serialized.
+    """
+    config = _config(bounds, strategy=strategy, num_dashers=200, duration_minutes=30.0)
+    engine = SimulationEngine.from_config(config)
+
+    projected: dict[tuple[str, float], float] = {}
+    original = engine._apply_assignment
+
+    def record(assignment: Any) -> Any:
+        projected[(assignment.dasher_id, assignment.assigned_at)] = assignment.projected_distance
+        return original(assignment)
+
+    engine._apply_assignment = record  # type: ignore[method-assign]
+
+    dispatched_at: dict[str, float] = {}
+    compared = 0
+
+    def observe(event: Any, _engine: SimulationEngine) -> None:
+        nonlocal compared
+        if event.kind is EventKind.DASHER_DISPATCHED:
+            dispatched_at[event.dasher_id] = event.time
+        elif event.kind is EventKind.DELIVERY_COMPLETED and event.final:
+            started = dispatched_at.pop(event.dasher_id, None)
+            if started is None:
+                return
+            promised = projected[(event.dasher_id, started)]
+            assert event.trip_distance_so_far == pytest.approx(promised, rel=1e-9), (
+                f"{strategy}: dasher {event.dasher_id} was assigned a {promised:.3f} m trip "
+                f"but drove {event.trip_distance_so_far:.3f} m"
+            )
+            compared += 1
+
+    engine.subscribe(observe)
+    engine.run()
+    assert compared > 0, "the scenario produced no completed trips to check"
