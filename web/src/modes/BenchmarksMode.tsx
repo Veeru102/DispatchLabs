@@ -1,0 +1,214 @@
+/**
+ * The committed benchmark results.
+ *
+ * This view reads artifacts; it does not run anything. The numbers it shows come from the
+ * multi-seed harness (`python scripts/run_benchmark.py`), which runs every strategy against
+ * 5–10 shared seeds per configuration and reports spread. A single run launched from this
+ * page could produce a number that *looks* the same and would mean far less, so the page
+ * does not offer one.
+ */
+
+import { useEffect, useState } from 'react'
+
+import { api, ApiError, type BenchmarkResponse } from '../api/client'
+
+export function BenchmarksMode(): React.JSX.Element {
+  const [data, setData] = useState<BenchmarkResponse | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    api
+      .benchmarks()
+      .then(setData)
+      .catch((caught: unknown) =>
+        setError(caught instanceof ApiError ? caught.message : String(caught)),
+      )
+  }, [])
+
+  if (error) return <div className="empty-stage"><h2>Could not load benchmarks</h2><p>{error}</p></div>
+  if (!data) return <div className="empty-stage"><h2>Loading benchmarks…</h2></div>
+
+  if (!data.available || !data.report_markdown) {
+    return (
+      <div className="empty-stage">
+        <h2>No benchmark artifacts yet</h2>
+        <p>
+          Generate them with <code>{data.source.command}</code>. This view reads the committed
+          results rather than recomputing them, so that the figures keep their multi-seed
+          methodology.
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="benchmarks">
+      <div className="benchmark-note">
+        <strong>Generated artifact.</strong> Produced by <code>{data.source.command}</code> —
+        every figure is a mean over multiple shared seeds with its spread, not a single run.
+      </div>
+      <article className="markdown">{renderMarkdown(data.report_markdown)}</article>
+    </div>
+  )
+}
+
+/**
+ * A deliberately small Markdown renderer.
+ *
+ * The report is a generated document with a known shape — headings, paragraphs, tables,
+ * fenced code, images — so handling those directly is less machinery than a full parser, and
+ * avoids rendering arbitrary HTML from a file.
+ */
+function renderMarkdown(source: string): React.JSX.Element[] {
+  const out: React.JSX.Element[] = []
+  const lines = source.split('\n')
+  let index = 0
+  let key = 0
+
+  while (index < lines.length) {
+    const line = lines[index] ?? ''
+
+    if (line.trim() === '') {
+      index += 1
+      continue
+    }
+
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line)
+    if (heading) {
+      const level = heading[1]?.length ?? 1
+      const text = heading[2] ?? ''
+      const Tag = `h${Math.min(level + 1, 6)}` as 'h2'
+      out.push(<Tag key={key++}>{text}</Tag>)
+      index += 1
+      continue
+    }
+
+    if (line.startsWith('```')) {
+      const body: string[] = []
+      index += 1
+      while (index < lines.length && !(lines[index] ?? '').startsWith('```')) {
+        body.push(lines[index] ?? '')
+        index += 1
+      }
+      index += 1
+      out.push(
+        <pre key={key++}>
+          <code>{body.join('\n')}</code>
+        </pre>,
+      )
+      continue
+    }
+
+    const image = /^!\[(.*?)\]\((.*?)\)$/.exec(line.trim())
+    if (image) {
+      // Plots live under docs/plots/. The dev server proxies only /api, so they are served
+      // from the API host directly.
+      const src = (image[2] ?? '').replace(/^\.?\//, '')
+      out.push(
+        <img
+          key={key++}
+          className="benchmark-plot"
+          src={`/api/docs/${src.replace(/^docs\//, '')}`}
+          alt={image[1] ?? ''}
+          loading="lazy"
+        />,
+      )
+      index += 1
+      continue
+    }
+
+    if (line.trimStart().startsWith('|')) {
+      const block: string[] = []
+      while (index < lines.length && (lines[index] ?? '').trimStart().startsWith('|')) {
+        block.push(lines[index] ?? '')
+        index += 1
+      }
+      out.push(<Table key={key++} rows={block} />)
+      continue
+    }
+
+    if (/^\s*[-*]\s+/.test(line)) {
+      const items: string[] = []
+      while (index < lines.length && /^\s*[-*]\s+/.test(lines[index] ?? '')) {
+        items.push((lines[index] ?? '').replace(/^\s*[-*]\s+/, ''))
+        index += 1
+      }
+      out.push(
+        <ul key={key++}>
+          {items.map((item, i) => (
+            <li key={i}>{inline(item)}</li>
+          ))}
+        </ul>,
+      )
+      continue
+    }
+
+    const paragraph: string[] = []
+    while (
+      index < lines.length &&
+      (lines[index] ?? '').trim() !== '' &&
+      !(lines[index] ?? '').trimStart().startsWith('|') &&
+      !/^#{1,6}\s/.test(lines[index] ?? '')
+    ) {
+      paragraph.push(lines[index] ?? '')
+      index += 1
+    }
+    out.push(<p key={key++}>{inline(paragraph.join(' '))}</p>)
+  }
+  return out
+}
+
+function Table({ rows }: { rows: string[] }): React.JSX.Element {
+  const cells = rows.map((row) =>
+    row
+      .trim()
+      .replace(/^\|/, '')
+      .replace(/\|$/, '')
+      .split('|')
+      .map((cell) => cell.trim()),
+  )
+  const header = cells[0] ?? []
+  // Row 1 of a Markdown table is the `---` alignment rule, not data.
+  const body = cells.slice(2)
+  return (
+    <div className="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            {header.map((cell, i) => (
+              <th key={i}>{inline(cell)}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {body.map((row, i) => (
+            <tr key={i}>
+              {row.map((cell, j) => (
+                <td key={j}>{inline(cell)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Bold, italic and inline code. Emitted as elements, never as raw HTML. */
+function inline(text: string): React.ReactNode[] {
+  const parts: React.ReactNode[] = []
+  const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g
+  let last = 0
+  let key = 0
+  for (const match of text.matchAll(pattern)) {
+    const start = match.index ?? 0
+    if (start > last) parts.push(text.slice(last, start))
+    const token = match[0]
+    if (token.startsWith('**')) parts.push(<strong key={key++}>{token.slice(2, -2)}</strong>)
+    else if (token.startsWith('`')) parts.push(<code key={key++}>{token.slice(1, -1)}</code>)
+    else parts.push(<em key={key++}>{token.slice(1, -1)}</em>)
+    last = start + token.length
+  }
+  if (last < text.length) parts.push(text.slice(last))
+  return parts
+}

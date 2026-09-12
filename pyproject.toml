@@ -28,9 +28,14 @@ dev = [
 bench = [
     "matplotlib>=3.9",
 ]
+web = [
+    "fastapi>=0.111",
+    "uvicorn[standard]>=0.30",
+]
 
 [project.scripts]
 dispatch-sim = "dispatch_sim.cli:main"
+dispatch-api = "dispatch_sim.api.server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["dispatch_sim"]

@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c ' *)",
+      "Bash(npm install *)",
+      "Bash(npm --prefix web audit)",
+      "Bash(npm view *)",
+      "Bash(npm --prefix web audit --json)",
+      "Bash(python3 -c ' *)",
+      "Bash(node -e \"const p=require\\('./web/package.json'\\); console.log\\(JSON.stringify\\({...p.dependencies,...p.devDependencies},null,1\\)\\)\")",
+      "Bash(npx vitest *)",
+      "Bash(rm -f /tmp/dbg.ts)",
+      "Bash(npx tsc *)",
+      "Bash(echo \"exit=$?\")",
+      "Bash(python3 -)",
+      "Bash(node *)",
+      "Bash(echo \"typecheck exit=$?\")",
+      "Bash(npm run *)",
+      "Bash(curl -s http://localhost:5173/api/health)",
+      "Bash(curl -s -o /dev/null -w \"index.html %{http_code}\\\\n\" http://localhost:5173/)",
+      "Bash(mkdir -p /private/tmp/claude-501/-Users-veerusenthil-Desktop-dispatch-lab/9fd864c7-b5f7-42b5-94c4-4c9378a044c2/scratchpad/e2e)",
+      "Bash(npm init *)",
+      "Bash(ls *)",
+      "Bash(python3 - /private/tmp/claude-501/-Users-veerusenthil-Desktop-dispatch-lab/9fd864c7-b5f7-42b5-94c4-4c9378a044c2/scratchpad/e2e/flow.mjs)",
+      "Bash(curl *)"
+    ]
+  }
+}

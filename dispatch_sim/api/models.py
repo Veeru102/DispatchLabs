@@ -1,0 +1,111 @@
+"""Request and response schemas for the control layer.
+
+These are a *transport* concern. The authoritative description of a run remains
+``ScenarioConfig``; :meth:`SimulationRequest.to_config` is the single place a web request
+turns into one, so the web layer cannot drift from what the CLI and benchmark harness run.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from dispatch_sim.api.presets import CITY_PRESETS, DEFAULT_CITY, get_city
+from dispatch_sim.config import ScenarioConfig, StrategyName
+
+#: Bounds on what the web layer will accept. The engine itself is happy with far more, but
+#: a browser has to hold the resulting event log in memory and draw it, so the API refuses
+#: scenarios it knows the viewer cannot serve rather than timing out mid-request.
+MAX_DASHERS = 10_000
+MAX_DURATION_MINUTES = 60.0
+MAX_ARRIVAL_RATE = 300.0
+
+
+class SimulationRequest(BaseModel):
+    """One scenario to run, as the browser describes it."""
+
+    # allow_inf_nan=False for the same reason ScenarioConfig sets it: a bound like ``le=60``
+    # does reject infinity, but saying so explicitly gives the caller "not a finite number"
+    # instead of "less than or equal to 60", which is the actual problem.
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    city: str = DEFAULT_CITY
+    strategy: StrategyName = "h3_greedy"
+    seed: int = Field(default=42, ge=0, le=2**31 - 1)
+    num_dashers: int = Field(default=400, ge=0, le=MAX_DASHERS)
+    arrival_rate_per_min: float = Field(default=25.0, ge=0, le=MAX_ARRIVAL_RATE)
+    duration_minutes: float = Field(default=20.0, gt=0, le=MAX_DURATION_MINUTES)
+    batch_window_seconds: float = Field(default=5.0, ge=0, le=120.0)
+    #: Record how the H3 ring search behaved, for the h3_greedy overlay. Off by default: it
+    #: costs allocation per query and is only useful when something is going to draw it.
+    trace_geo: bool = False
+
+    @field_validator("city")
+    @classmethod
+    def _known_city(cls, value: str) -> str:
+        """Reject an unknown city here, so it reads as a 422 like every other bad field.
+
+        Left to ``get_city``, it would surface as an unhandled ``KeyError`` — a 500 with a
+        stack trace, for what is simply a caller naming a city that does not exist.
+        """
+        known = [c.id for c in CITY_PRESETS]
+        if value not in known:
+            raise ValueError(f"unknown city {value!r}; available: {', '.join(known)}")
+        return value
+
+    def to_config(self) -> ScenarioConfig:
+        """Build the very same ``ScenarioConfig`` the CLI would."""
+        return ScenarioConfig(
+            seed=self.seed,
+            duration_minutes=self.duration_minutes,
+            area_bounds=get_city(self.city).bounds,
+            num_dashers=self.num_dashers,
+            arrival_rate_per_min=self.arrival_rate_per_min,
+            strategy=self.strategy,
+            batch_window_seconds=self.batch_window_seconds,
+        )
+
+
+class ComparisonRequest(SimulationRequest):
+    """Two strategies over one shared scenario.
+
+    Inherits every scenario field, so both sides are guaranteed to be built from the same
+    seed, city, dasher count, rate and duration — the property that makes the comparison
+    honest (spec Flow D). ``strategy`` is unused here; A and B name the two runs.
+    """
+
+    strategy_a: StrategyName = "naive"
+    strategy_b: StrategyName = "h3_greedy"
+
+    def config_for(self, strategy: StrategyName) -> ScenarioConfig:
+        return self.to_config().model_copy(update={"strategy": strategy})
+
+
+class StrategyInfo(BaseModel):
+    name: str
+    label: str
+    description: str
+    uses_geo_index: bool
+    uses_batch_window: bool
+
+
+class RunListEntry(BaseModel):
+    run_id: str
+    scenario_id: str
+    strategy: str
+    city: str | None
+    created_at: str
+    config: dict[str, Any]
+    summary: dict[str, Any] | None
+
+
+class TravelModel(BaseModel):
+    """Stated on every bundle so a viewer cannot present this as road routing."""
+
+    kind: Literal["haversine_straight_line"] = "haversine_straight_line"
+    speed_m_per_s: float
+    note: str = (
+        "Travel is straight-line (haversine) great-circle distance at a constant speed. "
+        "No road network, routing, or traffic model is used."
+    )

@@ -95,6 +95,15 @@ class RunResult:
     orders: list[dict[str, Any]]
     dashers: list[dict[str, Any]]
     summary: RunSummary | None = None
+    #: Where every dasher stood at t=0, captured before the first event. Replay needs it:
+    #: ``dashers`` holds *final* positions, so without this a viewer cannot place idle
+    #: dashers at the start of the run or interpolate the first trip's deadhead leg.
+    #: Excluded from ``to_dict`` and written as its own artifact, so the byte-identical
+    #: output contract — and every digest asserted against it — is untouched.
+    initial_dashers: list[dict[str, Any]] = field(default_factory=list)
+    #: Per-assignment H3 search traces, populated only when tracing was switched on (it is
+    #: off for the CLI and every benchmark). Excluded from ``to_dict`` for the same reason.
+    geo_traces: list[dict[str, Any]] = field(default_factory=list)
     #: Solver wall time, for display only. Excluded from ``to_dict`` on purpose: it varies
     #: between machines and would break the byte-identical output contract.
     _solve_seconds: float | None = None
@@ -121,11 +130,15 @@ class RunResult:
         }
 
     def write(self, out_dir: str | Path) -> Path:
-        """Write ``config.json``, ``summary.json``, ``final_state.json`` and ``events.jsonl``."""
+        """Write ``config.json``, ``summary.json``, ``initial_state.json``,
+        ``final_state.json`` and ``events.jsonl``."""
         out = Path(out_dir)
         out.mkdir(parents=True, exist_ok=True)
         (out / "config.json").write_text(_dumps(self.config) + "\n")
         (out / "summary.json").write_text(_dumps(self.summary_dict()) + "\n")
+        # Its own file rather than a key in final_state.json, so nothing that already reads
+        # these artifacts — or byte-compares them — changes shape.
+        (out / "initial_state.json").write_text(_dumps({"dashers": self.initial_dashers}) + "\n")
         (out / "final_state.json").write_text(
             _dumps({"orders": self.orders, "dashers": self.dashers}) + "\n"
         )
@@ -176,6 +189,9 @@ class SimulationEngine:
         self.geo = geo
         self.dasher_speed_ms = dasher_speed_ms
         self.metrics = MetricsCollector(num_dashers=len(pool))
+        # Captured before anything runs: dashers move, and their records will hold final
+        # positions by the time the run ends. Replay needs the starting ones.
+        self._initial_dashers: list[dict[str, Any]] = [d.to_record() for d in pool]
         self.orders: dict[str, Order] = {}
         #: Orders that have arrived but have no dasher yet, in arrival order. Batch
         #: strategies read the whole list each window, so an order the solver could not
@@ -426,8 +442,10 @@ class SimulationEngine:
             stats=stats,
             events=list(self._state.event_log),
             orders=[o.to_record() for o in self.orders.values()],
-            dashers=self.pool.to_records(),
+            dashers=[d.to_record() for d in self.pool],
             summary=summary,
+            initial_dashers=list(self._initial_dashers),
+            geo_traces=list(self.geo.search_traces) if isinstance(self.geo, H3GeoIndex) else [],
         )
 
     # -- handlers -----------------------------------------------------------------------

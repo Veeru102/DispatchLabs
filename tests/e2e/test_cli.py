@@ -27,6 +27,7 @@ def test_run_scenario_prints_a_summary_and_writes_artifacts(
     assert {p.name for p in run_dir.iterdir()} == {
         "config.json",
         "summary.json",
+        "initial_state.json",
         "final_state.json",
         "events.jsonl",
     }

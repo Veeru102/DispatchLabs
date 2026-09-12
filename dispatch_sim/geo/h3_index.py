@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Iterator
+from typing import Any
 
 import h3
 
@@ -49,6 +50,10 @@ EDGE_SAFETY_FACTOR = 0.5
 #: ring-1 query stays cheap, large enough that sparse pools do not expand through many
 #: empty rings.
 TARGET_DASHERS_PER_CELL = 2.0
+#: Cap on recorded search traces, so switching tracing on for a long run cannot grow
+#: without bound. Traces are a visualisation aid; dropping the tail is preferable to
+#: letting a 10,000-dasher run accumulate a million dictionaries.
+MAX_SEARCH_TRACES = 20_000
 
 _SQRT3 = math.sqrt(3.0)
 
@@ -77,6 +82,12 @@ class H3GeoIndex:
         #: dasher. Non-zero means the cap is too tight for the scenario, not that the
         #: result is wrong-but-silent.
         self.truncated_queries = 0
+        #: Opt-in per-query recording, for visualising how the ring search actually behaved.
+        #: Off everywhere by default — the CLI and every benchmark leave it off — because it
+        #: allocates per query. It only *observes*: no traced query returns a different
+        #: dasher than an untraced one would, so determinism and exactness are unaffected.
+        self.trace_searches = False
+        self.search_traces: list[dict[str, Any]] = []
 
     # -- construction -------------------------------------------------------------------
 
@@ -263,12 +274,41 @@ class H3GeoIndex:
             # Stop only once everything still unexplored is provably farther than the best
             # candidate so far — never merely because a candidate was found.
             if best_id is not None and best_distance <= self.min_distance_outside_disk(k):
+                self._trace(location, cell, k, examined, best_id, best_distance, truncated=False)
                 return best_id, best_distance, examined
             k += 1
         if best_id is not None:
             # Ran out of rings while a nearer dasher might still exist further out.
             self.truncated_queries += 1
+        self._trace(location, cell, self.max_ring, examined, best_id, best_distance, truncated=True)
         return best_id, best_distance, examined
+
+    def _trace(
+        self,
+        location: Location,
+        cell: str,
+        rings: int,
+        examined: int,
+        chosen: str | None,
+        distance: float,
+        *,
+        truncated: bool,
+    ) -> None:
+        """Record how one search behaved, when tracing is on. Never influences the result."""
+        if not self.trace_searches or len(self.search_traces) >= MAX_SEARCH_TRACES:
+            return
+        self.search_traces.append(
+            {
+                "location": [location.lat, location.lon],
+                "cell": cell,
+                "resolution": self.resolution,
+                "rings_searched": rings,
+                "candidates_examined": examined,
+                "chosen": chosen,
+                "distance_m": None if chosen is None else distance,
+                "truncated": truncated,
+            }
+        )
 
     def k_nearest(
         self,

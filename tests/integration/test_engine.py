@@ -333,10 +333,15 @@ def test_run_result_write_produces_canonical_files(
     assert {p.name for p in out.iterdir()} == {
         "config.json",
         "summary.json",
+        "initial_state.json",
         "final_state.json",
         "events.jsonl",
     }
     assert json.loads((out / "config.json").read_text()) == small_config.to_record()
+    # Spawn positions, not final ones: a replay needs where the dashers started.
+    initial = json.loads((out / "initial_state.json").read_text())
+    assert initial == {"dashers": result.initial_dashers}
+    assert all(d["status"] == "idle" for d in initial["dashers"])
     summary = json.loads((out / "summary.json").read_text())
     assert summary["scenario_id"] == result.scenario_id
     assert summary["stats"] == result.stats
@@ -345,7 +350,13 @@ def test_run_result_write_produces_canonical_files(
     assert [json.loads(line) for line in lines] == result.events
     # Writing twice yields identical bytes.
     out2 = result.write(tmp_path / "run2")
-    for name in ("config.json", "summary.json", "final_state.json", "events.jsonl"):
+    for name in (
+        "config.json",
+        "summary.json",
+        "initial_state.json",
+        "final_state.json",
+        "events.jsonl",
+    ):
         assert (out / name).read_bytes() == (out2 / name).read_bytes()
 
 
