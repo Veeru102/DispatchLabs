@@ -8,7 +8,6 @@ from unittest import mock
 
 import pytest
 
-from dispatch_sim.api.presets import get_city
 from dispatch_sim.benchmark.harness import (
     MIN_SPECS_FOR_A_POOL,
     RunRecord,
@@ -19,6 +18,7 @@ from dispatch_sim.benchmark.harness import (
     run_one,
 )
 from dispatch_sim.benchmark.suites import FULL, QUICK
+from dispatch_sim.presets import get_city
 
 
 def _record(strategy: str, seed: int, **metrics: float) -> RunRecord:

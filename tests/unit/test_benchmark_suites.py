@@ -7,6 +7,7 @@ import pytest
 from dispatch_sim.benchmark.suites import (
     ALL_STRATEGIES,
     FULL,
+    LOAD_GROUPS,
     PROFILES,
     QUICK,
     ROAD_CITY,
@@ -30,11 +31,11 @@ def test_the_benchmark_covers_every_implemented_strategy() -> None:
 def test_strategy_sweep_is_a_complete_grid(profile: Profile) -> None:
     """Every strategy must run on every seed, or the comparison stops being paired."""
     specs = strategy_specs(profile)
-    for group in ("light", "loaded"):
+    for group, _rate in LOAD_GROUPS:
         for strategy in ALL_STRATEGIES:
             seeds = {s.seed for s in specs if s.group == group and s.strategy == strategy}
             assert seeds == set(profile.seeds), f"{group}/{strategy}"
-    assert len(specs) == 2 * len(ALL_STRATEGIES) * len(profile.seeds)
+    assert len(specs) == len(LOAD_GROUPS) * len(ALL_STRATEGIES) * len(profile.seeds)
 
 
 @pytest.mark.parametrize("profile", [FULL, QUICK], ids=lambda p: p.name)

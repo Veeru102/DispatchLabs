@@ -16,6 +16,7 @@ from typing import Any
 
 from dispatch_sim.benchmark.harness import RunRecord, aggregate, paired_comparison
 from dispatch_sim.benchmark.suites import ALL_STRATEGIES, BenchmarkResults, LookupMeasurement
+from dispatch_sim.presets import LOAD_PRESETS
 
 PLOT_FILES = ("lookup_scaling.png", "strategy_comparison.png", "load_curve.png")
 
@@ -141,10 +142,8 @@ worth for a run of this length, setup included.
 
 def strategy_section(records: Sequence[RunRecord]) -> tuple[str, dict[str, Any]]:
     sections, findings = [], {}
-    for group, blurb in (
-        ("light", "Supply comfortably ahead of demand: a dasher is almost always free."),
-        ("loaded", "Demand outruns supply, so which dasher takes which order matters."),
-    ):
+    for preset in LOAD_PRESETS:
+        group, blurb = preset.id, preset.description
         rows = []
         for strategy in ALL_STRATEGIES:
             deadhead = aggregate(_cell(records, strategy, group, "deadhead_per_order"))
@@ -167,11 +166,11 @@ def strategy_section(records: Sequence[RunRecord]) -> tuple[str, dict[str, Any]]
         if not rows:
             continue
         seeds = sorted({r.spec.seed for r in records if r.spec.group == group})
-        heading = "Light load" if group == "light" else "Under load"
         sections.append(
-            f"""#### {heading}
+            f"""#### {preset.name}
 
-{blurb} {len(seeds)} seeds, mean ± sd.
+{blurb} {preset.arrival_rate_per_min:g} orders/min at {preset.num_dashers} dashers
+(measured regime: {preset.regime} — see `docs/presets.md`). {len(seeds)} seeds, mean ± sd.
 
 {
                 _table(
@@ -399,6 +398,12 @@ straight-line one; the 10,000-dasher scaling claim above is a straight-line resu
 reproduced here. No figure is quoted across the two travel models.
 """
     return text, {"road_over_straight_ratio": ratios, "road_wall_seconds": walls}
+
+
+def _group_offsets(width: float) -> list[tuple[float, str]]:
+    """Bar offsets for one cluster per load preset, centred on the strategy tick."""
+    n = len(LOAD_PRESETS)
+    return [((i - (n - 1) / 2) * width, p.id) for i, p in enumerate(LOAD_PRESETS)]
 
 
 def compute_cost_section(records: Sequence[RunRecord]) -> str:
@@ -631,8 +636,8 @@ def write_plots(results: BenchmarkResults, out_dir: Path) -> bool:
     # distance-per-order differences are a few percent, which a zero-based axis renders
     # invisible and a truncated axis would exaggerate. Plotting the ratio dodges both.
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.8))
-    width = 0.35
-    for offset, group in ((-width / 2, "light"), (width / 2, "loaded")):
+    width = 0.8 / len(LOAD_PRESETS)
+    for offset, group in _group_offsets(width):
         values, errors, positions = [], [], []
         for i, strategy in enumerate(ALL_STRATEGIES):
             agg = aggregate(_cell(results.strategies, strategy, group, "deadhead_per_order"))
@@ -647,7 +652,7 @@ def write_plots(results: BenchmarkResults, out_dir: Path) -> bool:
     axes[0].grid(True, axis="y", alpha=0.3)
     axes[0].legend(title="load", loc="upper right")
 
-    for offset, group in ((-width / 2, "light"), (width / 2, "loaded")):
+    for offset, group in _group_offsets(width):
         group_records = [r for r in results.strategies if r.spec.group == group]
         if not group_records:
             continue

@@ -18,6 +18,7 @@ from dispatch_sim.benchmark.report import (
     write_report,
 )
 from dispatch_sim.benchmark.suites import QUICK, BenchmarkResults, LookupMeasurement, run_all
+from dispatch_sim.presets import LOAD_PRESETS
 
 
 @pytest.fixture(scope="module")
@@ -196,7 +197,7 @@ def test_write_report_produces_document_records_and_plots(
         assert plot.exists() and plot.stat().st_size > 1000, name
 
     assert facts["lookup"]["largest_speedup"] > 1.0
-    assert set(facts["strategies"]) == {"light", "loaded"}
+    assert set(facts["strategies"]) == {p.id for p in LOAD_PRESETS}
 
 
 def test_plots_can_be_skipped(results: BenchmarkResults, tmp_path: Path) -> None:

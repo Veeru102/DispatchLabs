@@ -36,10 +36,16 @@ from dispatch_sim.dashers import DasherPool, spawn_dashers
 from dispatch_sim.geo.h3_index import H3GeoIndex
 from dispatch_sim.matching import build_strategy
 from dispatch_sim.models import Location, Order
+from dispatch_sim.presets import LOAD_PRESETS, REFERENCE_DASHERS, get_load
 
 ALL_STRATEGIES = ("naive", "h3_greedy", "hungarian_batch", "batched")
-#: Arrival rate at which 400 dashers are comfortable, and the one at which they are not.
-LIGHT_RATE, LOADED_RATE = 15.0, 40.0
+#: The strategy sweep runs one cell per load preset, so the regimes the report names are
+#: the measured ones in ``docs/presets.md`` and the ones the UI offers — not a separate set.
+LOAD_GROUPS: tuple[tuple[str, float], ...] = tuple(
+    (p.id, p.arrival_rate_per_min) for p in LOAD_PRESETS
+)
+LIGHT_RATE = get_load("light").arrival_rate_per_min
+LOADED_RATE = get_load("loaded").arrival_rate_per_min
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +63,7 @@ class Profile:
     duration_minutes: float
     load_rates: tuple[float, ...]
     load_seeds: tuple[int, ...]
-    num_dashers: int = 400
+    num_dashers: int = REFERENCE_DASHERS
     #: The road sweep: fleet sizes and seeds for the paired straight-line vs road runs.
     #: Deliberately capped well below the scaling sweep's 10,000 — a road run is roughly
     #: 100x the cost of a straight-line one, and the claim it supports is about *what*
@@ -218,7 +224,7 @@ def strategy_specs(profile: Profile) -> list[RunSpec]:
             suite="strategies",
             group=label,
         )
-        for label, rate in (("light", LIGHT_RATE), ("loaded", LOADED_RATE))
+        for label, rate in LOAD_GROUPS
         for strategy in ALL_STRATEGIES
         for seed in profile.seeds
     ]

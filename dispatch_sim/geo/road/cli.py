@@ -5,9 +5,9 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from dispatch_sim.api.presets import CITY_PRESETS, get_city
 from dispatch_sim.geo.road.build import EXTRACT_URLS, build_graph, download, summarize
 from dispatch_sim.geo.road.graph import DATA_DIR
+from dispatch_sim.presets import CITY_PRESETS, get_city
 
 
 def build_parser() -> argparse.ArgumentParser:

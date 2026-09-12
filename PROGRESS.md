@@ -424,3 +424,36 @@ Decisions worth remembering:
   scans **59 candidates per assignment** versus ~12 under uniform demand — the nearest idle
   dasher is farther from a hotspot than from a uniform pickup, so the ring search expands
   more. Worth watching in M14; the decision is still exact.
+
+## Milestone 12 — Measured Light / Loaded / Overloaded presets (phase 3) — DONE 2026-09-12
+- [x] `dispatch_sim/presets.py` — cities and loads move out of `api/`; `LoadPreset` carries
+      the measured `regime` it is held to; `load_regime_holds` is the single definition
+- [x] `scripts/calibrate_presets.py` + `benchmark/presets_report.py` → generated
+      `docs/presets.md`: the utilisation / p95 / pending curve, 10–80 orders/min, 5 seeds
+- [x] Presets chosen from the curve: **Light 20/min** (p95 0 s, 38% busy), **Loaded 35/min**
+      (the knee — every seed queues, p95 71 s, 7.5% pending at horizon), **Overloaded 60/min**
+      (p95 438 s, 42% pending and growing)
+- [x] The strategy sweep runs one cell per preset; report and plots take their groups from
+      `LOAD_PRESETS`; the UI's chips are the same three
+- [x] `tests/integration/test_presets.py` re-measures each preset on 3 seeds and asserts its
+      regime; the committed `docs/presets.md` must name the same rates
+- [x] README re-quoted from the regenerated report, with a new test tying its deadhead
+      percentages to the report's paired rows; 589 -> 599 tests
+
+Regenerated results (10 seeds, 400 dashers, 20 min): optimal-vs-greedy deadhead **+0.4%**
+light (8/10 seeds — noise), **-46%** loaded (10/10), **-72%** overloaded (10/10); batching cut
+p95 assignment delay 53 s -> 6 s at capacity and trips/order 17–22% under load.
+
+Decisions worth remembering:
+- **"Loaded" is the knee, not the cliff.** The old 40/min sat past saturation (17% pending);
+  35/min is the highest rate at which every seed queues *and* the fleet still clears >85%.
+  The Hungarian win is smaller there (46% vs the old 60%) precisely because there is less
+  queue to optimise over — which is the honest number for "at capacity". The 72% figure now
+  has its own regime label instead of being quoted as "under load".
+- **Time-averaged utilisation undercounts saturation.** The fleet queues from 35/min while
+  the 20-minute average is only 66%, because the first minutes are empty. Regimes are
+  therefore defined on queueing (p95, pending share), with utilisation only as a light-load
+  ceiling.
+- **The regime, not the rate, is what the test holds.** A future change to speed or trip
+  length that moves 35/min out of the knee fails `test_presets.py` rather than leaving a
+  UI chip that says "at capacity" over a scenario that is not.

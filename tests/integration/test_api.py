@@ -330,7 +330,7 @@ def test_presets_endpoint_describes_cities_and_loads(client: TestClient) -> None
         assert city["bounds"]["min_lon"] < city["bounds"]["max_lon"]
         # The camera must sit inside the box it is meant to frame.
         assert city["bounds"]["min_lat"] <= city["center"]["lat"] <= city["bounds"]["max_lat"]
-    assert [p["id"] for p in body["loads"]] == ["light", "balanced", "heavy"]
+    assert [p["id"] for p in body["loads"]] == ["light", "loaded", "overloaded"]
 
 
 def test_bundle_states_the_travel_model(client: TestClient, isolated_runs: Path) -> None:

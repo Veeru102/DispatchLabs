@@ -178,3 +178,16 @@ def test_readme_speedups_match_the_generated_report() -> None:
             f"README does not quote the current {label} speedup of {value}x - "
             "re-run scripts/run_benchmark.py and update the README together"
         )
+
+
+def test_readme_deadhead_reductions_match_the_generated_report() -> None:
+    """The load regimes are measured presets, so the README's percentages must be the ones
+    the committed report shows for exactly those regimes."""
+    readme = Path("README.md").read_text()
+    report = Path("docs/benchmark_results.md").read_text()
+    for group in ("loaded", "overloaded"):
+        row = next(
+            ln for ln in report.splitlines() if ln.startswith(f"| {group} | optimal vs greedy")
+        )
+        percent = round(float(row.split("|")[5].strip().rstrip("%")))
+        assert f"**{percent}%**" in readme, f"README does not quote {percent}% for {group}"

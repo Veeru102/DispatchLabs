@@ -15,7 +15,7 @@ same orders arrive at the same times and places in every arm.
 
 **Spatial indexing makes lookup cost independent of fleet size.** At 10,000 dashers the full
 scan compares against all 10,000; the index compares against ~11 and still picks the same
-dasher. That is **249× less wall-clock time per matching decision** (3.7 ms → 15 µs on this
+dasher. That is **248× less wall-clock time per matching decision** (3.6 ms → 15 µs on this
 machine; the exact multiple is hardware-dependent, the candidate counts behind it are not).
 
 That figure is *per decision*, and it is the honest way to state it: end to end, a 10-minute
@@ -26,15 +26,17 @@ describes what it is worth for a run of a given length.
 
 ![lookup cost](docs/plots/lookup_scaling.png)
 
-**Optimal batch assignment pays off under load, and not otherwise.** With demand outrunning
-supply it cuts deadhead (dasher-to-pickup distance) by **60%**, consistently across all ten
-seeds. When supply is comfortable, a batching window holds ~2 orders, the optimum over a
-batch of one *is* what greedy already picked, and the measured benefit is **0%** — the
-project asserts that absence in a test so the headline cannot be quoted as universal.
+**Optimal batch assignment pays off under load, and not otherwise.** At capacity — the fleet
+queueing on every seed — it cuts deadhead (dasher-to-pickup distance) by **46%**, and once
+demand outruns capacity by **72%**, consistently across all ten seeds in both regimes. When
+supply is comfortable, a batching window holds ~2 orders, the optimum over a batch of one *is*
+what greedy already picked, and the measured benefit is **0%** — the project asserts that
+absence in a test so the headline cannot be quoted as universal. The three load regimes are
+measured, not guessed: see [`docs/presets.md`](docs/presets.md).
 
 **Batching trades a little distance for a lot of delay.** Pairing compatible orders onto one
 trip cut metres per delivered order by 5% and, by freeing dashers sooner, cut p95 assignment
-delay from 145 s to 48 s under load.
+delay from 53 s to 6 s at capacity.
 
 **Straight-line distance is least honest exactly where dispatch operates.** On Madison's
 OpenStreetMap road network, with dashers and orders placed on the *same* junctions in both
@@ -45,12 +47,12 @@ across the two travel models.
 
 | strategy | deadhead/order | km per delivered order | orders/trip | p95 assign delay |
 |---|---:|---:|---:|---:|
-| `naive` (O(n) scan) | 2,662 m | 5.73 | 1.000 | 182 s |
-| `h3_greedy` | 2,662 m | 5.73 | 1.000 | 182 s |
-| `hungarian_batch` | 1,057 m | 5.62 | 1.000 | 145 s |
-| `batched` | 1,011 m | 5.32 | 1.270 | 48 s |
+| `naive` (O(n) scan) | 2,269 m | 5.56 | 1.000 | 78 s |
+| `h3_greedy` | 2,269 m | 5.56 | 1.000 | 78 s |
+| `hungarian_batch` | 1,215 m | 5.53 | 1.000 | 53 s |
+| `batched` | 1,002 m | 5.24 | 1.204 | 6 s |
 
-*Loaded scenario: 400 dashers, 40 orders/min, 20 simulated minutes, 10 seeds.* `naive` and
+*Loaded scenario: 400 dashers, 35 orders/min, 20 simulated minutes, 10 seeds.* `naive` and
 `h3_greedy` are byte-identical by construction — indexing changes how the nearest dasher is
 found, never which one. [Full results, method and caveats.](docs/benchmark_results.md)
 
