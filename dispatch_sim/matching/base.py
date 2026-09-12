@@ -1,0 +1,58 @@
+"""The ``MatchingStrategy`` interface that every assignment algorithm plugs into.
+
+Four concrete implementations are planned (spec §17): naive greedy, H3-indexed greedy,
+Hungarian optimal batch, and heuristic batched. They differ only in *how* they pick a
+dasher for an order — everything about applying the result (state transitions, travel
+timing, metrics) belongs to ``SimulationEngine``, not to the strategy.
+
+Contract every implementation must honour:
+
+* **Pure decision, no mutation.** ``assign`` must not mutate ``pool`` or the orders. The
+  engine applies the returned assignments. This keeps strategies trivially testable and
+  lets the engine stay the single place where invariants are enforced.
+* **At most one assignment per order, at most one per dasher**, and only dashers that are
+  currently idle. Returning a busy dasher is a bug, and the engine will raise on it.
+* **Deterministic.** Given the same inputs, return the same list in the same order. Iterate
+  ``pool.idle_dashers()`` (insertion-ordered), never ``pool.get_idle_ids()`` (a set).
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+
+from dispatch_sim.dashers import DasherPool
+from dispatch_sim.geo import GeoIndex
+from dispatch_sim.models import Assignment, Order
+
+
+class MatchingStrategy(ABC):
+    """Decides which idle dasher, if any, should take each unmatched order."""
+
+    #: Short name used in configs, run ids, and benchmark tables.
+    name: str = "base"
+
+    @abstractmethod
+    def assign(
+        self,
+        orders: list[Order],
+        pool: DasherPool,
+        geo: GeoIndex | None,
+        now: float,
+    ) -> list[Assignment]:
+        """Match ``orders`` against currently idle dashers.
+
+        Args:
+            orders: unmatched orders, oldest first. May be a single order (greedy
+                strategies, called on arrival) or a whole batch (batch strategies).
+            pool: the dasher pool; read-only here.
+            geo: spatial index, or ``None`` when the strategy does not use one.
+            now: current simulated time, in seconds — the assignment timestamp.
+
+        Returns:
+            One ``Assignment`` per matched order. Orders omitted from the result stay
+            pending and will be retried when a dasher next goes idle.
+        """
+        ...
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}(name={self.name!r})"

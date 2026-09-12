@@ -14,7 +14,8 @@ def test_loads_default_yaml() -> None:
     assert cfg.seed == 42
     assert cfg.duration_seconds == 3600.0
     assert cfg.arrival_rate_per_sec == pytest.approx(20.0 / 60.0)
-    assert cfg.scenario_id() == "naive-s42-d100-r20-t60"
+    assert cfg.num_dashers == 500
+    assert cfg.scenario_id() == "naive-s42-d500-r20-t60"
 
 
 def test_overrides_skip_none() -> None:

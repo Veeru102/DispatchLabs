@@ -1,1 +1,49 @@
-"""matching subpackage (populated in later milestones)."""
+"""Matching strategies and the registry that resolves a config name to one."""
+
+from __future__ import annotations
+
+from dispatch_sim.matching.base import MatchingStrategy
+from dispatch_sim.matching.naive_greedy import NaiveGreedyStrategy
+
+#: Strategy name -> factory. Milestones 3 and 4 fill in the remaining three.
+_REGISTRY: dict[str, type[MatchingStrategy]] = {
+    NaiveGreedyStrategy.name: NaiveGreedyStrategy,
+}
+
+#: Names the config schema accepts but that are not implemented yet, with their milestone.
+_PLANNED: dict[str, str] = {
+    "h3_greedy": "Milestone 3 (spec M4)",
+    "hungarian_batch": "Milestone 4 (spec M5)",
+    "batched": "Milestone 4 (spec M6)",
+}
+
+
+def available_strategies() -> list[str]:
+    """Names that :func:`build_strategy` can currently construct."""
+    return sorted(_REGISTRY)
+
+
+def build_strategy(name: str) -> MatchingStrategy:
+    """Construct a fresh strategy instance by name.
+
+    A new instance per run keeps strategies free to hold per-run counters later without
+    leaking state between runs.
+    """
+    try:
+        return _REGISTRY[name]()
+    except KeyError:
+        pass
+    if name in _PLANNED:
+        raise NotImplementedError(
+            f"strategy {name!r} arrives in {_PLANNED[name]}; "
+            f"available now: {', '.join(available_strategies())}"
+        )
+    raise ValueError(f"unknown strategy {name!r}; available: {', '.join(available_strategies())}")
+
+
+__all__ = [
+    "MatchingStrategy",
+    "NaiveGreedyStrategy",
+    "available_strategies",
+    "build_strategy",
+]

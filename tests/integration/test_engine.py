@@ -159,8 +159,13 @@ def test_observers_see_every_event() -> None:
 
 def test_engine_with_generator_and_pool(small_config: ScenarioConfig) -> None:
     """Integration: Poisson-generated orders flow through the queue; hand-built dasher
-    lifecycle events run alongside them against the pool, all in one deterministic run."""
-    engine = SimulationEngine.from_config(small_config)
+    lifecycle events run alongside them against the pool, all in one deterministic run.
+
+    ``strategy=None`` exercises the event substrate on its own, with no matching — the
+    counts below are exactly the scripted lifecycle and nothing else. Matching against the
+    same substrate is covered in ``test_naive_greedy.py``.
+    """
+    engine = SimulationEngine.from_config(small_config, strategy=None)
     # Attach a scripted dasher lifecycle to the first generated order once it arrives.
     scripted: list[str] = []
 
@@ -206,9 +211,13 @@ def test_engine_with_generator_and_pool(small_config: ScenarioConfig) -> None:
 
 
 def test_hand_built_orders_do_not_perturb_generator_stream(small_config: ScenarioConfig) -> None:
-    """Injecting extra OrderArrived events must not change the generated sequence."""
-    baseline = SimulationEngine.from_config(small_config).run()
-    engine = SimulationEngine.from_config(small_config)
+    """Injecting extra OrderArrived events must not change the generated sequence.
+
+    Substrate-only (``strategy=None``): with matching on, the injected orders would consume
+    dashers and legitimately change what happens to the generated ones.
+    """
+    baseline = SimulationEngine.from_config(small_config, strategy=None).run()
+    engine = SimulationEngine.from_config(small_config, strategy=None)
     engine.schedule(OrderArrived(time=1.0, order=_order("manual-1", 1.0)))
     engine.schedule(OrderArrived(time=2.0, order=_order("manual-2", 2.0)))
     mixed = engine.run()
@@ -218,11 +227,23 @@ def test_hand_built_orders_do_not_perturb_generator_stream(small_config: Scenari
 
 
 def test_order_stream_independent_of_dasher_count(small_config: ScenarioConfig) -> None:
-    """Named RNG streams: changing num_dashers must not change the order sequence (Flow D)."""
+    """Named RNG streams: changing num_dashers must not change the order sequence (Flow D).
+
+    Asserted with matching *on*, because that is the condition Flow D actually relies on:
+    two runs that differ only in supply must still face the identical demand sequence, or
+    cross-configuration comparisons are not like-for-like. Only the generation-determined
+    fields are compared — what then happens to each order is exactly what differs.
+    """
+    generated = ("id", "created_at", "pickup_location", "dropoff_location")
     a = SimulationEngine.from_config(small_config).run()
     b = SimulationEngine.from_config(small_config.model_copy(update={"num_dashers": 50})).run()
-    assert a.orders == b.orders
+    assert [{k: o[k] for k in generated} for o in a.orders] == [
+        {k: o[k] for k in generated} for o in b.orders
+    ]
     assert len(b.dashers) == 50
+    # Supply really did change the outcome, so the comparison above is not vacuous.
+    assert a.summary is not None and b.summary is not None
+    assert b.summary.total_assigned > a.summary.total_assigned
 
 
 def test_zero_dashers_and_zero_orders(bounds: AreaBounds) -> None:

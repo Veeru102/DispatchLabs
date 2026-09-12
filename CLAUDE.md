@@ -36,6 +36,13 @@ interview project, not a production logistics platform.
 - Serialized output uses `json.dumps(..., sort_keys=True, separators=(",", ":"))` so it can
   be byte-compared.
 - Invalid `DasherPool` state transitions must **raise**, never silently succeed.
+- **Apply assignments synchronously.** A strategy's result mutates the pool inside the
+  handler that triggered matching; only genuinely future events (pickup, delivery) go on
+  the queue. Queuing a zero-delay dispatch leaves the dasher visibly idle to other events
+  at the same timestamp, which double-assigns it.
+- **Strategies decide, the engine applies.** `MatchingStrategy.assign` must not mutate the
+  pool or the orders, and must return only currently-idle dashers, at most one per order.
+- Record metrics when an event actually fires, never projected forward at assignment time.
 - Keep the repository layout from spec §9 (`dispatch_sim/`, `scripts/`, `configs/`, `runs/`,
   `tests/{unit,integration,e2e}`, `docs/`).
 

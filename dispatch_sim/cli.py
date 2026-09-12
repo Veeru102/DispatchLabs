@@ -25,7 +25,11 @@ def build_parser() -> argparse.ArgumentParser:
         dest="arrival_rate_per_min",
         help="override arrivals per simulated minute",
     )
-    p.add_argument("--strategy", help="override strategy name")
+    p.add_argument(
+        "--strategy",
+        choices=["naive", "h3_greedy", "hungarian_batch", "batched"],
+        help="override strategy name (only implemented ones will run)",
+    )
     p.add_argument("--out", type=Path, default=Path("runs"), help="output root directory")
     p.add_argument("--no-write", action="store_true", help="do not write run artifacts")
     p.add_argument("--trace", metavar="ORDER_ID", help="print every event touching one order")
@@ -47,15 +51,42 @@ def _make_tracer(order_id: str) -> EventObserver:
 
 def _print_summary(result: RunResult, elapsed: float) -> None:
     s = result.stats
-    print(f"scenario      : {result.scenario_id}")
-    print(f"sim time      : {s['final_time']:.1f}s (horizon {s['horizon']})")
-    print(f"wall time     : {elapsed * 1000:.1f} ms")
-    print(f"events        : {s['events_processed']} processed / {s['events_pushed']} pushed")
-    print(f"orders        : {s['orders_total']} total  {s['order_status_counts']}")
-    print(f"dashers       : {s['dasher_count']} total  {s['dasher_status_counts']}")
-    print(f"dispatches    : {s['dispatch_count']}   deliveries: {s['delivery_count']}")
+    counts = s["order_status_counts"]
+    print(f"scenario       : {result.scenario_id}")
+    print(f"strategy       : {s['strategy']}")
+    print(f"sim time       : {s['final_time']:.1f}s (horizon {s['horizon']})")
+    print(f"wall time      : {elapsed * 1000:.1f} ms")
+    print(f"events         : {s['events_processed']} processed / {s['events_pushed']} pushed")
+    print(f"dashers        : {s['dasher_count']} total  {s['dasher_status_counts']}")
+    print(f"orders         : {s['orders_total']} total  {counts}")
+
+    summary = result.summary
+    if summary is not None:
+        m = s["metrics"]
+        in_flight = counts["assigned"] + counts["in_transit"]
+        print("--- RunSummary ---")
+        print(
+            f"  assigned     : {summary.total_assigned} / {summary.total_orders}"
+            f"   ({summary.unassigned_count} never matched)"
+        )
+        print(f"  delivered    : {m['total_delivered']}   ({in_flight} still in flight at cutoff)")
+        print(
+            f"  assign lat   : avg {summary.avg_assignment_latency:8.2f}s"
+            f"   p95 {summary.p95_assignment_latency:8.2f}s"
+        )
+        print(
+            f"  deliver time : avg {m['avg_fulfillment_time']:8.2f}s"
+            f"   p95 {m['p95_fulfillment_time']:8.2f}s"
+        )
+        print(
+            f"  trip distance: avg {summary.avg_delivery_distance / 1000:8.2f} km"
+            f"   total {m['total_delivered_distance'] / 1000:.1f} km delivered"
+        )
+        print(f"  utilization  : {summary.avg_dasher_utilization * 100:.1f}%")
+        print(f"  throughput   : {summary.throughput_per_min:.2f} deliveries/min")
+
     digest = hashlib.sha256(result.to_json().encode()).hexdigest()
-    print(f"output sha256 : {digest}")
+    print(f"output sha256  : {digest}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -68,7 +99,11 @@ def main(argv: list[str] | None = None) -> int:
         arrival_rate_per_min=args.arrival_rate_per_min,
         strategy=args.strategy,
     )
-    engine = SimulationEngine.from_config(config)
+    try:
+        engine = SimulationEngine.from_config(config)
+    except NotImplementedError as exc:
+        print(f"dispatch-sim: {exc}", file=sys.stderr)
+        return 2
     if args.trace:
         engine.subscribe(_make_tracer(args.trace))
 
@@ -82,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
         run_dir = args.out / f"{result.scenario_id}-{time.strftime('%Y%m%dT%H%M%S')}"
         result.write(run_dir)
         if not args.quiet:
-            print(f"wrote         : {run_dir}/")
+            print(f"wrote          : {run_dir}/")
     return 0
 
 

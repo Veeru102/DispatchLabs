@@ -1,12 +1,21 @@
 """SimulationEngine: the discrete-event orchestrator.
 
-Milestone-1 scope: drive the clock from the ``EventQueue``, register generated orders, apply
-dasher lifecycle events to the ``DasherPool``, and produce a deterministic, serializable
-``RunResult``. No matching logic lives here yet — that arrives with ``MatchingStrategy``.
+Drives the clock from the ``EventQueue``, registers generated orders, runs the configured
+``MatchingStrategy``, applies the resulting assignments to the ``DasherPool``, schedules the
+travel events that follow, and produces a deterministic, serializable ``RunResult``.
 
-Determinism contract: given the same ``ScenarioConfig`` (or the same hand-built event list),
-``run()`` must produce a byte-identical ``RunResult.to_json()``. Nothing in this module may
-consult wall-clock time, hash-ordered containers, or unseeded randomness.
+Two rules keep this correct and are worth stating outright:
+
+**Assignments are applied synchronously.** When a strategy returns an assignment, the dasher
+transitions to ``EN_ROUTE_PICKUP`` immediately, inside the handler that triggered matching —
+not via a zero-delay event queued for later. Deferring it would leave the dasher visibly
+idle to any other event at the same timestamp, so two orders arriving simultaneously would
+both be matched to it. Only genuinely *future* events (arrival at pickup, delivery) go on
+the queue.
+
+**Determinism contract.** Given the same ``ScenarioConfig`` (or the same hand-built event
+list), ``run()`` must produce a byte-identical ``RunResult.to_json()``. Nothing in this
+module may consult wall-clock time, hash-ordered containers, or unseeded randomness.
 """
 
 from __future__ import annotations
@@ -32,10 +41,20 @@ from dispatch_sim.clock import (
 from dispatch_sim.config import ScenarioConfig
 from dispatch_sim.dashers import DasherPool, spawn_dashers
 from dispatch_sim.generator import OrderGenerator
-from dispatch_sim.models import Order, OrderStatus
+from dispatch_sim.geo import GeoIndex
+from dispatch_sim.geo.distance import haversine
+from dispatch_sim.matching import MatchingStrategy, build_strategy
+from dispatch_sim.metrics.collector import MetricsCollector
+from dispatch_sim.models import Assignment, Order, OrderStatus, RunSummary
 from dispatch_sim.rng import RandomStreams
 
 EventObserver = Callable[[Event, "SimulationEngine"], None]
+
+#: Dasher travel speed in metres/second (~36 km/h), applied to straight-line distance.
+#: A single constant stands in for road speed, traffic, and pickup dwell time; the
+#: benchmark compares strategies under identical timing, so its absolute value only has
+#: to be plausible, not calibrated.
+DEFAULT_DASHER_SPEED_MS = 10.0
 
 
 class UnknownOrderError(KeyError):
@@ -57,12 +76,14 @@ class RunResult:
     events: list[dict[str, Any]]
     orders: list[dict[str, Any]]
     dashers: list[dict[str, Any]]
+    summary: RunSummary | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "scenario_id": self.scenario_id,
             "config": self.config,
             "stats": self.stats,
+            "summary": self.summary.to_record() if self.summary is not None else None,
             "events": self.events,
             "orders": self.orders,
             "dashers": self.dashers,
@@ -72,7 +93,11 @@ class RunResult:
         return _dumps(self.to_dict())
 
     def summary_dict(self) -> dict[str, Any]:
-        return {"scenario_id": self.scenario_id, "stats": self.stats}
+        return {
+            "scenario_id": self.scenario_id,
+            "summary": self.summary.to_record() if self.summary is not None else None,
+            "stats": self.stats,
+        }
 
     def write(self, out_dir: str | Path) -> Path:
         """Write ``config.json``, ``summary.json``, ``final_state.json`` and ``events.jsonl``."""
@@ -111,7 +136,12 @@ class SimulationEngine:
         clock: SimulationClock | None = None,
         queue: EventQueue | None = None,
         record_events: bool = True,
+        strategy: MatchingStrategy | None = None,
+        geo: GeoIndex | None = None,
+        dasher_speed_ms: float = DEFAULT_DASHER_SPEED_MS,
     ) -> None:
+        if dasher_speed_ms <= 0:
+            raise ValueError("dasher_speed_ms must be positive")
         self.pool = pool
         self.horizon = horizon
         self.generator = generator
@@ -120,11 +150,19 @@ class SimulationEngine:
         self.clock = clock or SimulationClock()
         self.queue = queue or EventQueue()
         self.record_events = record_events
+        self.strategy = strategy
+        self.geo = geo
+        self.dasher_speed_ms = dasher_speed_ms
+        self.metrics = MetricsCollector(num_dashers=len(pool))
         self.orders: dict[str, Order] = {}
+        #: Orders that have arrived but have no dasher yet, in arrival order.
+        self.pending: list[Order] = []
         self._observers: list[EventObserver] = []
         self._state = _RunState()
         self._next_generated: Order | None = None
         self._primed = False
+        self._emit_depth = 0
+        self._pending_notifications: list[Event] = []
         self._handlers: dict[EventKind, Callable[[Any], None]] = {
             EventKind.ORDER_ARRIVED: self._on_order_arrived,
             EventKind.DASHER_DISPATCHED: self._on_dasher_dispatched,
@@ -139,7 +177,12 @@ class SimulationEngine:
 
     @classmethod
     def from_config(cls, config: ScenarioConfig, **kwargs: Any) -> SimulationEngine:
-        """Build a pool + generator from ``config`` using independent named RNG streams."""
+        """Build a pool, generator and strategy from ``config`` using named RNG streams.
+
+        Pass ``strategy=None`` explicitly to run the substrate with no matching at all
+        (the Milestone-1 behaviour: every order ends ``UNFULFILLED``).
+        """
+        kwargs.setdefault("strategy", build_strategy(config.strategy))
         streams = RandomStreams(config.seed)
         pool = DasherPool(
             spawn_dashers(config.num_dashers, config.area_bounds, streams.stream("dashers"))
@@ -230,13 +273,36 @@ class SimulationEngine:
     # -- internals ----------------------------------------------------------------------
 
     def _process(self, event: Event) -> None:
+        """Advance the clock to ``event`` and handle it."""
         self.clock.advance_to(event.time)
-        self._handlers[event.kind](event)
+        self._emit(event)
+
+    def _emit(self, event: Event) -> None:
+        """Log and handle ``event`` at the current time, without moving the clock.
+
+        Handlers may call this re-entrantly for consequences that land in the very same
+        instant — an arriving order being dispatched, say. Two details keep that legible:
+
+        * The log record is taken *before* the handler runs, so a derived event always
+          appears after the event that caused it rather than before it.
+        * Observers are notified only once the whole instant has been handled, in that same
+          log order. A tracer therefore reads settled state and never sees a dispatch
+          reported ahead of the arrival that caused it.
+        """
         self._state.events_processed += 1
         if self.record_events:
             self._state.event_log.append({"seq": self._state.events_processed, **event.to_record()})
-        for observer in self._observers:
-            observer(event, self)
+        self._pending_notifications.append(event)
+        self._emit_depth += 1
+        try:
+            self._handlers[event.kind](event)
+        finally:
+            self._emit_depth -= 1
+        if self._emit_depth == 0:
+            notify, self._pending_notifications = self._pending_notifications, []
+            for notified in notify:
+                for observer in self._observers:
+                    observer(notified, self)
 
     def _prime(self) -> None:
         """Schedule the generator's first arrival exactly once, before the first step."""
@@ -258,6 +324,8 @@ class SimulationEngine:
         for order in self.orders.values():
             if order.status is OrderStatus.PENDING:
                 order.status = OrderStatus.UNFULFILLED
+        self.pending.clear()
+        self.metrics.close(self.clock.now)
         self._state.stopped = True
 
     def _build_result(self) -> RunResult:
@@ -277,7 +345,20 @@ class SimulationEngine:
             "dasher_status_counts": self.pool.status_counts(),
             "dispatch_count": self.pool.dispatch_count,
             "delivery_count": self.pool.delivery_count,
+            # Orders left pending are already counted as "unfulfilled" above — by the time
+            # a result is built, _finalize has moved every one of them into that status.
+            "strategy": self.strategy.name if self.strategy is not None else None,
         }
+        summary: RunSummary | None = None
+        if self.strategy is not None:
+            elapsed = self.clock.now
+            stats["metrics"] = self.metrics.extra_stats(elapsed)
+            summary = self.metrics.summary(
+                strategy_name=self.strategy.name,
+                scenario_id=self.scenario_id,
+                total_orders=len(self.orders),
+                elapsed=elapsed,
+            )
         return RunResult(
             scenario_id=self.scenario_id,
             config=self.config.to_record() if self.config is not None else None,
@@ -285,6 +366,7 @@ class SimulationEngine:
             events=list(self._state.event_log),
             orders=[o.to_record() for o in self.orders.values()],
             dashers=self.pool.to_records(),
+            summary=summary,
         )
 
     # -- handlers -----------------------------------------------------------------------
@@ -298,6 +380,9 @@ class SimulationEngine:
         # events injected alongside a generator must not perturb its stream.
         if self.generator is not None and order is self._next_generated:
             self._schedule_next_generated()
+        if self.strategy is not None:
+            self.pending.append(order)
+            self._match()
 
     def _on_dasher_dispatched(self, event: DasherDispatched) -> None:
         order = self.get_order(event.order_id)
@@ -319,16 +404,32 @@ class SimulationEngine:
         order = self.get_order(event.order_id)
         if order.dasher_id != event.dasher_id:
             raise ValueError(f"order {order.id!r} is not held by dasher {event.dasher_id!r}")
+        origin = self.pool.get(event.dasher_id).current_location
         self.pool.complete_delivery(event.dasher_id, new_location=order.dropoff_location)
         order.status = OrderStatus.DELIVERED
         order.delivered_at = event.time
+        if self.strategy is not None:
+            # Realised distance: what the dasher actually covered getting here. Under
+            # straight-line travel this equals the projection made at assignment time, but
+            # recording it separately keeps the two honest if movement ever gains detail.
+            self.metrics.record_delivery(
+                order=order,
+                dasher_id=event.dasher_id,
+                at=event.time,
+                distance=haversine(origin, order.pickup_location)
+                + haversine(order.pickup_location, order.dropoff_location),
+            )
         # Spec Flow A step 6: completing a delivery emits DasherIdle for strategies to react to.
         self.schedule(DasherIdle(time=event.time, dasher_id=event.dasher_id))
 
     def _on_dasher_idle(self, event: DasherIdle) -> None:
-        # Nothing reacts to idle dashers until a MatchingStrategy exists (Milestone 2+).
-        # Still validate the referenced dasher so hand-built lists fail loudly on typos.
+        # Validate the referenced dasher so hand-built lists fail loudly on typos.
         self.pool.get(event.dasher_id)
+        # A dasher freeing up is the other moment matching can make progress (spec Flow A
+        # step 6); without it, orders that arrived while every dasher was busy would never
+        # be revisited and an undersupplied run would look far worse than it is.
+        if self.strategy is not None and self.pending:
+            self._match()
 
     def _on_batch_window_closed(self, event: Event) -> None:
         # Batch strategies arrive in Milestone 4; the event is accepted and logged only.
@@ -336,3 +437,75 @@ class SimulationEngine:
 
     def _on_simulation_ended(self, event: SimulationEnded) -> None:
         self._finalize()
+
+    # -- matching -----------------------------------------------------------------------
+
+    def _match(self) -> None:
+        """Run the strategy over every pending order and apply what it returns.
+
+        Called at the two moments supply or demand changes: an order arrives, or a dasher
+        goes idle. Passing the whole pending list (oldest first) rather than just the new
+        order keeps waiting orders from being starved, and gives batch strategies the batch
+        they need without changing this call site.
+        """
+        assert self.strategy is not None
+        if not self.pending or self.pool.idle_count == 0:
+            return
+        assignments = self.strategy.assign(list(self.pending), self.pool, self.geo, self.now)
+        if not assignments:
+            return
+
+        matched: set[str] = set()
+        for assignment in assignments:
+            if assignment.order_id in matched:
+                raise ValueError(
+                    f"{self.strategy.name}: order {assignment.order_id!r} assigned twice"
+                )
+            matched.add(assignment.order_id)
+            self._apply_assignment(assignment)
+        self.pending = [o for o in self.pending if o.id not in matched]
+
+    def _apply_assignment(self, assignment: Assignment) -> None:
+        """Commit one assignment: transition the dasher now, schedule its travel events.
+
+        The dispatch happens synchronously (see module docstring) — the ``DasherDispatched``
+        event is emitted rather than queued, so no other event at this timestamp can see the
+        dasher as still idle.
+        """
+        order = self.get_order(assignment.order_id)
+        if assignment.assigned_at != self.now:
+            raise ValueError(
+                f"assignment for {order.id!r} is stamped t={assignment.assigned_at}, "
+                f"but it is being applied at t={self.now}"
+            )
+        if not self.pool.is_idle(assignment.dasher_id):
+            raise ValueError(
+                f"{self.strategy.name if self.strategy else '?'}: dasher "
+                f"{assignment.dasher_id!r} is not idle"
+            )
+        origin = self.pool.get(assignment.dasher_id).current_location
+
+        # Transitions the dasher to EN_ROUTE_PICKUP and stamps the order, right now.
+        self._emit(
+            DasherDispatched(
+                time=self.now, dasher_id=assignment.dasher_id, order_id=assignment.order_id
+            )
+        )
+        self.metrics.record_assignment(order=order, assignment=assignment)
+
+        # Travel legs. Only these are genuinely in the future, so only these are queued.
+        pickup_at = self.now + haversine(origin, order.pickup_location) / self.dasher_speed_ms
+        deliver_at = (
+            pickup_at
+            + haversine(order.pickup_location, order.dropoff_location) / self.dasher_speed_ms
+        )
+        self.schedule(
+            ArrivedAtPickup(
+                time=pickup_at, dasher_id=assignment.dasher_id, order_id=assignment.order_id
+            )
+        )
+        self.schedule(
+            DeliveryCompleted(
+                time=deliver_at, dasher_id=assignment.dasher_id, order_id=assignment.order_id
+            )
+        )
