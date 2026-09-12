@@ -37,7 +37,10 @@
       "Bash(VIRTUAL_ENV=/Users/veerusenthil/Desktop/dispatch-lab/.venv uv pip install -e \".[dev,bench,web]\")",
       "Bash(npm test *)",
       "Bash(git add *)",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "Bash(mkdir -p spike)",
+      "Bash(/usr/local/bin/python3.12 -m venv spike/osmnxvenv)",
+      "Bash(./spike/osmnxvenv/bin/pip install *)"
     ]
   }
 }

@@ -17,19 +17,27 @@ Weaken that method and the ring search silently starts returning second-best das
 
 from __future__ import annotations
 
-from typing import Final
+from typing import Any, Final
 
 from dispatch_sim.travel.base import TravelModel
 from dispatch_sim.travel.haversine import HaversineTravelModel
+from dispatch_sim.travel.road import RoadNetworkTravelModel
 
 #: The model used when a scenario does not name one. Straight-line, constant speed — the
 #: benchmark baseline every other model is measured against.
 DEFAULT_TRAVEL_MODEL: Final = "haversine"
 
-__all__ = ["DEFAULT_TRAVEL_MODEL", "HaversineTravelModel", "TravelModel", "build_travel_model"]
+__all__ = [
+    "DEFAULT_TRAVEL_MODEL",
+    "HaversineTravelModel",
+    "RoadNetworkTravelModel",
+    "TravelModel",
+    "build_travel_model",
+]
 
 _REGISTRY: dict[str, type[TravelModel]] = {
     HaversineTravelModel.name: HaversineTravelModel,
+    RoadNetworkTravelModel.name: RoadNetworkTravelModel,
 }
 
 
@@ -37,7 +45,7 @@ def available_travel_models() -> list[str]:
     return sorted(_REGISTRY)
 
 
-def build_travel_model(name: str, *, speed_ms: float) -> TravelModel:
+def build_travel_model(name: str, *, speed_ms: float, **kwargs: Any) -> TravelModel:
     """Construct a travel model by name.
 
     Mirrors ``matching.build_strategy``: a fresh instance per run, so nothing a model caches
@@ -49,4 +57,4 @@ def build_travel_model(name: str, *, speed_ms: float) -> TravelModel:
         raise ValueError(
             f"unknown travel model {name!r}; available: {', '.join(available_travel_models())}"
         ) from None
-    return model_type(speed_ms=speed_ms)
+    return model_type(speed_ms=speed_ms, **kwargs)

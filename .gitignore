@@ -30,3 +30,6 @@ benchmark_plots/
 node_modules/
 *.tsbuildinfo
 web/dist/
+
+# OSM extracts (large, re-downloadable; the built graph in data/ is committed instead)
+.osm-cache/

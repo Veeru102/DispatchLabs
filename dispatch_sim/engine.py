@@ -244,6 +244,21 @@ class SimulationEngine:
         # One model instance, shared by the engine, the strategy and the index. They must
         # agree: a strategy choosing the nearest dasher by one metric while the engine
         # charges travel by another makes every assignment defensible and wrong.
+        # Road mode needs a graph, and the travel model and the world must be given the *same*
+        # one: two copies would double both the load time and the memory, and — worse — a
+        # world sampling from one graph while the model routes on another would place
+        # entities at coordinates the router has never heard of.
+        graph_kwargs: dict[str, Any] = {}
+        if "road" in (config.travel_model, config.world) and kwargs.get("road_graph") is None:
+            from dispatch_sim.geo.road import RoadGraph
+
+            # ScenarioConfig guarantees a city in road mode; assert it for the type checker.
+            assert config.city is not None
+            kwargs["road_graph"] = RoadGraph.for_city(config.city)
+        road_graph = kwargs.pop("road_graph", None)
+        if road_graph is not None:
+            graph_kwargs["graph"] = road_graph
+
         travel = kwargs.get("travel")
         if travel is None:
             # An explicit dasher_speed_ms overrides the config, so callers that only want
@@ -251,6 +266,7 @@ class SimulationEngine:
             travel = build_travel_model(
                 config.travel_model,
                 speed_ms=kwargs.get("dasher_speed_ms", config.dasher_speed_ms),
+                **(graph_kwargs if config.travel_model == "road" else {}),
             )
             kwargs["travel"] = travel
         # Left alone when the caller named both: the constructor raises on a conflict
@@ -261,7 +277,11 @@ class SimulationEngine:
         # One world for the whole scenario: dashers and orders must be placed by the same
         # rules, or a road-backed run would have its fleet in the lake and its orders on
         # the street.
-        world = kwargs.pop("world", None) or build_world(config.world, bounds=config.area_bounds)
+        world = kwargs.pop("world", None) or build_world(
+            config.world,
+            bounds=config.area_bounds,
+            **(graph_kwargs if config.world == "road" else {}),
+        )
         pool = DasherPool(
             spawn_dashers(config.num_dashers, config.area_bounds, streams.stream("dashers"), world)
         )

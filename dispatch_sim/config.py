@@ -18,8 +18,8 @@ from dispatch_sim.world import DEFAULT_WORLD
 # own and pydantic can reject a bad name at parse time. Kept honest by
 # tests/unit/test_config.py, which asserts each Literal still matches what is registered.
 StrategyName = Literal["naive", "h3_greedy", "hungarian_batch", "batched"]
-TravelModelName = Literal["haversine"]
-WorldName = Literal["uniform_box"]
+TravelModelName = Literal["haversine", "road"]
+WorldName = Literal["uniform_box", "road"]
 
 
 class AreaBounds(BaseModel):
@@ -58,9 +58,27 @@ class ScenarioConfig(BaseModel):
     batch_window_seconds: float = Field(default=5.0, ge=0, allow_inf_nan=False)
     travel_model: TravelModelName = DEFAULT_TRAVEL_MODEL
     world: WorldName = DEFAULT_WORLD
+    #: Which road graph to load. Only meaningful in road mode, where it names the
+    #: committed artifact in ``data/``; straight-line scenarios are defined entirely by
+    #: their bounding box and leave this unset.
+    city: str | None = None
     #: Metres per second. Until now this was reachable only by constructing a
     #: ``SimulationEngine`` directly, so no YAML, CLI or API caller could change it.
     dasher_speed_ms: float = Field(default=DEFAULT_SPEED_MS, gt=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _road_mode_needs_a_city(self) -> ScenarioConfig:
+        """Road mode has to say which city, because the graph is a file on disk.
+
+        Checked here rather than at load time so the failure arrives while the caller is
+        still holding the config, not several layers down inside an engine constructor.
+        """
+        if "road" in (self.travel_model, self.world) and not self.city:
+            raise ValueError(
+                "road travel_model/world requires `city` naming a built graph "
+                "(see scripts/build_road_graph.py)"
+            )
+        return self
 
     @property
     def duration_seconds(self) -> float:
