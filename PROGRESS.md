@@ -81,8 +81,54 @@ Decisions worth remembering:
 - The index holds **idle dashers only** and is mutated in the same handlers that mutate the
   pool, with a test asserting the two agree after every single event.
 
-## Milestone 4 — Batch window + Hungarian + heuristic batching (spec M5, M6)
-- [ ] not started
+## Milestone 4 — Batch window + Hungarian + heuristic batching (spec M5, M6) — DONE 2026-09-11
+- [x] `batching/batch_window.py` — on-demand windows; the engine's pending list stays the
+      order buffer, so an unplaced order simply waits for the next window (Flow C step 4)
+- [x] `matching/hungarian_batch.py` — `scipy.optimize.linear_sum_assignment` over a pruned
+      cost matrix; cost is **deadhead**, which is what the greedy strategies also minimise
+- [x] `batching/pairing.py` — two independent gates: the pair must save the fleet distance
+      versus one dasher doing both trips in sequence, *and* detour neither order past a bound
+- [x] `matching/batched.py` — pair first, then solve over trips instead of orders
+- [x] Multi-order trips end to end: `Assignment.route`, self-transitions in `DasherPool`,
+      `final` flags on stop events, route-walking in `_apply_assignment`
+- [x] Trip-aware metrics: one busy stretch per trip, fleet distance counting shared legs
+      once, and `distance_per_completed_order` (unbiased by the horizon)
+- [x] `H3GeoIndex.k_nearest` for candidate sets, with the same provable stopping rule
+- [x] CLI reports trips, batch sizes, pairings and solver time
+- [x] `ruff` + `mypy` clean; 253 tests passing
+
+Measured over **10 seeds**, 20-minute runs, 400 dashers, 5s window (mean ± sd):
+
+| | deadhead/order (m) | m per delivered order | orders/trip | p95 assign latency (s) |
+|---|---:|---:|---:|---:|
+| **Light, 15/min** | | | | |
+| naive / h3_greedy | 489.1 ± 20.8 | 5264.9 ± 340.4 | 1.000 | 0.0 |
+| hungarian_batch | 488.0 ± 20.4 | 5252.8 ± 342.5 | 1.000 | 5.0 |
+| batched | 434.4 ± 21.1 | 5204.6 ± 330.1 | 1.105 | 5.0 |
+| **Loaded, 40/min** | | | | |
+| naive / h3_greedy | 2661.7 ± 227.5 | 5729.3 ± 244.7 | 1.000 | 182.3 ± 29.7 |
+| hungarian_batch | 1057.2 ± 99.8 | 5622.4 ± 223.2 | 1.000 | 145.0 ± 36.7 |
+| batched | 1011.2 ± 94.9 | 5322.1 ± 230.2 | 1.270 | 48.1 ± 23.0 |
+
+Headline: **optimal assignment cuts deadhead 60% under load and 0% when idle**; batching
+cuts metres per delivered order 5.3% under load and, by needing fewer trips, cuts p95
+assignment latency from 182s to 48s.
+
+Decisions worth remembering:
+- **The solver's win is entirely a function of batch size.** At ~2 orders per window the
+  optimum over a batch of one *is* greedy, so it buys nothing and still pays the window's
+  latency. Quoting the loaded number as general would be the §10.4 failure mode.
+- **Compare deadhead per order, never totals.** Strategies serve different numbers of
+  orders, and a total lets one look better by doing less.
+- **`distance_per_completed_order` exists because a fixed horizon is biased.** Longer trips
+  are disproportionately unfinished at the cutoff, so all-metres ÷ deliveries penalises
+  batching for an artefact. Counting only finished trips removes it.
+- **Pairing needs both gates.** Measured: ~2% of random pairs detour acceptably yet still
+  drive further than two sequential trips. The sequential baseline must be one dasher doing
+  both, not two dashers — otherwise batching is credited with a deadhead it never saves.
+- Solver wall time is reported but **never serialized**; it would break byte-determinism.
+- Both batch strategies cap work per window (`max_orders_per_solve`, `max_orders_to_pair`),
+  oldest-first — which also gives the queue the fairness a pure distance objective lacks.
 
 ## Milestone 5 — Benchmark harness + results write-up (spec M7)
 - [ ] not started

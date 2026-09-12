@@ -68,15 +68,81 @@ class Dasher:
         }
 
 
+class StopKind(StrEnum):
+    PICKUP = "pickup"
+    DROPOFF = "dropoff"
+
+
+class RouteStop(NamedTuple):
+    """One stop on a dasher's trip. A batched trip simply has more of them."""
+
+    kind: StopKind
+    order_id: str
+    location: Location
+
+    def to_record(self) -> dict[str, Any]:
+        return {"kind": self.kind.value, "order_id": self.order_id, "location": list(self.location)}
+
+
 @dataclass(frozen=True, slots=True)
 class Assignment:
+    """One dasher's next trip.
+
+    A plain single-order assignment leaves ``route`` empty and is fully described by
+    ``order_id``. Batched trips (Milestone 4) carry an explicit ``route``, because the
+    *order of the stops* is a decision the strategy makes — collecting both pickups before
+    either dropoff is usually, but not always, the shorter option.
+    """
+
     order_id: str
     dasher_id: str
     assigned_at: float
     projected_distance: float
+    route: tuple[RouteStop, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.route:
+            return
+        # A malformed route would have the engine deliver an order it never picked up, or
+        # strand one on the dasher forever, so it is rejected at construction rather than
+        # halfway through a simulation.
+        picked: set[str] = set()
+        dropped: set[str] = set()
+        for stop in self.route:
+            if stop.kind is StopKind.PICKUP:
+                if stop.order_id in picked:
+                    raise ValueError(f"route picks up {stop.order_id!r} twice")
+                picked.add(stop.order_id)
+            else:
+                if stop.order_id not in picked:
+                    raise ValueError(f"route drops off {stop.order_id!r} before picking it up")
+                if stop.order_id in dropped:
+                    raise ValueError(f"route drops off {stop.order_id!r} twice")
+                dropped.add(stop.order_id)
+        if picked != dropped:
+            missing = sorted(picked - dropped)
+            raise ValueError(f"route never delivers {missing}")
+        if self.route[0].kind is not StopKind.PICKUP or self.route[0].order_id != self.order_id:
+            raise ValueError(
+                f"route must begin by picking up {self.order_id!r}, "
+                f"got {self.route[0].kind.value} of {self.route[0].order_id!r}"
+            )
+
+    @property
+    def order_ids(self) -> tuple[str, ...]:
+        """Every order on this trip, in pickup order."""
+        if not self.route:
+            return (self.order_id,)
+        return tuple(s.order_id for s in self.route if s.kind is StopKind.PICKUP)
+
+    @property
+    def is_batched(self) -> bool:
+        return len(self.order_ids) > 1
 
     def to_record(self) -> dict[str, Any]:
-        return asdict(self)
+        record = asdict(self)
+        record["route"] = [s.to_record() for s in self.route]
+        return record
 
 
 @dataclass(frozen=True, slots=True)

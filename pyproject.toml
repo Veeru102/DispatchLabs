@@ -7,7 +7,7 @@ name = "dispatch-sim"
 version = "0.1.0"
 description = "Discrete-event simulation of a DoorDash-style order dispatch and matching engine."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = { text = "MIT" }
 dependencies = [
     "pydantic>=2.7",
@@ -44,7 +44,7 @@ markers = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 src = ["."]
 
 [tool.ruff.lint]
@@ -55,7 +55,7 @@ ignore = ["RUF012"]
 "tests/*" = ["B011"]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 strict = true
 warn_unreachable = true
 packages = ["dispatch_sim"]

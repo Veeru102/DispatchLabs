@@ -27,8 +27,24 @@ class MetricsCollector:
         self.fulfillment_times: list[float] = []
         #: realised trip distance per delivered order, metres
         self.delivered_distances: list[float] = []
+        #: deadhead (dasher to first pickup) per trip, metres — what the assignment
+        #: strategies actually minimise, and so the fair basis for comparing them
+        self.deadhead_distances: list[float] = []
+        #: metres the fleet has actually driven, counting a shared leg once
+        self.total_fleet_distance = 0.0
         self.total_assigned = 0
         self.total_delivered = 0
+        #: trips dispatched, and how many orders each carried
+        self.total_trips = 0
+        self.orders_per_trip: list[int] = []
+        #: Trips that finished before the horizon, and what they cost. A fixed cutoff leaves
+        #: longer trips disproportionately unfinished, so dividing *all* metres driven by
+        #: deliveries completed is biased against anything that makes trips longer —
+        #: batching especially. Restricting both halves to finished trips removes that.
+        self.completed_trips = 0
+        self.completed_trip_distance = 0.0
+        self.orders_on_completed_trips = 0
+        self._delivered_this_trip: dict[str, int] = {}
         #: dasher id -> simulated time it has spent busy
         self._busy_total: dict[str, float] = {}
         #: dasher id -> time its current busy stretch started (absent when idle)
@@ -37,26 +53,65 @@ class MetricsCollector:
 
     # -- recording ----------------------------------------------------------------------
 
-    def record_assignment(self, order: Order, assignment: Assignment) -> None:
-        """Record an order being committed to a dasher (spec Flow A step 5)."""
-        latency = assignment.assigned_at - order.created_at
-        if latency < 0:
-            raise ValueError(
-                f"negative assignment latency for {order.id!r}: "
-                f"assigned_at={assignment.assigned_at} < created_at={order.created_at}"
-            )
-        self.assignment_latencies.append(latency)
+    def record_assignment(
+        self, orders: list[Order], assignment: Assignment, deadhead: float
+    ) -> None:
+        """Record one *trip* being committed to a dasher (spec Flow A step 5).
+
+        A batched trip commits several orders at once. Latency is per order, but the dasher
+        becomes busy exactly once — counting it per order would both double-book the
+        busy-stretch guard and inflate utilization above 100%.
+        """
+        if not orders:
+            raise ValueError("an assignment must carry at least one order")
+        for order in orders:
+            latency = assignment.assigned_at - order.created_at
+            if latency < 0:
+                raise ValueError(
+                    f"negative assignment latency for {order.id!r}: "
+                    f"assigned_at={assignment.assigned_at} < created_at={order.created_at}"
+                )
+            self.assignment_latencies.append(latency)
+        # Per trip, not per order: projected_distance describes the whole route, so adding it
+        # once per passenger would count the shared legs twice.
         self.assigned_distances.append(assignment.projected_distance)
-        self.total_assigned += 1
+        self.deadhead_distances.append(deadhead)
+        self.total_assigned += len(orders)
+        self.total_trips += 1
+        self.orders_per_trip.append(len(orders))
         if assignment.dasher_id in self._busy_since:
             raise ValueError(f"dasher {assignment.dasher_id!r} was already busy")
         self._busy_since[assignment.dasher_id] = assignment.assigned_at
 
-    def record_delivery(self, order: Order, dasher_id: str, at: float, distance: float) -> None:
-        """Record a completed delivery and close the dasher's busy stretch."""
+    def record_leg(self, metres: float) -> None:
+        """Record a leg the fleet has actually driven, as each stop is reached.
+
+        Summing this rather than per-order distances is what makes the batching comparison
+        honest: two orders sharing a route drive those metres once, and only a fleet-level
+        total reflects that.
+        """
+        self.total_fleet_distance += metres
+
+    def record_delivery(
+        self,
+        order: Order,
+        dasher_id: str,
+        at: float,
+        distance: float,
+        final: bool = True,
+    ) -> None:
+        """Record a completed delivery, closing the busy stretch once the trip is over."""
         self.fulfillment_times.append(at - order.created_at)
         self.delivered_distances.append(distance)
         self.total_delivered += 1
+        self._delivered_this_trip[dasher_id] = self._delivered_this_trip.get(dasher_id, 0) + 1
+        if not final:
+            # A mid-trip dropoff: the dasher keeps working, so its busy stretch stays open.
+            return
+        # `distance` at a final dropoff is the whole trip, so this is its true length.
+        self.completed_trips += 1
+        self.completed_trip_distance += distance
+        self.orders_on_completed_trips += self._delivered_this_trip.pop(dasher_id, 1)
         started = self._busy_since.pop(dasher_id, None)
         if started is not None:
             self._busy_total[dasher_id] = self._busy_total.get(dasher_id, 0.0) + (at - started)
@@ -123,5 +178,23 @@ class MetricsCollector:
             "avg_delivered_distance": mean(self.delivered_distances),
             "total_delivered_distance": sum(self.delivered_distances),
             "total_busy_time": self.total_busy_time,
+            # Fleet distance counts a shared leg once, so it is the figure that moves when
+            # batching works; the per-order totals above cannot show that.
+            "total_fleet_distance": self.total_fleet_distance,
+            "avg_deadhead": mean(self.deadhead_distances),
+            "total_deadhead": sum(self.deadhead_distances),
+            "total_trips": self.total_trips,
+            "avg_orders_per_trip": mean([float(n) for n in self.orders_per_trip]),
+            "shared_trips": sum(1 for n in self.orders_per_trip if n > 1),
+            "completed_trips": self.completed_trips,
+            "completed_trip_distance": self.completed_trip_distance,
+            "orders_on_completed_trips": self.orders_on_completed_trips,
+            # The unbiased efficiency figure: metres driven per order delivered, counting
+            # only trips that actually finished.
+            "distance_per_completed_order": (
+                self.completed_trip_distance / self.orders_on_completed_trips
+                if self.orders_on_completed_trips
+                else 0.0
+            ),
             "elapsed": elapsed,
         }

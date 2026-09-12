@@ -58,10 +58,8 @@ def test_full_lifecycle_bookkeeping() -> None:
     [
         ([], DasherStatus.IDLE),  # idle -> idle
         ([], DasherStatus.EN_ROUTE_DROPOFF),  # idle -> dropoff (skips pickup)
-        (["dispatch"], DasherStatus.IDLE),  # pickup -> idle
-        (["dispatch"], DasherStatus.EN_ROUTE_PICKUP),  # pickup -> pickup
-        (["dispatch", "arrive"], DasherStatus.EN_ROUTE_PICKUP),  # dropoff -> pickup
-        (["dispatch", "arrive"], DasherStatus.EN_ROUTE_DROPOFF),  # dropoff -> dropoff
+        (["dispatch"], DasherStatus.IDLE),  # pickup -> idle (delivered without collecting)
+        (["dispatch", "arrive"], DasherStatus.EN_ROUTE_PICKUP),  # dropoff -> pickup (goes back)
     ],
 )
 def test_invalid_transitions_raise(setup: list[str], bad_status: DasherStatus) -> None:
@@ -85,8 +83,58 @@ def test_convenience_methods_reject_wrong_state() -> None:
     with pytest.raises(InvalidTransitionError):
         pool.complete_delivery("d0")
     pool.dispatch("d0", "o")
-    with pytest.raises(InvalidTransitionError):
+    # Still refused even though pickup -> pickup is a legal transition for batched trips:
+    # a dasher already on a trip must not be handed a second one.
+    with pytest.raises(InvalidTransitionError, match="only an idle dasher"):
         pool.dispatch("d0", "o2")
+    assert pool.get("d0").current_order_ids == ["o"]
+    assert pool.dispatch_count == 1
+
+
+def test_batched_trip_walks_two_pickups_then_two_dropoffs() -> None:
+    """The transition sequence a two-order trip actually produces (Milestone 4).
+
+    The dasher must stay out of the idle pool for the whole trip — going idle after the
+    first dropoff would let a second trip be assigned on top of the one still in progress.
+    """
+    pool = _pool(1)
+    pool.dispatch("d0", "oA", "oB")
+    assert pool.get("d0").current_order_ids == ["oA", "oB"]
+    assert pool.dispatch_count == 1, "one trip is one dispatch, however many orders"
+
+    pool.arrive_at_pickup("d0", final=False)
+    assert pool.get("d0").status is DasherStatus.EN_ROUTE_PICKUP
+    pool.arrive_at_pickup("d0", final=True)
+    assert pool.get("d0").status is DasherStatus.EN_ROUTE_DROPOFF
+
+    pool.complete_delivery("d0", new_location=Location(1.0, 1.0), order_id="oA", final=False)
+    assert pool.get("d0").status is DasherStatus.EN_ROUTE_DROPOFF
+    assert pool.get("d0").current_order_ids == ["oB"]
+    assert pool.idle_count == 0, "still carrying oB"
+
+    pool.complete_delivery("d0", new_location=Location(2.0, 2.0), order_id="oB", final=True)
+    assert pool.get("d0").status is DasherStatus.IDLE
+    assert pool.get("d0").current_order_ids == []
+    assert pool.get("d0").current_location == Location(2.0, 2.0)
+    assert pool.idle_count == 1
+
+
+def test_dispatch_rejects_empty_and_duplicate_orders() -> None:
+    pool = _pool(1)
+    with pytest.raises(ValueError, match="at least one order"):
+        pool.dispatch("d0")
+    with pytest.raises(ValueError, match="duplicate order"):
+        pool.dispatch("d0", "oA", "oA")
+    assert pool.get("d0").status is DasherStatus.IDLE
+
+
+def test_dropping_an_order_the_dasher_is_not_carrying_raises() -> None:
+    pool = _pool(1)
+    pool.dispatch("d0", "oA", "oB")
+    pool.arrive_at_pickup("d0", final=False)
+    pool.arrive_at_pickup("d0")
+    with pytest.raises(ValueError, match="not carrying"):
+        pool.complete_delivery("d0", order_id="oZ", final=False)
 
 
 def test_unknown_and_duplicate_ids() -> None:
@@ -111,14 +159,26 @@ def test_randomized_transition_sequences_match_reference_model() -> None:
         DasherStatus.EN_ROUTE_PICKUP: DasherStatus.EN_ROUTE_DROPOFF,
         DasherStatus.EN_ROUTE_DROPOFF: DasherStatus.IDLE,
     }
+    # Mirrors the real table: the self-transitions are the intermediate stops of a batched
+    # trip. Deriving "bad" from this rather than from `nxt` alone keeps the test honest now
+    # that advancing is not the only legal move.
+    legal = {
+        DasherStatus.IDLE: {DasherStatus.EN_ROUTE_PICKUP},
+        DasherStatus.EN_ROUTE_PICKUP: {DasherStatus.EN_ROUTE_PICKUP, DasherStatus.EN_ROUTE_DROPOFF},
+        DasherStatus.EN_ROUTE_DROPOFF: {DasherStatus.EN_ROUTE_DROPOFF, DasherStatus.IDLE},
+    }
     for step in range(5000):
         did = f"d{r.randrange(n)}"
         cur = ref[did]
-        if r.random() < 0.15:
+        roll = r.random()
+        if roll < 0.15:
             # Attempt an invalid transition: must raise and change nothing.
-            bad = r.choice([s for s in DasherStatus if s is not nxt[cur]])
+            bad = r.choice([s for s in DasherStatus if s not in legal[cur]])
             with pytest.raises(InvalidTransitionError):
                 pool.update_status(did, bad)
+        elif roll < 0.30 and cur is not DasherStatus.IDLE:
+            # An intermediate stop on a batched trip: legal, and must not change idle status.
+            pool.update_status(did, cur)
         else:
             if cur is DasherStatus.IDLE:
                 pool.dispatch(did, f"o{step}")

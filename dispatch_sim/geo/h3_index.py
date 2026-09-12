@@ -270,6 +270,53 @@ class H3GeoIndex:
             self.truncated_queries += 1
         return best_id, best_distance, examined
 
+    def k_nearest(
+        self,
+        location: Location,
+        k: int,
+        exclude: frozenset[str] = frozenset(),
+    ) -> list[tuple[str, float]]:
+        """The ``k`` nearest idle dashers to ``location``, nearest first.
+
+        Batch solvers need a candidate *set* per order rather than a single winner, so the
+        stopping rule generalises: expand until the ``k``-th best distance found is provably
+        shorter than anything still unexplored. With fewer than ``k`` dashers indexed, it
+        returns every one it can reach.
+
+        Ties break on dasher id, so the candidate set — and the cost matrix built from it —
+        is identical run to run.
+        """
+        if k <= 0:
+            return []
+        # Never chase more dashers than exist. Without this, a query for 12 against an index
+        # holding 1 can never satisfy its stopping rule and expands to max_ring every single
+        # call — which is how a heavily loaded run, where almost every dasher is busy, ends
+        # up spending most of its time in ring queries that cannot find anything.
+        reachable = len(self) - len(exclude)
+        target = min(k, reachable)
+        if target <= 0:
+            return []
+        cell = self.cell_of(location)
+        found: list[tuple[float, str]] = []
+        ring = 0
+        while ring <= self.max_ring:
+            for dasher_id in self.ring_dashers(cell, ring):
+                if dasher_id not in exclude:
+                    found.append((haversine(location, self._locations[dasher_id]), dasher_id))
+            if len(found) >= reachable:
+                break  # everything the index holds; no further ring can add to it
+            if len(found) >= target:
+                found.sort()
+                if found[target - 1][0] <= self.min_distance_outside_disk(ring):
+                    return [(did, dist) for dist, did in found[:target]]
+            ring += 1
+        else:
+            if len(found) >= target:
+                # Reached the cap still unable to prove these are the nearest.
+                self.truncated_queries += 1
+        found.sort()
+        return [(did, dist) for dist, did in found[:target]]
+
     def location_of(self, dasher_id: str) -> Location:
         """The position recorded when ``dasher_id`` was last indexed."""
         return self._locations[dasher_id]

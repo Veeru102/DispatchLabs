@@ -3,20 +3,21 @@
 from __future__ import annotations
 
 from dispatch_sim.matching.base import MatchingStrategy
+from dispatch_sim.matching.batched import BatchedStrategy
 from dispatch_sim.matching.h3_greedy import H3GreedyStrategy
+from dispatch_sim.matching.hungarian_batch import HungarianBatchStrategy
 from dispatch_sim.matching.naive_greedy import NaiveGreedyStrategy
 
-#: Strategy name -> factory. Milestone 4 fills in the remaining two.
+#: Strategy name -> factory. All four core strategies (spec §17) are now present.
 _REGISTRY: dict[str, type[MatchingStrategy]] = {
     NaiveGreedyStrategy.name: NaiveGreedyStrategy,
     H3GreedyStrategy.name: H3GreedyStrategy,
+    HungarianBatchStrategy.name: HungarianBatchStrategy,
+    BatchedStrategy.name: BatchedStrategy,
 }
 
 #: Names the config schema accepts but that are not implemented yet, with their milestone.
-_PLANNED: dict[str, str] = {
-    "hungarian_batch": "Milestone 4 (spec M5)",
-    "batched": "Milestone 4 (spec M6)",
-}
+_PLANNED: dict[str, str] = {}
 
 
 def available_strategies() -> list[str]:
@@ -43,7 +44,9 @@ def build_strategy(name: str) -> MatchingStrategy:
 
 
 __all__ = [
+    "BatchedStrategy",
     "H3GreedyStrategy",
+    "HungarianBatchStrategy",
     "MatchingStrategy",
     "NaiveGreedyStrategy",
     "available_strategies",

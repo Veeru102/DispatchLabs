@@ -57,30 +57,55 @@ class DasherDispatched(Event):
 
     dasher_id: str
     order_id: str
+    #: Further orders riding along on a batched trip (Milestone 4), after ``order_id``.
+    extra_order_ids: tuple[str, ...] = ()
     kind: ClassVar[EventKind] = EventKind.DASHER_DISPATCHED
 
     def payload(self) -> dict[str, Any]:
-        return {"dasher_id": self.dasher_id, "order_id": self.order_id}
+        payload: dict[str, Any] = {"dasher_id": self.dasher_id, "order_id": self.order_id}
+        if self.extra_order_ids:
+            payload["extra_order_ids"] = list(self.extra_order_ids)
+        return payload
 
 
 @dataclass(frozen=True, slots=True)
 class ArrivedAtPickup(Event):
     dasher_id: str
     order_id: str
+    #: False when a batched trip still has another pickup to make, so the dasher stays in
+    #: ``EN_ROUTE_PICKUP`` rather than switching to delivering.
+    final: bool = True
+    #: Metres driven to reach this stop. Engine bookkeeping, deliberately not serialized.
+    leg_distance: float = 0.0
     kind: ClassVar[EventKind] = EventKind.ARRIVED_AT_PICKUP
 
     def payload(self) -> dict[str, Any]:
-        return {"dasher_id": self.dasher_id, "order_id": self.order_id}
+        payload: dict[str, Any] = {"dasher_id": self.dasher_id, "order_id": self.order_id}
+        if not self.final:
+            payload["final"] = False
+        return payload
 
 
 @dataclass(frozen=True, slots=True)
 class DeliveryCompleted(Event):
     dasher_id: str
     order_id: str
+    #: False when a batched trip still has another order aboard, so the dasher does not go
+    #: idle at this stop.
+    final: bool = True
+    #: Metres driven to reach this stop. Engine bookkeeping, deliberately not serialized.
+    leg_distance: float = 0.0
+    #: Metres driven since the trip began, used to attribute a distance to this order. On a
+    #: batched trip the shared legs count toward both orders, which is why the fleet total
+    #: is tracked separately rather than summed from these.
+    trip_distance_so_far: float = 0.0
     kind: ClassVar[EventKind] = EventKind.DELIVERY_COMPLETED
 
     def payload(self) -> dict[str, Any]:
-        return {"dasher_id": self.dasher_id, "order_id": self.order_id}
+        payload: dict[str, Any] = {"dasher_id": self.dasher_id, "order_id": self.order_id}
+        if not self.final:
+            payload["final"] = False
+        return payload
 
 
 @dataclass(frozen=True, slots=True)

@@ -289,3 +289,81 @@ def test_query_order_is_deterministic() -> None:
             ix.index_dasher(dasher)
         results.append(ix.disk_dashers(here, 3))
     assert results[0] == results[1] == results[2]
+
+
+# -- k-nearest ----------------------------------------------------------------------------
+
+
+def test_k_nearest_matches_brute_force() -> None:
+    dashers = spawn_dashers(300, BOUNDS, random.Random(1))
+    ix = H3GeoIndex.for_scenario(BOUNDS, 300)
+    for dasher in dashers:
+        ix.index_dasher(dasher)
+    rng = random.Random(77)
+    for _ in range(150):
+        here = Location(rng.uniform(37.70, 37.82), rng.uniform(-122.52, -122.36))
+        for k in (1, 3, 12, 50):
+            got = [did for did, _ in ix.k_nearest(here, k)]
+            brute = [
+                d.id
+                for _, d in sorted(
+                    ((haversine(here, d.current_location), d) for d in dashers),
+                    key=lambda pair: (pair[0], pair[1].id),
+                )
+            ][:k]
+            assert got == brute, f"k={k}"
+    assert ix.truncated_queries == 0
+
+
+def test_k_nearest_returns_distances_in_ascending_order() -> None:
+    dashers = spawn_dashers(50, BOUNDS, random.Random(4))
+    ix = H3GeoIndex.for_scenario(BOUNDS, 50)
+    for dasher in dashers:
+        ix.index_dasher(dasher)
+    distances = [d for _, d in ix.k_nearest(Location(37.76, -122.44), 10)]
+    assert distances == sorted(distances)
+
+
+def test_asking_for_more_than_the_index_holds_returns_everything_cheaply() -> None:
+    """The sparse case, which used to expand to max_ring on every single query.
+
+    With fewer dashers indexed than requested the stopping rule can never be satisfied, so
+    without an explicit "we already have them all" exit the search walks every ring to the
+    cap. On a busy run — where nearly all dashers are mid-trip — that dominated the runtime.
+    """
+    ix = H3GeoIndex.for_scenario(BOUNDS, 200)
+    ix.index_dasher(_dasher("lonely", 37.7500, -122.4500))
+
+    rings_walked = 0
+    original = ix.ring_dashers
+
+    def counting(cell: str, k: int) -> list[str]:
+        nonlocal rings_walked
+        rings_walked += 1
+        return original(cell, k)
+
+    ix.ring_dashers = counting  # type: ignore[method-assign]
+    got = ix.k_nearest(Location(37.7501, -122.4501), 12)
+
+    assert [did for did, _ in got] == ["lonely"]
+    assert rings_walked <= 3, f"walked {rings_walked} rings to find one dasher"
+    assert ix.truncated_queries == 0
+
+
+def test_k_nearest_degenerate_inputs() -> None:
+    ix = H3GeoIndex.for_scenario(BOUNDS, 10)
+    here = Location(37.75, -122.45)
+    assert ix.k_nearest(here, 5) == [], "empty index"
+    ix.index_dasher(_dasher("d0", 37.75, -122.45))
+    assert ix.k_nearest(here, 0) == []
+    assert ix.k_nearest(here, -1) == []
+    assert ix.k_nearest(here, 5, exclude=frozenset({"d0"})) == []
+
+
+def test_k_nearest_honours_exclusions() -> None:
+    ix = H3GeoIndex.for_scenario(BOUNDS, 3)
+    for i, lat in enumerate((37.7501, 37.7600, 37.7700)):
+        ix.index_dasher(_dasher(f"d{i}", lat, -122.45))
+    here = Location(37.7500, -122.45)
+    assert [d for d, _ in ix.k_nearest(here, 3)] == ["d0", "d1", "d2"]
+    assert [d for d, _ in ix.k_nearest(here, 3, exclude=frozenset({"d0"}))] == ["d1", "d2"]

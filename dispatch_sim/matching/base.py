@@ -32,15 +32,25 @@ class MatchingStrategy(ABC):
     name: str = "base"
     #: Whether the engine must build and maintain a ``GeoIndex`` for this strategy.
     requires_geo: bool = False
+    #: Whether the engine should buffer orders in a ``BatchWindow`` and match once it closes,
+    #: instead of matching the moment each order arrives (spec Flow C).
+    batch_mode: bool = False
 
     def __init__(self) -> None:
+        # Routed through reset_stats so a subclass declaring extra counters defines them in
+        # exactly one place and can never be constructed with them missing.
+        self.reset_stats()
+
+    def reset_stats(self) -> None:
+        """Clear per-run counters. The engine calls this once, before the first event.
+
+        Subclasses that add counters override this and call ``super().reset_stats()``.
+        Anything recorded here that is not a pure function of the scenario — wall-clock
+        timings especially — must stay out of the serialized run output.
+        """
         #: Candidate dashers examined this run. The headline "why indexing matters" number
         #: (spec §16) — a count rather than a wall-clock timing, so the scaling claim is a
         #: deterministic assertion instead of a flaky benchmark.
-        self.candidates_scanned = 0
-
-    def reset_stats(self) -> None:
-        """Clear per-run counters. The engine calls this once, before the first event."""
         self.candidates_scanned = 0
 
     @abstractmethod

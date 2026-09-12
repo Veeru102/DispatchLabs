@@ -23,10 +23,15 @@ from collections.abc import Iterable, Iterator
 from dispatch_sim.config import AreaBounds
 from dispatch_sim.models import Dasher, DasherStatus, Location
 
+# Self-transitions are the batched trip (Milestone 4): a dasher carrying two orders visits
+# two pickups in a row, then two dropoffs, and stays in the same phase in between. Every
+# other transition is still rejected.
 _ALLOWED_TRANSITIONS: dict[DasherStatus, frozenset[DasherStatus]] = {
     DasherStatus.IDLE: frozenset({DasherStatus.EN_ROUTE_PICKUP}),
-    DasherStatus.EN_ROUTE_PICKUP: frozenset({DasherStatus.EN_ROUTE_DROPOFF}),
-    DasherStatus.EN_ROUTE_DROPOFF: frozenset({DasherStatus.IDLE}),
+    DasherStatus.EN_ROUTE_PICKUP: frozenset(
+        {DasherStatus.EN_ROUTE_PICKUP, DasherStatus.EN_ROUTE_DROPOFF}
+    ),
+    DasherStatus.EN_ROUTE_DROPOFF: frozenset({DasherStatus.EN_ROUTE_DROPOFF, DasherStatus.IDLE}),
 }
 
 
@@ -136,21 +141,58 @@ class DasherPool:
         else:
             self._idle.pop(dasher_id, None)
 
-    def dispatch(self, dasher_id: str, order_id: str) -> None:
-        """IDLE -> EN_ROUTE_PICKUP, attaching ``order_id`` to the dasher."""
+    def dispatch(self, dasher_id: str, *order_ids: str) -> None:
+        """IDLE -> EN_ROUTE_PICKUP, attaching every order on the trip to the dasher.
+
+        One trip is one dispatch however many orders it carries, which is what makes
+        ``dispatch_count`` the trip count that batching is meant to reduce.
+        """
+        if not order_ids:
+            raise ValueError(f"dasher {dasher_id!r}: dispatch needs at least one order")
+        if len(set(order_ids)) != len(order_ids):
+            raise ValueError(f"dasher {dasher_id!r}: duplicate order in {order_ids}")
+        # Explicit, because EN_ROUTE_PICKUP -> EN_ROUTE_PICKUP is a legal transition now that
+        # batched trips make several pickups in a row. Leaning on the transition table alone
+        # would let a second dispatch quietly double-book a dasher already on a trip.
+        current = self.get(dasher_id).status
+        if current is not DasherStatus.IDLE:
+            raise InvalidTransitionError(
+                f"dasher {dasher_id!r} is {current.value}, only an idle dasher can be dispatched"
+            )
         self.update_status(dasher_id, DasherStatus.EN_ROUTE_PICKUP)
-        self._dashers[dasher_id].current_order_ids.append(order_id)
+        self._dashers[dasher_id].current_order_ids.extend(order_ids)
         self.dispatch_count += 1
 
-    def arrive_at_pickup(self, dasher_id: str) -> None:
-        """EN_ROUTE_PICKUP -> EN_ROUTE_DROPOFF."""
-        self.update_status(dasher_id, DasherStatus.EN_ROUTE_DROPOFF)
+    def arrive_at_pickup(self, dasher_id: str, final: bool = True) -> None:
+        """Collect one order. ``final=False`` keeps the dasher heading to another pickup."""
+        self.update_status(
+            dasher_id,
+            DasherStatus.EN_ROUTE_DROPOFF if final else DasherStatus.EN_ROUTE_PICKUP,
+        )
 
-    def complete_delivery(self, dasher_id: str, new_location: Location | None = None) -> None:
-        """EN_ROUTE_DROPOFF -> IDLE, clearing the dasher's orders and optionally relocating."""
-        self.update_status(dasher_id, DasherStatus.IDLE)
+    def complete_delivery(
+        self,
+        dasher_id: str,
+        new_location: Location | None = None,
+        order_id: str | None = None,
+        final: bool = True,
+    ) -> None:
+        """Drop one order off, relocating the dasher there.
+
+        ``final=False`` is an intermediate stop on a batched trip: that order leaves the
+        dasher but the dasher stays busy and does not rejoin the idle pool.
+        """
+        self.update_status(dasher_id, DasherStatus.IDLE if final else DasherStatus.EN_ROUTE_DROPOFF)
         dasher = self._dashers[dasher_id]
-        dasher.current_order_ids.clear()
+        if final:
+            dasher.current_order_ids.clear()
+        elif order_id is not None:
+            try:
+                dasher.current_order_ids.remove(order_id)
+            except ValueError:
+                raise ValueError(
+                    f"dasher {dasher_id!r} is not carrying order {order_id!r}"
+                ) from None
         if new_location is not None:
             dasher.current_location = new_location
         self.delivery_count += 1

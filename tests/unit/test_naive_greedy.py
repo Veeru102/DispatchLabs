@@ -176,12 +176,11 @@ def test_repeated_calls_are_identical() -> None:
 
 
 def test_registry() -> None:
-    assert available_strategies() == ["h3_greedy", "naive"]
+    assert available_strategies() == ["batched", "h3_greedy", "hungarian_batch", "naive"]
     assert isinstance(build_strategy("naive"), NaiveGreedyStrategy)
     # A fresh instance each time, so per-run state can never leak between runs.
     assert build_strategy("naive") is not build_strategy("naive")
     assert build_strategy("naive").requires_geo is False
-    with pytest.raises(NotImplementedError, match="Milestone 4"):
-        build_strategy("hungarian_batch")
+    assert build_strategy("naive").batch_mode is False
     with pytest.raises(ValueError, match="unknown strategy"):
         build_strategy("teleport")

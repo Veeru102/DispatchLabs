@@ -52,6 +52,19 @@ interview project, not a production logistics platform.
   cells are smaller than `average_hexagon_edge_length` suggests.
 - The `GeoIndex` holds **idle dashers only**, and is updated in the same handlers that mutate
   `DasherPool`, so the two can never drift.
+- **One trip is one dispatch, however many orders it carries.** A batched trip keeps the
+  dasher busy through every stop; only the last dropoff returns it to the idle pool and the
+  index. `MetricsCollector` opens one busy stretch per trip, not per order.
+- **Compare strategies per order, never on totals.** They serve different numbers of orders,
+  so a total lets one look better simply by doing less. Use deadhead-per-order for
+  assignment quality and `distance_per_completed_order` for fleet efficiency — the latter
+  ignores trips unfinished at the horizon, which otherwise penalise batching for an artefact
+  of the cutoff.
+- **Never quote a batch-strategy number without its load.** The solver's advantage is a
+  function of batch size and is genuinely zero when windows hold ~1 order. Headline numbers
+  need 5–10 seeds with spread (spec §10.4), and the no-win case stays covered by a test.
+- Anything wall-clock (solver timings especially) may be *reported* but must never enter
+  `RunResult.to_json()`.
 - Keep the repository layout from spec §9 (`dispatch_sim/`, `scripts/`, `configs/`, `runs/`,
   `tests/{unit,integration,e2e}`, `docs/`).
 

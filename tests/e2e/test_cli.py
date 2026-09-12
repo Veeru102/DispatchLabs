@@ -67,9 +67,14 @@ def test_trace_follows_one_order_through_its_lifecycle(
     assert "arrived_at_pickup" in kinds
 
 
-def test_unimplemented_strategy_exits_cleanly(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main([*ARGS, "--no-write", "--strategy", "hungarian_batch"]) == 2
-    assert "Milestone 4" in capsys.readouterr().err
+@pytest.mark.parametrize("strategy", ["naive", "h3_greedy", "hungarian_batch", "batched"])
+def test_every_strategy_runs_from_the_command_line(
+    strategy: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main([*ARGS, "--no-write", "--strategy", strategy]) == 0
+    out = capsys.readouterr().out
+    assert f"strategy       : {strategy}" in out
+    assert "--- RunSummary ---" in out
 
 
 def test_h3_strategy_runs_and_reports_its_index(capsys: pytest.CaptureFixture[str]) -> None:

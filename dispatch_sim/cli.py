@@ -89,6 +89,31 @@ def _print_summary(result: RunResult, elapsed: float) -> None:
         print(
             f"  lookup cost  : {scanned:,} candidates scanned ({per_decision:.1f} per assignment)"
         )
+        metrics = s["metrics"]
+        if metrics["avg_orders_per_trip"] > 0:
+            print(
+                f"  trips        : {metrics['total_trips']:,}  "
+                f"({metrics['avg_orders_per_trip']:.3f} orders/trip, "
+                f"{metrics['distance_per_completed_order'] / 1000:.2f} km per delivered order)"
+            )
+        batching = s.get("batching")
+        if batching is not None:
+            print(
+                f"  batching     : {batching['windows_closed']:,} windows of "
+                f"{batching['window_seconds']:g}s  "
+                f"(avg {batching['avg_batch_size']:.1f}, max {batching['max_batch_size']} orders)"
+            )
+            if "pairs_proposed" in batching:
+                shared = metrics["shared_trips"]
+                print(
+                    f"  pairing      : {shared:,} trips carried two orders "
+                    f"({batching['pairs_proposed']:,} pairings proposed across windows)"
+                )
+            solver = getattr(result, "_solve_seconds", None)
+            if solver is not None:
+                print(
+                    f"  solver       : {batching['solver_calls']:,} calls, {solver * 1000:.1f} ms"
+                )
         geo = s.get("geo")
         if geo is not None:
             print(
@@ -122,6 +147,10 @@ def main(argv: list[str] | None = None) -> int:
     started = time.perf_counter()
     result = engine.run()
     elapsed = time.perf_counter() - started
+    # Attached to the result object only for display: solver wall time is machine-dependent
+    # and must never reach RunResult.to_json(), which has to stay byte-reproducible.
+    if engine.strategy is not None and hasattr(engine.strategy, "solve_seconds"):
+        result._solve_seconds = engine.strategy.solve_seconds
 
     if not args.quiet:
         _print_summary(result, elapsed)

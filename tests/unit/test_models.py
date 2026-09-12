@@ -37,6 +37,7 @@ def test_dasher_and_assignment_records() -> None:
         "dasher_id": "d1",
         "assigned_at": 2.0,
         "projected_distance": 3.5,
+        "route": [],
     }
     s = RunSummary("naive", "sid", 1, 1, 0, 0.0, 0.0, 0.0, 0.0, 0.0)
     assert s.to_record()["strategy_name"] == "naive"

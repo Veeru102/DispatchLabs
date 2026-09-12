@@ -66,8 +66,8 @@ def test_empty_collector_reports_zeros() -> None:
 def test_assignment_and_delivery_are_counted_separately() -> None:
     """An assigned-but-undelivered order must not inflate deliveries."""
     m = MetricsCollector(num_dashers=2)
-    m.record_assignment(_order("o1", 0.0), _assign("o1", "d0", 10.0, 1000.0))
-    m.record_assignment(_order("o2", 5.0), _assign("o2", "d1", 25.0, 3000.0))
+    m.record_assignment([_order("o1", 0.0)], _assign("o1", "d0", 10.0, 1000.0), deadhead=0.0)
+    m.record_assignment([_order("o2", 5.0)], _assign("o2", "d1", 25.0, 3000.0), deadhead=0.0)
     # Only o1 actually lands.
     m.record_delivery(_order("o1", 0.0), dasher_id="d0", at=110.0, distance=1000.0)
     m.close(now=200.0)
@@ -87,9 +87,9 @@ def test_assignment_and_delivery_are_counted_separately() -> None:
 def test_utilization_counts_busy_time_and_never_exceeds_one() -> None:
     m = MetricsCollector(num_dashers=2)
     # d0 busy 0 -> 100, d1 busy 50 -> 150, over a 200s run with 2 dashers = 400 dasher-seconds.
-    m.record_assignment(_order("o1", 0.0), _assign("o1", "d0", 0.0, 0.0))
+    m.record_assignment([_order("o1", 0.0)], _assign("o1", "d0", 0.0, 0.0), deadhead=0.0)
     m.record_delivery(_order("o1", 0.0), dasher_id="d0", at=100.0, distance=0.0)
-    m.record_assignment(_order("o2", 50.0), _assign("o2", "d1", 50.0, 0.0))
+    m.record_assignment([_order("o2", 50.0)], _assign("o2", "d1", 50.0, 0.0), deadhead=0.0)
     m.record_delivery(_order("o2", 50.0), dasher_id="d1", at=150.0, distance=0.0)
     m.close(now=200.0)
 
@@ -100,7 +100,7 @@ def test_utilization_counts_busy_time_and_never_exceeds_one() -> None:
 def test_close_charges_dashers_still_mid_trip() -> None:
     """A trip cut off by the horizon still counts the time actually spent on it."""
     m = MetricsCollector(num_dashers=1)
-    m.record_assignment(_order("o1", 0.0), _assign("o1", "d0", 40.0, 0.0))
+    m.record_assignment([_order("o1", 0.0)], _assign("o1", "d0", 40.0, 0.0), deadhead=0.0)
     m.close(now=100.0)  # never delivered
     assert m.total_busy_time == pytest.approx(60.0)
     assert m.utilization(elapsed=100.0) == pytest.approx(0.6)
@@ -110,7 +110,9 @@ def test_close_charges_dashers_still_mid_trip() -> None:
 def test_fully_busy_pool_saturates_at_one() -> None:
     m = MetricsCollector(num_dashers=3)
     for i in range(3):
-        m.record_assignment(_order(f"o{i}", 0.0), _assign(f"o{i}", f"d{i}", 0.0, 0.0))
+        m.record_assignment(
+            [_order(f"o{i}", 0.0)], _assign(f"o{i}", f"d{i}", 0.0, 0.0), deadhead=0.0
+        )
     m.close(now=500.0)
     assert m.utilization(elapsed=500.0) == pytest.approx(1.0)
 
@@ -124,7 +126,9 @@ def test_utilization_degenerate_inputs() -> None:
 def test_throughput_is_deliveries_per_minute() -> None:
     m = MetricsCollector(num_dashers=1)
     for i in range(30):
-        m.record_assignment(_order(f"o{i}", 0.0), _assign(f"o{i}", f"d{i}", 0.0, 0.0))
+        m.record_assignment(
+            [_order(f"o{i}", 0.0)], _assign(f"o{i}", f"d{i}", 0.0, 0.0), deadhead=0.0
+        )
         m.record_delivery(_order(f"o{i}", 0.0), dasher_id=f"d{i}", at=1.0, distance=0.0)
     assert m.throughput_per_min(elapsed=600.0) == pytest.approx(3.0)  # 30 over 10 minutes
 
@@ -132,7 +136,9 @@ def test_throughput_is_deliveries_per_minute() -> None:
 def _latency_summary(latencies: list[float]) -> tuple[float, float]:
     m = MetricsCollector(num_dashers=1)
     for i, latency in enumerate(latencies):
-        m.record_assignment(_order(f"o{i}", 0.0), _assign(f"o{i}", f"d{i}", latency, 0.0))
+        m.record_assignment(
+            [_order(f"o{i}", 0.0)], _assign(f"o{i}", f"d{i}", latency, 0.0), deadhead=0.0
+        )
     s = m.summary(
         strategy_name="naive", scenario_id="sid", total_orders=len(latencies), elapsed=1000.0
     )
@@ -162,19 +168,19 @@ def test_negative_latency_is_rejected() -> None:
     """A latency below zero means the clock or the assignment stamp is wrong — fail loudly."""
     m = MetricsCollector(num_dashers=1)
     with pytest.raises(ValueError, match="negative assignment latency"):
-        m.record_assignment(_order("o1", 50.0), _assign("o1", "d0", 10.0, 0.0))
+        m.record_assignment([_order("o1", 50.0)], _assign("o1", "d0", 10.0, 0.0), deadhead=0.0)
 
 
 def test_double_assigning_a_busy_dasher_is_rejected() -> None:
     m = MetricsCollector(num_dashers=1)
-    m.record_assignment(_order("o1", 0.0), _assign("o1", "d0", 0.0, 0.0))
+    m.record_assignment([_order("o1", 0.0)], _assign("o1", "d0", 0.0, 0.0), deadhead=0.0)
     with pytest.raises(ValueError, match="already busy"):
-        m.record_assignment(_order("o2", 0.0), _assign("o2", "d0", 0.0, 0.0))
+        m.record_assignment([_order("o2", 0.0)], _assign("o2", "d0", 0.0, 0.0), deadhead=0.0)
 
 
 def test_summary_shape_is_serializable() -> None:
     m = MetricsCollector(num_dashers=1)
-    m.record_assignment(_order("o1", 0.0), _assign("o1", "d0", 1.0, 500.0))
+    m.record_assignment([_order("o1", 0.0)], _assign("o1", "d0", 1.0, 500.0), deadhead=0.0)
     m.record_delivery(_order("o1", 0.0), dasher_id="d0", at=60.0, distance=500.0)
     m.close(now=60.0)
     record = m.summary(
@@ -192,3 +198,54 @@ def test_summary_shape_is_serializable() -> None:
         "avg_dasher_utilization",
         "throughput_per_min",
     }
+
+
+def test_a_batched_trip_makes_the_dasher_busy_once_not_once_per_order() -> None:
+    """One dasher, one trip, two orders: utilization must not double-count the stretch.
+
+    Recording an assignment per order would trip the already-busy guard and, if it did not,
+    would charge the dasher twice for one trip and push utilization above 100%.
+    """
+    m = MetricsCollector(num_dashers=1)
+    orders = [_order("oA", 0.0), _order("oB", 2.0)]
+    trip = _assign("oA", "d0", 10.0, 5000.0)
+
+    m.record_assignment(orders, trip, deadhead=250.0)
+    assert m.total_assigned == 2, "both orders were committed"
+    assert m.total_trips == 1, "but only one trip was dispatched"
+    assert m.assignment_latencies == [10.0, 8.0]
+    assert m.assigned_distances == [5000.0], "route distance is per trip, not per passenger"
+    assert m.deadhead_distances == [250.0]
+
+    # The first dropoff does not free the dasher.
+    m.record_delivery(orders[0], dasher_id="d0", at=40.0, distance=3000.0, final=False)
+    assert m.total_delivered == 1
+    assert m.total_busy_time == 0.0, "still mid-trip, nothing closed yet"
+
+    m.record_delivery(orders[1], dasher_id="d0", at=60.0, distance=5000.0, final=True)
+    assert m.total_delivered == 2
+    assert m.total_busy_time == 50.0, "one stretch, 10 -> 60"
+    assert m.utilization(elapsed=100.0) == pytest.approx(0.5)
+
+
+def test_fleet_distance_counts_a_shared_leg_once() -> None:
+    """Per-order distances double-count a batched trip's shared legs; fleet distance does not."""
+    m = MetricsCollector(num_dashers=1)
+    orders = [_order("oA", 0.0), _order("oB", 0.0)]
+    m.record_assignment(orders, _assign("oA", "d0", 0.0, 900.0), deadhead=100.0)
+    for leg in (100.0, 200.0, 300.0, 300.0):
+        m.record_leg(leg)
+    m.record_delivery(orders[0], dasher_id="d0", at=50.0, distance=600.0, final=False)
+    m.record_delivery(orders[1], dasher_id="d0", at=80.0, distance=900.0, final=True)
+
+    stats = m.extra_stats(elapsed=100.0)
+    assert stats["total_fleet_distance"] == 900.0, "what the dasher actually drove"
+    assert stats["total_delivered_distance"] == 1500.0, "per-order, shared legs counted twice"
+    assert stats["avg_orders_per_trip"] == 2.0
+    assert stats["total_trips"] == 1
+
+
+def test_an_assignment_with_no_orders_is_rejected() -> None:
+    m = MetricsCollector(num_dashers=1)
+    with pytest.raises(ValueError, match="at least one order"):
+        m.record_assignment([], _assign("o", "d0", 0.0, 0.0), deadhead=0.0)

@@ -26,8 +26,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from dispatch_sim.batching import BatchWindow
 from dispatch_sim.clock import (
     ArrivedAtPickup,
+    BatchWindowClosed,
     DasherDispatched,
     DasherIdle,
     DeliveryCompleted,
@@ -46,7 +48,14 @@ from dispatch_sim.geo.distance import haversine
 from dispatch_sim.geo.h3_index import H3GeoIndex
 from dispatch_sim.matching import MatchingStrategy, build_strategy
 from dispatch_sim.metrics.collector import MetricsCollector
-from dispatch_sim.models import Assignment, Order, OrderStatus, RunSummary
+from dispatch_sim.models import (
+    Assignment,
+    Order,
+    OrderStatus,
+    RouteStop,
+    RunSummary,
+    StopKind,
+)
 from dispatch_sim.rng import RandomStreams
 
 EventObserver = Callable[[Event, "SimulationEngine"], None]
@@ -67,6 +76,14 @@ def _dumps(obj: Any) -> str:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
+def _solo_route(order: Order) -> tuple[RouteStop, ...]:
+    """The implied route of a plain single-order assignment: collect it, deliver it."""
+    return (
+        RouteStop(StopKind.PICKUP, order.id, order.pickup_location),
+        RouteStop(StopKind.DROPOFF, order.id, order.dropoff_location),
+    )
+
+
 @dataclass(slots=True)
 class RunResult:
     """Everything a run produced, in plain JSON-friendly structures."""
@@ -78,6 +95,9 @@ class RunResult:
     orders: list[dict[str, Any]]
     dashers: list[dict[str, Any]]
     summary: RunSummary | None = None
+    #: Solver wall time, for display only. Excluded from ``to_dict`` on purpose: it varies
+    #: between machines and would break the byte-identical output contract.
+    _solve_seconds: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -140,6 +160,7 @@ class SimulationEngine:
         strategy: MatchingStrategy | None = None,
         geo: GeoIndex | None = None,
         dasher_speed_ms: float = DEFAULT_DASHER_SPEED_MS,
+        batch_window_seconds: float = 0.0,
     ) -> None:
         if dasher_speed_ms <= 0:
             raise ValueError("dasher_speed_ms must be positive")
@@ -156,8 +177,11 @@ class SimulationEngine:
         self.dasher_speed_ms = dasher_speed_ms
         self.metrics = MetricsCollector(num_dashers=len(pool))
         self.orders: dict[str, Order] = {}
-        #: Orders that have arrived but have no dasher yet, in arrival order.
+        #: Orders that have arrived but have no dasher yet, in arrival order. Batch
+        #: strategies read the whole list each window, so an order the solver could not
+        #: place simply stays here for the next one (spec Flow C step 4).
         self.pending: list[Order] = []
+        self.batch_window = BatchWindow(batch_window_seconds)
         self._observers: list[EventObserver] = []
         self._state = _RunState()
         self._next_generated: Order | None = None
@@ -202,6 +226,8 @@ class SimulationEngine:
         strategy = kwargs.get("strategy")
         if strategy is not None and strategy.requires_geo and kwargs.get("geo") is None:
             kwargs["geo"] = H3GeoIndex.for_scenario(config.area_bounds, config.num_dashers)
+        if strategy is not None and strategy.batch_mode:
+            kwargs.setdefault("batch_window_seconds", config.batch_window_seconds)
         return cls(
             pool,
             horizon=config.duration_seconds,
@@ -369,6 +395,20 @@ class SimulationEngine:
             # The headline indexing number: candidates examined to make every decision in
             # this run. Comparable across strategies because the decisions are the same.
             stats["candidates_scanned"] = self.strategy.candidates_scanned
+            stats["trips"] = self.pool.dispatch_count
+            if self.strategy.batch_mode:
+                # Solver *timings* are deliberately absent: wall-clock varies between
+                # machines and would break the byte-identical output contract. Shapes and
+                # counts are pure functions of the scenario, so they are safe to serialize.
+                batching: dict[str, Any] = dict(self.batch_window.stats())
+                batching["solver_calls"] = getattr(self.strategy, "solver_calls", 0)
+                pairs = getattr(self.strategy, "pairs_formed", None)
+                if pairs is not None:
+                    # Proposed, not dispatched: a pair the solver could not place is re-formed
+                    # in the next window, so this counts attempts. What actually shipped is
+                    # metrics["shared_trips"].
+                    batching["pairs_proposed"] = pairs
+                stats["batching"] = batching
             if isinstance(self.geo, H3GeoIndex):
                 stats["geo"] = {
                     "kind": "h3",
@@ -407,38 +447,52 @@ class SimulationEngine:
             self._schedule_next_generated()
         if self.strategy is not None:
             self.pending.append(order)
-            self._match()
+            if self.strategy.batch_mode:
+                # Flow C step 1: hold the order so the solver sees a batch, not one order.
+                self._open_batch_window()
+            else:
+                self._match()
 
     def _on_dasher_dispatched(self, event: DasherDispatched) -> None:
-        order = self.get_order(event.order_id)
-        if order.status is not OrderStatus.PENDING:
-            raise ValueError(f"order {order.id!r} is {order.status.value}, cannot dispatch")
-        self.pool.dispatch(event.dasher_id, event.order_id)
+        order_ids = (event.order_id, *event.extra_order_ids)
+        for order_id in order_ids:
+            status = self.get_order(order_id).status
+            if status is not OrderStatus.PENDING:
+                raise ValueError(f"order {order_id!r} is {status.value}, cannot dispatch")
+        self.pool.dispatch(event.dasher_id, *order_ids)
         # The index holds idle dashers only, so it changes in lockstep with the pool. Doing
         # it anywhere else invites the two drifting apart, which would surface as a strategy
         # proposing a dasher that is already busy.
         if self.geo is not None:
             self.geo.remove_dasher(event.dasher_id)
-        order.status = OrderStatus.ASSIGNED
-        order.dasher_id = event.dasher_id
-        order.assigned_at = event.time
+        for order_id in order_ids:
+            order = self.get_order(order_id)
+            order.status = OrderStatus.ASSIGNED
+            order.dasher_id = event.dasher_id
+            order.assigned_at = event.time
 
     def _on_arrived_at_pickup(self, event: ArrivedAtPickup) -> None:
         order = self.get_order(event.order_id)
         if order.dasher_id != event.dasher_id:
             raise ValueError(f"order {order.id!r} is not held by dasher {event.dasher_id!r}")
-        self.pool.arrive_at_pickup(event.dasher_id)
+        self.pool.arrive_at_pickup(event.dasher_id, final=event.final)
+        self.metrics.record_leg(event.leg_distance)
         order.status = OrderStatus.IN_TRANSIT
 
     def _on_delivery_completed(self, event: DeliveryCompleted) -> None:
         order = self.get_order(event.order_id)
         if order.dasher_id != event.dasher_id:
             raise ValueError(f"order {order.id!r} is not held by dasher {event.dasher_id!r}")
-        origin = self.pool.get(event.dasher_id).current_location
-        self.pool.complete_delivery(event.dasher_id, new_location=order.dropoff_location)
+        self.pool.complete_delivery(
+            event.dasher_id,
+            new_location=order.dropoff_location,
+            order_id=event.order_id,
+            final=event.final,
+        )
         # Idle again, and at the dropoff rather than where it started — so this is a move,
-        # not just a re-add, and the index must learn the new position.
-        if self.geo is not None:
+        # not just a re-add, and the index must learn the new position. A mid-trip stop on a
+        # batched trip leaves the dasher busy, so it must stay out of the index.
+        if self.geo is not None and event.final:
             self.geo.index_dasher(self.pool.get(event.dasher_id))
         order.status = OrderStatus.DELIVERED
         order.delivered_at = event.time
@@ -450,11 +504,16 @@ class SimulationEngine:
                 order=order,
                 dasher_id=event.dasher_id,
                 at=event.time,
-                distance=haversine(origin, order.pickup_location)
-                + haversine(order.pickup_location, order.dropoff_location),
+                # Realised, not projected: metres actually driven from the start of the trip
+                # up to this dropoff. For a solo trip that is deadhead plus the delivery leg.
+                distance=event.trip_distance_so_far,
+                final=event.final,
             )
-        # Spec Flow A step 6: completing a delivery emits DasherIdle for strategies to react to.
-        self.schedule(DasherIdle(time=event.time, dasher_id=event.dasher_id))
+        self.metrics.record_leg(event.leg_distance)
+        # Spec Flow A step 6: completing a delivery emits DasherIdle for strategies to react
+        # to — but only once the dasher has actually finished its whole trip.
+        if event.final:
+            self.schedule(DasherIdle(time=event.time, dasher_id=event.dasher_id))
 
     def _on_dasher_idle(self, event: DasherIdle) -> None:
         # Validate the referenced dasher so hand-built lists fail loudly on typos.
@@ -463,11 +522,31 @@ class SimulationEngine:
         # step 6); without it, orders that arrived while every dasher was busy would never
         # be revisited and an undersupplied run would look far worse than it is.
         if self.strategy is not None and self.pending:
-            self._match()
+            if self.strategy.batch_mode:
+                # Without this, orders that arrived while every dasher was busy would wait
+                # for the next arrival to trigger a window, and starve if none came.
+                self._open_batch_window()
+            else:
+                self._match()
 
     def _on_batch_window_closed(self, event: Event) -> None:
-        # Batch strategies arrive in Milestone 4; the event is accepted and logged only.
-        pass
+        """The window's orders go to the solver as one batch (spec Flow C step 2)."""
+        if not self.batch_window.is_open:
+            return
+        self.batch_window.close(batch_size=len(self.pending))
+        if self.strategy is not None and self.pending:
+            self._match()
+        # Deliberately not reopened here. Anything still pending was either unreachable or
+        # had no dasher left, and neither changes until an order arrives or one frees up —
+        # both of which open a window themselves. Reopening unconditionally would spin
+        # windows forever against an empty pool.
+
+    def _open_batch_window(self) -> None:
+        """Start a window and queue its close, unless one is already running."""
+        if self.batch_window.is_open:
+            return
+        closes_at = self.batch_window.open(self.now)
+        self.schedule(BatchWindowClosed(time=closes_at))
 
     def _on_simulation_ended(self, event: SimulationEnded) -> None:
         self._finalize()
@@ -491,11 +570,12 @@ class SimulationEngine:
 
         matched: set[str] = set()
         for assignment in assignments:
-            if assignment.order_id in matched:
-                raise ValueError(
-                    f"{self.strategy.name}: order {assignment.order_id!r} assigned twice"
-                )
-            matched.add(assignment.order_id)
+            # order_ids covers batched trips; retiring only the lead order would leave its
+            # companion pending and see it dispatched a second time.
+            for order_id in assignment.order_ids:
+                if order_id in matched:
+                    raise ValueError(f"{self.strategy.name}: order {order_id!r} assigned twice")
+                matched.add(order_id)
             self._apply_assignment(assignment)
         self.pending = [o for o in self.pending if o.id not in matched]
 
@@ -505,41 +585,72 @@ class SimulationEngine:
         The dispatch happens synchronously (see module docstring) — the ``DasherDispatched``
         event is emitted rather than queued, so no other event at this timestamp can see the
         dasher as still idle.
+
+        A batched assignment is the same thing with more stops: the route is walked once
+        here, and each stop becomes an event at the time the dasher reaches it. One dispatch
+        covers the whole trip however many orders it carries, which is what makes the trip
+        count fall when batching works.
         """
-        order = self.get_order(assignment.order_id)
         if assignment.assigned_at != self.now:
             raise ValueError(
-                f"assignment for {order.id!r} is stamped t={assignment.assigned_at}, "
-                f"but it is being applied at t={self.now}"
+                f"assignment for {assignment.order_id!r} is stamped "
+                f"t={assignment.assigned_at}, but it is being applied at t={self.now}"
             )
         if not self.pool.is_idle(assignment.dasher_id):
             raise ValueError(
                 f"{self.strategy.name if self.strategy else '?'}: dasher "
                 f"{assignment.dasher_id!r} is not idle"
             )
-        origin = self.pool.get(assignment.dasher_id).current_location
+        dasher_id = assignment.dasher_id
+        origin = self.pool.get(dasher_id).current_location
+        stops = assignment.route or _solo_route(self.get_order(assignment.order_id))
 
-        # Transitions the dasher to EN_ROUTE_PICKUP and stamps the order, right now.
+        # Transitions the dasher to EN_ROUTE_PICKUP and stamps every order on the trip, now.
         self._emit(
             DasherDispatched(
-                time=self.now, dasher_id=assignment.dasher_id, order_id=assignment.order_id
+                time=self.now,
+                dasher_id=dasher_id,
+                order_id=assignment.order_id,
+                extra_order_ids=assignment.order_ids[1:],
             )
         )
-        self.metrics.record_assignment(order=order, assignment=assignment)
+        self.metrics.record_assignment(
+            orders=[self.get_order(oid) for oid in assignment.order_ids],
+            assignment=assignment,
+            deadhead=haversine(origin, stops[0].location),
+        )
 
         # Travel legs. Only these are genuinely in the future, so only these are queued.
-        pickup_at = self.now + haversine(origin, order.pickup_location) / self.dasher_speed_ms
-        deliver_at = (
-            pickup_at
-            + haversine(order.pickup_location, order.dropoff_location) / self.dasher_speed_ms
-        )
-        self.schedule(
-            ArrivedAtPickup(
-                time=pickup_at, dasher_id=assignment.dasher_id, order_id=assignment.order_id
-            )
-        )
-        self.schedule(
-            DeliveryCompleted(
-                time=deliver_at, dasher_id=assignment.dasher_id, order_id=assignment.order_id
-            )
-        )
+        at = self.now
+        here = origin
+        driven = 0.0
+        pickups_left = sum(1 for s in stops if s.kind is StopKind.PICKUP)
+        dropoffs_left = len(stops) - pickups_left
+        for stop in stops:
+            leg = haversine(here, stop.location)
+            at += leg / self.dasher_speed_ms
+            driven += leg
+            here = stop.location
+            if stop.kind is StopKind.PICKUP:
+                pickups_left -= 1
+                self.schedule(
+                    ArrivedAtPickup(
+                        time=at,
+                        dasher_id=dasher_id,
+                        order_id=stop.order_id,
+                        final=pickups_left == 0,
+                        leg_distance=leg,
+                    )
+                )
+            else:
+                dropoffs_left -= 1
+                self.schedule(
+                    DeliveryCompleted(
+                        time=at,
+                        dasher_id=dasher_id,
+                        order_id=stop.order_id,
+                        final=dropoffs_left == 0,
+                        leg_distance=leg,
+                        trip_distance_so_far=driven,
+                    )
+                )
