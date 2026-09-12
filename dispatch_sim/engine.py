@@ -56,7 +56,7 @@ from dispatch_sim.models import (
     StopKind,
 )
 from dispatch_sim.rng import RandomStreams
-from dispatch_sim.travel import HaversineTravelModel, TravelModel
+from dispatch_sim.travel import HaversineTravelModel, TravelModel, build_travel_model
 
 EventObserver = Callable[[Event, "SimulationEngine"], None]
 
@@ -243,10 +243,18 @@ class SimulationEngine:
         # One model instance, shared by the engine, the strategy and the index. They must
         # agree: a strategy choosing the nearest dasher by one metric while the engine
         # charges travel by another makes every assignment defensible and wrong.
-        travel = kwargs.get("travel") or HaversineTravelModel(
-            speed_ms=kwargs.get("dasher_speed_ms", DEFAULT_DASHER_SPEED_MS)
-        )
-        kwargs["travel"] = travel
+        travel = kwargs.get("travel")
+        if travel is None:
+            # An explicit dasher_speed_ms overrides the config, so callers that only want
+            # to change the speed do not have to build a model to do it.
+            travel = build_travel_model(
+                config.travel_model,
+                speed_ms=kwargs.get("dasher_speed_ms", config.dasher_speed_ms),
+            )
+            kwargs["travel"] = travel
+        # Left alone when the caller named both: the constructor raises on a conflict
+        # rather than quietly picking one.
+        kwargs.setdefault("dasher_speed_ms", travel.speed_ms)
         kwargs.setdefault("strategy", build_strategy(config.strategy, travel=travel))
         streams = RandomStreams(config.seed)
         pool = DasherPool(

@@ -7,12 +7,14 @@ turns into one, so the web layer cannot drift from what the CLI and benchmark ha
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from dispatch_sim.api.presets import CITY_PRESETS, DEFAULT_CITY, get_city
-from dispatch_sim.config import ScenarioConfig, StrategyName
+from dispatch_sim.config import ScenarioConfig, StrategyName, TravelModelName
+from dispatch_sim.travel import DEFAULT_TRAVEL_MODEL
+from dispatch_sim.travel.haversine import DEFAULT_SPEED_MS
 
 #: Bounds on what the web layer will accept. The engine itself is happy with far more, but
 #: a browser has to hold the resulting event log in memory and draw it, so the API refuses
@@ -20,6 +22,10 @@ from dispatch_sim.config import ScenarioConfig, StrategyName
 MAX_DASHERS = 10_000
 MAX_DURATION_MINUTES = 60.0
 MAX_ARRIVAL_RATE = 300.0
+#: Roughly 360 km/h. Not a realistic delivery speed — just a ceiling that keeps a caller
+#: from setting a speed so low that every trip outlives the horizon, or so high that
+#: travel time underflows to nothing.
+MAX_SPEED_MS = 100.0
 
 
 class SimulationRequest(BaseModel):
@@ -37,6 +43,8 @@ class SimulationRequest(BaseModel):
     arrival_rate_per_min: float = Field(default=25.0, ge=0, le=MAX_ARRIVAL_RATE)
     duration_minutes: float = Field(default=20.0, gt=0, le=MAX_DURATION_MINUTES)
     batch_window_seconds: float = Field(default=5.0, ge=0, le=120.0)
+    travel_model: TravelModelName = DEFAULT_TRAVEL_MODEL
+    dasher_speed_ms: float = Field(default=DEFAULT_SPEED_MS, gt=0, le=MAX_SPEED_MS)
     #: Record how the H3 ring search behaved, for the h3_greedy overlay. Off by default: it
     #: costs allocation per query and is only useful when something is going to draw it.
     trace_geo: bool = False
@@ -64,6 +72,8 @@ class SimulationRequest(BaseModel):
             arrival_rate_per_min=self.arrival_rate_per_min,
             strategy=self.strategy,
             batch_window_seconds=self.batch_window_seconds,
+            travel_model=self.travel_model,
+            dasher_speed_ms=self.dasher_speed_ms,
         )
 
 
@@ -100,12 +110,32 @@ class RunListEntry(BaseModel):
     summary: dict[str, Any] | None
 
 
-class TravelModel(BaseModel):
-    """Stated on every bundle so a viewer cannot present this as road routing."""
-
-    kind: Literal["haversine_straight_line"] = "haversine_straight_line"
-    speed_m_per_s: float
-    note: str = (
+#: What each travel model does, stated on every bundle so a viewer describes the run it was
+#: actually given rather than the one it assumes.
+TRAVEL_MODEL_NOTES: dict[str, str] = {
+    "haversine": (
         "Travel is straight-line (haversine) great-circle distance at a constant speed. "
         "No road network, routing, or traffic model is used."
-    )
+    ),
+}
+
+
+class TravelModelInfo(BaseModel):
+    """How a run measured distance and time.
+
+    Was a one-value disclaimer object, back when straight-line travel was the only
+    possibility. Now it reports a choice, so the note has to come from the model rather than
+    being a constant that would keep claiming "no road network" under one.
+    """
+
+    kind: TravelModelName
+    speed_m_per_s: float
+    note: str
+
+    @classmethod
+    def describe(cls, kind: str, speed_m_per_s: float) -> TravelModelInfo:
+        return cls(
+            kind=kind,  # type: ignore[arg-type]
+            speed_m_per_s=speed_m_per_s,
+            note=TRAVEL_MODEL_NOTES.get(kind, f"Travel model {kind!r}."),
+        )

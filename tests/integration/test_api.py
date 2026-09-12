@@ -327,12 +327,41 @@ def test_presets_endpoint_describes_cities_and_loads(client: TestClient) -> None
 
 
 def test_bundle_states_the_travel_model(client: TestClient, isolated_runs: Path) -> None:
-    """A viewer drawing straight lines on a street map must be able to say why."""
+    """A viewer drawing straight lines on a street map must be able to say why.
+
+    ``kind`` deliberately shares its vocabulary with ``config.travel_model`` rather than
+    being prose of its own, so the bundle cannot describe one model while having run another.
+    """
     bundle = client.post("/api/simulate", json=SMALL).json()
     model = bundle["travel_model"]
-    assert model["kind"] == "haversine_straight_line"
+    assert model["kind"] == "haversine"
+    assert model["kind"] == bundle["config"]["travel_model"]
+    assert model["speed_m_per_s"] == bundle["config"]["dasher_speed_ms"]
     assert model["speed_m_per_s"] > 0
     assert "no road network" in model["note"].lower()
+
+
+def test_travel_model_and_speed_reach_the_engine(client: TestClient, isolated_runs: Path) -> None:
+    """The request's travel settings must be the ones that actually ran."""
+    slow = client.post("/api/simulate", json={**SMALL, "dasher_speed_ms": 4.0}).json()
+    assert slow["config"]["dasher_speed_ms"] == 4.0
+    assert slow["travel_model"]["speed_m_per_s"] == 4.0
+
+    fast = client.post("/api/simulate", json={**SMALL, "dasher_speed_ms": 12.0}).json()
+    # Same seed, same orders; a slower fleet simply finishes fewer of them.
+    assert slow["summary"]["total_orders"] == fast["summary"]["total_orders"]
+    assert slow["stats"]["delivery_count"] < fast["stats"]["delivery_count"]
+
+
+def test_bad_travel_settings_are_rejected(client: TestClient) -> None:
+    for payload in (
+        {"travel_model": "osrm"},
+        {"dasher_speed_ms": 0},
+        {"dasher_speed_ms": -1},
+        {"dasher_speed_ms": 1e9},
+    ):
+        response = client.post("/api/simulate", json={**SMALL, **payload})
+        assert response.status_code == 422, payload
 
 
 def test_benchmarks_endpoint_reads_artifacts_without_recomputing(client: TestClient) -> None:

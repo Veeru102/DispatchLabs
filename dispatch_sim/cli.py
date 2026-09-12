@@ -11,6 +11,7 @@ from pathlib import Path
 from dispatch_sim.clock import Event
 from dispatch_sim.config import ScenarioConfig
 from dispatch_sim.engine import EventObserver, RunResult, SimulationEngine
+from dispatch_sim.travel import available_travel_models
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -29,6 +30,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--strategy",
         choices=["naive", "h3_greedy", "hungarian_batch", "batched"],
         help="override strategy name (only implemented ones will run)",
+    )
+    p.add_argument(
+        "--travel-model",
+        choices=available_travel_models(),
+        help="override how distance and travel time are measured",
+    )
+    p.add_argument(
+        "--dasher-speed",
+        type=float,
+        dest="dasher_speed_ms",
+        help="override dasher speed, metres per second",
     )
     p.add_argument("--out", type=Path, default=Path("runs"), help="output root directory")
     p.add_argument("--no-write", action="store_true", help="do not write run artifacts")
@@ -135,6 +147,8 @@ def main(argv: list[str] | None = None) -> int:
         num_dashers=args.num_dashers,
         arrival_rate_per_min=args.arrival_rate_per_min,
         strategy=args.strategy,
+        travel_model=args.travel_model,
+        dasher_speed_ms=args.dasher_speed_ms,
     )
     engine = SimulationEngine.from_config(config)
     if args.trace:

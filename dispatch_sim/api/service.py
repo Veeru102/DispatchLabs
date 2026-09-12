@@ -20,12 +20,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from dispatch_sim.api.models import SimulationRequest, StrategyInfo, TravelModel
+from dispatch_sim.api.models import SimulationRequest, StrategyInfo, TravelModelInfo
 from dispatch_sim.api.presets import CITY_PRESETS, CityPreset, get_city
 from dispatch_sim.config import ScenarioConfig
-from dispatch_sim.engine import DEFAULT_DASHER_SPEED_MS, RunResult, SimulationEngine
+from dispatch_sim.engine import RunResult, SimulationEngine
 from dispatch_sim.geo.h3_index import H3GeoIndex
 from dispatch_sim.matching import build_strategy
+from dispatch_sim.travel import DEFAULT_TRAVEL_MODEL
+from dispatch_sim.travel.haversine import DEFAULT_SPEED_MS
 
 #: Where runs are written. The same directory the CLI uses, so a run made in the browser and
 #: a run made from the terminal are the same kind of artifact and show up in the same list.
@@ -220,6 +222,12 @@ def _bundle(
     or filled in.
     """
     horizon = stats.get("horizon")
+    # A run read back off disk may predate these fields, so fall back to what the engine
+    # would have used at the time rather than leaving the viewer to guess.
+    travel_model = TravelModelInfo.describe(
+        (config or {}).get("travel_model", DEFAULT_TRAVEL_MODEL),
+        (config or {}).get("dasher_speed_ms", DEFAULT_SPEED_MS),
+    )
     return {
         "run_id": run_id,
         "scenario_id": scenario_id,
@@ -235,7 +243,7 @@ def _bundle(
         "initial_dashers": initial_dashers,
         "events": events,
         "geo_traces": geo_traces,
-        "travel_model": TravelModel(speed_m_per_s=DEFAULT_DASHER_SPEED_MS).model_dump(),
+        "travel_model": travel_model.model_dump(),
         # Wall-clock, explicitly separated from everything simulated above so a reader
         # cannot mistake compute time for simulated time.
         "compute": {

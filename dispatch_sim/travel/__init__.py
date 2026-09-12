@@ -17,12 +17,14 @@ Weaken that method and the ring search silently starts returning second-best das
 
 from __future__ import annotations
 
+from typing import Final
+
 from dispatch_sim.travel.base import TravelModel
 from dispatch_sim.travel.haversine import HaversineTravelModel
 
 #: The model used when a scenario does not name one. Straight-line, constant speed — the
 #: benchmark baseline every other model is measured against.
-DEFAULT_TRAVEL_MODEL = "haversine"
+DEFAULT_TRAVEL_MODEL: Final = "haversine"
 
 __all__ = ["DEFAULT_TRAVEL_MODEL", "HaversineTravelModel", "TravelModel", "build_travel_model"]
 

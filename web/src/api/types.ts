@@ -131,8 +131,11 @@ export interface LoadPreset {
   arrival_rate_per_min: number
 }
 
+/** Names match the API's registry, so `kind` equals `config.travel_model`. */
+export type TravelModelName = 'haversine'
+
 export interface TravelModel {
-  kind: string
+  kind: TravelModelName
   speed_m_per_s: number
   note: string
 }
@@ -145,6 +148,8 @@ export interface ScenarioConfigRecord {
   arrival_rate_per_min: number
   strategy: StrategyName
   batch_window_seconds: number
+  travel_model: TravelModelName
+  dasher_speed_ms: number
 }
 
 /** Everything needed to replay one run. */
@@ -201,6 +206,8 @@ export interface SimulationRequest {
   arrival_rate_per_min: number
   duration_minutes: number
   batch_window_seconds: number
+  travel_model?: TravelModelName
+  dasher_speed_ms?: number
   trace_geo?: boolean
 }
 

@@ -10,8 +10,14 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from dispatch_sim.models import Location
+from dispatch_sim.travel import DEFAULT_TRAVEL_MODEL
+from dispatch_sim.travel.haversine import DEFAULT_SPEED_MS
 
+# Spelled out rather than derived from the registries so the config schema is readable on its
+# own and pydantic can reject a bad name at parse time. Kept honest by
+# tests/unit/test_config.py, which asserts each Literal still matches what is registered.
 StrategyName = Literal["naive", "h3_greedy", "hungarian_batch", "batched"]
+TravelModelName = Literal["haversine"]
 
 
 class AreaBounds(BaseModel):
@@ -48,6 +54,10 @@ class ScenarioConfig(BaseModel):
     arrival_rate_per_min: float = Field(ge=0, allow_inf_nan=False)
     strategy: StrategyName = "naive"
     batch_window_seconds: float = Field(default=5.0, ge=0, allow_inf_nan=False)
+    travel_model: TravelModelName = DEFAULT_TRAVEL_MODEL
+    #: Metres per second. Until now this was reachable only by constructing a
+    #: ``SimulationEngine`` directly, so no YAML, CLI or API caller could change it.
+    dasher_speed_ms: float = Field(default=DEFAULT_SPEED_MS, gt=0, allow_inf_nan=False)
 
     @property
     def duration_seconds(self) -> float:
