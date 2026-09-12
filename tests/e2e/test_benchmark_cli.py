@@ -39,7 +39,7 @@ def test_one_command_produces_the_whole_comparison(
         assert (tmp_path / "docs" / "plots" / name).exists(), name
 
     raw = json.loads((tmp_path / "runs" / "results.json").read_text())
-    assert raw["total_runs"] == len(raw["strategies"]) + len(raw["load"]) + len(raw["scaling"])
+    assert raw["total_runs"] == sum(len(raw[k]) for k in ("strategies", "load", "scaling", "road"))
     assert raw["lookup"]
 
     # The console summary names the headline results rather than just declaring success.

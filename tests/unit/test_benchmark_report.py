@@ -13,6 +13,7 @@ from dispatch_sim.benchmark.report import (
     PLOT_FILES,
     build_markdown,
     lookup_section,
+    road_section,
     strategy_section,
     write_report,
 )
@@ -211,3 +212,29 @@ def test_no_placeholder_text_survives_into_the_document(results: BenchmarkResult
         assert bad not in markdown, bad
     # Formatting slots must all have been filled.
     assert not re.search(r"\{[a-z_]+\}", markdown)
+
+
+# -- the road section --------------------------------------------------------------------
+
+
+def test_road_section_is_empty_without_road_runs() -> None:
+    text, facts = road_section([])
+    assert text == "" and facts == {}
+
+
+def test_road_ratio_is_paired_by_seed(results: BenchmarkResults) -> None:
+    """The quoted ratio is the mean of per-seed road÷straight, not a ratio of means."""
+    if not results.road:
+        pytest.skip("madison road graph not built")
+    text, facts = road_section(results.road)
+    assert "identical geography" in text
+    for group, quoted in facts["road_over_straight_ratio"].items():
+        by_seed: dict[int, dict[str, float]] = {}
+        for r in results.road:
+            if r.spec.group == group:
+                by_seed.setdefault(r.spec.seed, {})[r.spec.travel_model] = r.metrics[
+                    "deadhead_per_order"
+                ]
+        expected = [v["road"] / v["haversine"] for v in by_seed.values()]
+        assert quoted == pytest.approx(sum(expected) / len(expected))
+        assert quoted >= 1.0, "a road path cannot undercut the straight line"

@@ -15,13 +15,14 @@ same orders arrive at the same times and places in every arm.
 
 **Spatial indexing makes lookup cost independent of fleet size.** At 10,000 dashers the full
 scan compares against all 10,000; the index compares against ~11 and still picks the same
-dasher. That is **243× less wall-clock time per matching decision** (3.5 ms → 14 µs on this
+dasher. That is **249× less wall-clock time per matching decision** (3.7 ms → 15 µs on this
 machine; the exact multiple is hardware-dependent, the candidate counts behind it are not).
 
-That figure is *per decision*, and it is the honest way to state it: end to end the same
-10,000-dasher run gets **28× faster** (0.70 s → 0.02 s), because a simulation does plenty that
-matching does not. The per-decision number is the one that describes the index; the whole-run
-number is the one that describes what the index is worth here.
+That figure is *per decision*, and it is the honest way to state it: end to end, a 10-minute
+10,000-dasher run gets **25× faster** (0.72 s → 0.04 s), because building the index is a
+fixed ~18 ms the scan never pays and a short run is mostly that setup. Over 60 minutes it
+amortises to ~67×. The per-decision number describes the index; the whole-run number
+describes what it is worth for a run of a given length.
 
 ![lookup cost](docs/plots/lookup_scaling.png)
 
@@ -34,6 +35,13 @@ project asserts that absence in a test so the headline cannot be quoted as unive
 **Batching trades a little distance for a lot of delay.** Pairing compatible orders onto one
 trip cut metres per delivered order by 5% and, by freeing dashers sooner, cut p95 assignment
 delay from 145 s to 48 s under load.
+
+**Straight-line distance is least honest exactly where dispatch operates.** On Madison's
+OpenStreetMap road network, with dashers and orders placed on the *same* junctions in both
+arms, road deadhead is 1.16× the straight line at 100 dashers and **2.06× at 2,000** — the
+denser the fleet, the nearer the chosen dasher, and circuity is 1.9× under 250 m against 1.2×
+beyond 5 km. Road mode is benchmarked separately at 100–2,000 dashers and no figure is quoted
+across the two travel models.
 
 | strategy | deadhead/order | km per delivered order | orders/trip | p95 assign delay |
 |---|---:|---:|---:|---:|
@@ -106,13 +114,31 @@ dashers per order, averages 4×51, and the solver plus its cost construction is 
 run**. Replacing it would trade a working infeasibility path for `scipy`'s sparse matcher,
 which raises on an infeasible graph, in exchange for nothing measurable.
 
+### Road-network mode
+
+```bash
+python scripts/build_road_graph.py --city madison   # once; ~10 s, writes data/madison.roadgraph.npz
+python scripts/run_scenario.py --config configs/madison_road.yaml
+python scripts/run_scenario.py --config configs/madison_road.yaml --travel-model haversine  # same geography
+```
+
+The graph is an OpenStreetMap extract parsed with the standard library — no osmnx, no
+geopandas, no new dependency at build time or runtime — contracted from 93,052 nodes to
+22,968 junctions (82.6% of OSM nodes are shape points, not decisions) and committed as a
+1.2 MB artifact. Routing is `scipy.sparse.csgraph`; a backward Dijkstra from each pickup
+answers every candidate dasher's distance in one ~0.3 ms pass. One-way streets are honoured.
+Entities are sampled *on* the graph, length-weighted, because sampling the box and snapping
+puts a fifth of Madison in its lakes.
+
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
+
 ### Interactive replay
 
 A React + MapLibre front end over a thin FastAPI control plane. It runs the real engine on
 demand, then replays the recorded event log on a map: dashers colour-coded by state, orders
-appearing / assigned / picked up / delivered, dasher motion interpolated along each leg (the
-same straight-line, constant-speed motion the engine integrated when it scheduled the
-events), the H3 cell overlay, and a metrics readout that updates as the clock scrubs. A
+appearing / assigned / picked up / delivered, dasher motion interpolated along each leg — the
+straight line the engine integrated, or in road mode the polyline it actually routed — the
+H3 cell overlay, and a metrics readout that updates as the clock scrubs. A
 Compare tab runs two strategies on the same seed side by side, and the benchmark report is
 served in place.
 
@@ -151,14 +177,17 @@ dispatch_sim/
   clock.py        event queue, simulation clock
   engine.py       the orchestrator
   dashers.py      pool and state machine
-  geo/            haversine, H3 index
+  geo/            haversine, H3 index, road graph (OSM build + router)
+  travel/         TravelModel: haversine, road
+  world.py        where entities may be placed: uniform box, road graph
   matching/       the four strategies
   batching/       batch window, pairing heuristic
   metrics/        collectors and summaries
   benchmark/      harness, suites, report generation
   api/            FastAPI control plane (run, replay, compare, serve the report)
 web/              React + MapLibre replay UI (Vite, vitest)
-scripts/          run_scenario.py, run_benchmark.py
+scripts/          run_scenario.py, run_benchmark.py, profile_engine.py, build_road_graph.py
+data/             committed road graph artifacts
 tests/            unit, integration, e2e
 docs/             benchmark_results.md and plots
 ```

@@ -28,6 +28,7 @@ from concurrent.futures.process import BrokenProcessPool
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from dispatch_sim.api.presets import get_city
 from dispatch_sim.config import AreaBounds, ScenarioConfig
 from dispatch_sim.engine import SimulationEngine
 
@@ -51,8 +52,15 @@ class RunSpec:
     #: Which cell of which sweep this belongs to, for grouping in the report.
     suite: str = ""
     group: str = ""
+    #: Defaults are the straight-line baseline, so every spec written before road mode
+    #: existed still describes exactly the run it always did.
+    travel_model: str = "haversine"
+    world: str = "uniform_box"
+    city: str | None = None
 
-    def to_config(self, bounds: AreaBounds = DEFAULT_BOUNDS) -> ScenarioConfig:
+    def to_config(self, bounds: AreaBounds | None = None) -> ScenarioConfig:
+        if bounds is None:
+            bounds = get_city(self.city).bounds if self.city else DEFAULT_BOUNDS
         return ScenarioConfig(
             seed=self.seed,
             duration_minutes=self.duration_minutes,
@@ -61,6 +69,9 @@ class RunSpec:
             arrival_rate_per_min=self.arrival_rate_per_min,
             strategy=self.strategy,  # type: ignore[arg-type]
             batch_window_seconds=self.batch_window_seconds,
+            travel_model=self.travel_model,  # type: ignore[arg-type]
+            world=self.world,  # type: ignore[arg-type]
+            city=self.city,
         )
 
 

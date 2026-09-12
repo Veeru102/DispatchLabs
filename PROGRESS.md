@@ -348,3 +348,42 @@ Bugs found and fixed:
   same failure mode Milestone 6 found. `trip_distance_so_far` is deliberately unserialized,
   so the real comparison needs an event observer, not the event log. Verified by breaking the
   projection 7% on purpose and watching it fail.
+
+## Milestone 10 — Road-network travel model + road benchmark sweep (plan phase 2) — DONE 2026-09-12
+- [x] `geo/road/` — OSM extract parsed with the standard library (no osmnx/geopandas),
+      contracted from 93,052 nodes to 22,968 junctions, committed as `data/madison.roadgraph.npz`
+      (1.2 MB); `scripts/build_road_graph.py --city madison` rebuilds it in ~10 s
+- [x] `RoadGraph` routing over `scipy.sparse.csgraph`: one backward Dijkstra per pickup answers
+      every candidate's distance in ~0.3 ms; one-way streets honoured; `path` returns the polyline
+- [x] `travel/road.py` — `RoadTravelModel`; `lower_bound` stays haversine so the H3 ring search
+      stays exact. `world.py` gains `RoadWorld`: entities sampled *on* the graph, length-weighted
+- [x] `ScenarioConfig.city`, `configs/madison_road.yaml`, CLI `--travel-model/--world/--city`
+- [x] API + replay: road polylines encoded in the event log, drawn in the UI; road fixture tests
+- [x] Benchmark: `road_specs` sweep (paired straight-line vs road on the *same* junctions),
+      `road_section` in the report, `BenchmarkResults.road`; skipped cleanly if the graph is absent
+- [x] Whole-run speedup now reports the ratio of minimums, and states the run length it is for
+- [x] Tests: road ≥ straight line on random pairs, road determinism, shared geography across
+      travel models, sweep pairing/skip, paired ratio recomputed from records
+- [x] `ruff` + `mypy` clean; 516 -> 558 tests
+
+Measured (Madison, `h3_greedy`, 5 seeds, 15-minute runs, road ÷ straight deadhead per order):
+100 dashers **1.16x**, 300 **1.74x**, 1,000 **1.90x**, 2,000 **2.06x**.
+
+Decisions worth remembering:
+- **Both arms of the road comparison use the road world.** Placing entities in the box for
+  the straight-line arm would make it a different-orders comparison too; sampling on the
+  graph for both leaves the travel model as the only difference.
+- **Sample on the graph, length-weighted, rather than snap.** Uniform-in-box then snap puts a
+  fifth of Madison in its lakes and piles entities on the shoreline junctions.
+- **Circuity is distance-dependent, so the ratio grows with the fleet.** ~1.2x beyond 5 km,
+  ~1.9x under 250 m — the straight line is least honest exactly where a well-supplied
+  dispatcher operates. The road sweep is capped at 2,000 dashers (a road run is ~100x the
+  cost) and no figure is quoted across travel models.
+- **Whole-run speedup is a ratio of minimums.** An indexed 10,000-dasher run is ~10 ms, and a
+  single GC pause is a 3x outlier a small-sample mean cannot absorb; the table swung between
+  20x and 28x on identical simulated output before the change. The README now also says the
+  figure is for a 10-minute run, with index build (~18 ms) being most of the indexed total.
+
+Bugs found and fixed:
+- **The benchmark e2e test summed three suites** while `total_runs` counts four; it now sums
+  whatever suites the record contains.

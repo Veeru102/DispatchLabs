@@ -58,6 +58,14 @@ class Profile:
     load_rates: tuple[float, ...]
     load_seeds: tuple[int, ...]
     num_dashers: int = 400
+    #: The road sweep: fleet sizes and seeds for the paired straight-line vs road runs.
+    #: Deliberately capped well below the scaling sweep's 10,000 — a road run is roughly
+    #: 100x the cost of a straight-line one, and the claim it supports is about *what*
+    #: straight-line distance gets wrong, not about how far the index scales.
+    road_sizes: tuple[int, ...] = (100, 300, 1_000)
+    road_seeds: tuple[int, ...] = (101, 102, 103)
+    road_minutes: float = 15.0
+    road_rate: float = 20.0
     #: Whether the simulation suites are worth spreading across cores. The small profile is
     #: measured in seconds, and starting a pool for it takes longer than running it.
     parallel: bool = True
@@ -71,11 +79,13 @@ FULL = Profile(
     lookup_queries=200,
     lookup_trials=5,
     scaling_sizes=(100, 1_000, 10_000),
-    scaling_seeds=(101, 102, 103),
+    scaling_seeds=tuple(range(101, 106)),
     scaling_minutes=10.0,
     duration_minutes=20.0,
     load_rates=(10.0, 20.0, 40.0, 80.0, 160.0),
     load_seeds=tuple(range(101, 106)),
+    road_sizes=(100, 300, 1_000, 2_000),
+    road_seeds=tuple(range(101, 106)),
 )
 
 QUICK = Profile(
@@ -90,6 +100,9 @@ QUICK = Profile(
     duration_minutes=5.0,
     load_rates=(10.0, 40.0),
     load_seeds=(101, 102),
+    road_sizes=(100, 300),
+    road_seeds=(101,),
+    road_minutes=4.0,
     parallel=False,
 )
 
@@ -228,6 +241,41 @@ def load_specs(profile: Profile) -> list[RunSpec]:
     ]
 
 
+#: The one city with a committed road graph. Other presets run straight-line only.
+ROAD_CITY = "madison"
+
+
+def road_specs(profile: Profile) -> list[RunSpec]:
+    """Straight-line and road travel on *identical* geography, for each size and seed.
+
+    Both arms use the road world, so dashers and orders sit on the same junctions in both.
+    Only the cost of moving between them differs, which is the whole point: any difference
+    in the numbers is the travel model and nothing else. Skipped entirely when the graph is
+    not built, so the benchmark still runs from a checkout without the artifact.
+    """
+    from dispatch_sim.geo.road import RoadGraph
+
+    if ROAD_CITY not in RoadGraph.available():
+        return []
+    return [
+        RunSpec(
+            strategy="h3_greedy",
+            seed=seed,
+            num_dashers=size,
+            arrival_rate_per_min=profile.road_rate,
+            duration_minutes=profile.road_minutes,
+            suite="road",
+            group=f"{size}",
+            travel_model=travel,
+            world="road",
+            city=ROAD_CITY,
+        )
+        for size in profile.road_sizes
+        for travel in ("haversine", "road")
+        for seed in profile.road_seeds
+    ]
+
+
 @dataclass(slots=True)
 class BenchmarkResults:
     """Everything one benchmark invocation produced."""
@@ -237,11 +285,12 @@ class BenchmarkResults:
     scaling: list[RunRecord] = field(default_factory=list)
     strategies: list[RunRecord] = field(default_factory=list)
     load: list[RunRecord] = field(default_factory=list)
+    road: list[RunRecord] = field(default_factory=list)
     wall_seconds: float = 0.0
 
     @property
     def total_runs(self) -> int:
-        return len(self.scaling) + len(self.strategies) + len(self.load)
+        return len(self.scaling) + len(self.strategies) + len(self.load) + len(self.road)
 
     def to_record(self) -> dict[str, Any]:
         return {
@@ -252,6 +301,7 @@ class BenchmarkResults:
             "scaling": [r.to_record() for r in self.scaling],
             "strategies": [r.to_record() for r in self.strategies],
             "load": [r.to_record() for r in self.load],
+            "road": [r.to_record() for r in self.road],
         }
 
 
@@ -267,5 +317,6 @@ def run_all(
     spread = parallel and profile.parallel
     results.strategies = run_many(strategy_specs(profile), workers=workers, parallel=spread)
     results.load = run_many(load_specs(profile), workers=workers, parallel=spread)
+    results.road = run_many(road_specs(profile), workers=workers, parallel=spread)
     results.wall_seconds = time.perf_counter() - started
     return results

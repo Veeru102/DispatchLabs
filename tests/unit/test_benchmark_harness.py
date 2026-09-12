@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from unittest import mock
 
 import pytest
 
+from dispatch_sim.api.presets import get_city
 from dispatch_sim.benchmark.harness import (
     MIN_SPECS_FOR_A_POOL,
     RunRecord,
@@ -253,3 +255,19 @@ def test_the_full_profile_is_parallelised_and_the_quick_one_is_not() -> None:
     """
     assert FULL.parallel is True
     assert QUICK.parallel is False
+
+
+def test_spec_defaults_to_the_straight_line_baseline() -> None:
+    """Specs written before road mode existed must still describe the same run."""
+    config = SMALL.to_config()
+    assert config.travel_model == "haversine"
+    assert config.world == "uniform_box"
+    assert config.city is None
+
+
+def test_a_city_spec_takes_that_citys_bounds() -> None:
+    spec = replace(SMALL, travel_model="haversine", world="road", city="madison")
+    config = spec.to_config()
+    assert config.city == "madison"
+    assert config.world == "road"
+    assert config.area_bounds == get_city("madison").bounds

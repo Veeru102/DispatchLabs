@@ -9,9 +9,11 @@ from dispatch_sim.benchmark.suites import (
     FULL,
     PROFILES,
     QUICK,
+    ROAD_CITY,
     Profile,
     load_specs,
     measure_lookup,
+    road_specs,
     run_lookup_suite,
     scaling_specs,
     strategy_specs,
@@ -102,3 +104,36 @@ def test_lookup_suite_pairs_both_strategies_at_every_size() -> None:
     for size in QUICK.lookup_sizes:
         strategies = {m.strategy for m in measurements if m.num_dashers == size}
         assert strategies == {"naive", "h3_greedy"}, f"size {size}"
+
+
+# -- the road sweep ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("profile", [FULL, QUICK], ids=lambda p: p.name)
+def test_road_sweep_pairs_both_travel_models_on_identical_geography(profile: Profile) -> None:
+    """Both arms must use the road *world*, or the comparison is also a different-orders one."""
+    specs = road_specs(profile)
+    if not specs:
+        pytest.skip("madison road graph not built")
+    assert len(specs) == 2 * len(profile.road_sizes) * len(profile.road_seeds)
+    for spec in specs:
+        assert spec.world == "road"
+        assert spec.city == ROAD_CITY
+        assert spec.strategy == "h3_greedy"
+    for size in profile.road_sizes:
+        for travel in ("haversine", "road"):
+            seeds = {s.seed for s in specs if s.group == str(size) and s.travel_model == travel}
+            assert seeds == set(profile.road_seeds), f"{size}/{travel}"
+
+
+def test_road_sweep_stays_well_below_the_scaling_sweep() -> None:
+    """A road run is ~100x a straight-line one; the sweep is capped and says so."""
+    assert max(FULL.road_sizes) < max(FULL.scaling_sizes)
+    assert max(QUICK.road_sizes) <= max(FULL.road_sizes)
+
+
+def test_road_sweep_is_skipped_without_the_graph(monkeypatch: pytest.MonkeyPatch) -> None:
+    from dispatch_sim.geo.road import RoadGraph
+
+    monkeypatch.setattr(RoadGraph, "available", staticmethod(lambda data_dir=None: []))
+    assert road_specs(QUICK) == []
