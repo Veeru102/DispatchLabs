@@ -16,6 +16,26 @@ Never add Claude, Anthropic, or any AI tool as a commit author or co-author.
 Do not add Co-Authored-By trailers.
 Use only the repository's configured Git user identity for commits.
 
+## Git commit style
+
+Commits should be short, natural, and human-like.
+
+Rules:
+- Use a concise subject line, ideally 4–8 words.
+- No long commit bodies unless I explicitly ask for one.
+- Do not explain every implementation detail in the commit message.
+- Do not mention Claude, AI, agents, or automation.
+- Prefer simple verbs like:
+  - Add
+  - Fix
+  - Implement
+  - Improve
+  - Refactor
+  - Update
+- Keep commits scoped to the actual change.
+- Avoid polished essay-style commit messages.
+
+
 ## Hard constraints (do not redesign)
 - **Python** for all core simulation + matching logic.
 - **`h3-py`** is the geospatial index (not a custom grid, S2, or Geohash).

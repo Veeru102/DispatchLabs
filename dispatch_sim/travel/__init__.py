@@ -1,0 +1,50 @@
+"""How far apart two points are, and how long it takes to get between them.
+
+Every distance the simulation acts on goes through a :class:`TravelModel`. Before this
+existed, :func:`dispatch_sim.geo.distance.haversine` was called directly from six modules and
+the engine turned metres into seconds inline, which made "what would a road network change?"
+a question with seventeen answers.
+
+The interesting method is :meth:`TravelModel.lower_bound`. ``H3GeoIndex`` proves it can stop
+expanding rings by comparing the best candidate found so far against a geometric bound on
+everything outside the searched disk. That proof needs a quantity that is *never larger* than
+the real cost — an admissible lower bound, in the A* sense. Straight-line distance is exactly
+that for any travel model worth the name: no route between two points is shorter than the
+great-circle line between them. So a road model can keep the index's exactness guarantee by
+leaving ``lower_bound`` as haversine while ``distance`` gets more expensive and more honest.
+Weaken that method and the ring search silently starts returning second-best dashers.
+"""
+
+from __future__ import annotations
+
+from dispatch_sim.travel.base import TravelModel
+from dispatch_sim.travel.haversine import HaversineTravelModel
+
+#: The model used when a scenario does not name one. Straight-line, constant speed — the
+#: benchmark baseline every other model is measured against.
+DEFAULT_TRAVEL_MODEL = "haversine"
+
+__all__ = ["DEFAULT_TRAVEL_MODEL", "HaversineTravelModel", "TravelModel", "build_travel_model"]
+
+_REGISTRY: dict[str, type[TravelModel]] = {
+    HaversineTravelModel.name: HaversineTravelModel,
+}
+
+
+def available_travel_models() -> list[str]:
+    return sorted(_REGISTRY)
+
+
+def build_travel_model(name: str, *, speed_ms: float) -> TravelModel:
+    """Construct a travel model by name.
+
+    Mirrors ``matching.build_strategy``: a fresh instance per run, so nothing a model caches
+    during one scenario can leak into the next and perturb its results.
+    """
+    try:
+        model_type = _REGISTRY[name]
+    except KeyError:
+        raise ValueError(
+            f"unknown travel model {name!r}; available: {', '.join(available_travel_models())}"
+        ) from None
+    return model_type(speed_ms=speed_ms)

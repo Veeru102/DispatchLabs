@@ -26,10 +26,10 @@ from scipy.optimize import linear_sum_assignment
 
 from dispatch_sim.dashers import DasherPool
 from dispatch_sim.geo import GeoIndex
-from dispatch_sim.geo.distance import trip_distance
 from dispatch_sim.geo.h3_index import H3GeoIndex
 from dispatch_sim.matching.base import MatchingStrategy
 from dispatch_sim.models import Assignment, Order
+from dispatch_sim.travel import TravelModel
 
 #: Filler cost for an (order, dasher) pair that is not a real candidate. A finite sentinel
 #: rather than ``inf`` because ``linear_sum_assignment`` rejects a matrix it cannot fully
@@ -62,8 +62,9 @@ class HungarianBatchStrategy(MatchingStrategy):
         self,
         candidates_per_order: int = DEFAULT_CANDIDATES_PER_ORDER,
         max_orders_per_solve: int = DEFAULT_MAX_ORDERS_PER_SOLVE,
+        travel: TravelModel | None = None,
     ) -> None:
-        super().__init__()
+        super().__init__(travel=travel)
         if candidates_per_order <= 0:
             raise ValueError("candidates_per_order must be positive")
         if max_orders_per_solve <= 0:
@@ -141,7 +142,7 @@ class HungarianBatchStrategy(MatchingStrategy):
             order_id=order.id,
             dasher_id=dasher_id,
             assigned_at=now,
-            projected_distance=trip_distance(
+            projected_distance=self.travel.trip_distance(
                 geo.location_of(dasher_id), order.pickup_location, order.dropoff_location
             ),
         )

@@ -23,6 +23,7 @@ from abc import ABC, abstractmethod
 from dispatch_sim.dashers import DasherPool
 from dispatch_sim.geo import GeoIndex
 from dispatch_sim.models import Assignment, Order
+from dispatch_sim.travel import HaversineTravelModel, TravelModel
 
 
 class MatchingStrategy(ABC):
@@ -36,7 +37,12 @@ class MatchingStrategy(ABC):
     #: instead of matching the moment each order arrives (spec Flow C).
     batch_mode: bool = False
 
-    def __init__(self) -> None:
+    def __init__(self, *, travel: TravelModel | None = None) -> None:
+        #: How this strategy measures distance when choosing. The engine passes its own model
+        #: in, so selection and the travel the engine then charges for come from the same
+        #: world — a strategy picking by straight line while the engine drives roads would
+        #: make every "nearest dasher" claim quietly false.
+        self.travel = travel or HaversineTravelModel()
         # Routed through reset_stats so a subclass declaring extra counters defines them in
         # exactly one place and can never be constructed with them missing.
         self.reset_stats()

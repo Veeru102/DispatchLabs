@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from dispatch_sim.dashers import DasherPool
 from dispatch_sim.geo import GeoIndex
-from dispatch_sim.geo.distance import haversine, trip_distance
 from dispatch_sim.matching.base import MatchingStrategy
 from dispatch_sim.models import Assignment, Order
 
@@ -56,7 +55,7 @@ class NaiveGreedyStrategy(MatchingStrategy):
                 # Select on distance to pickup (spec Flow A step 3). The dropoff leg is
                 # identical for every candidate, so it cannot change the argmin, but
                 # selecting on it would be the wrong thing the moment batching arrives.
-                d = haversine(dasher.current_location, order.pickup_location)
+                d = self.travel.distance(dasher.current_location, order.pickup_location)
                 if d < best_pickup_distance:
                     best_pickup_distance = d
                     best = dasher
@@ -69,7 +68,7 @@ class NaiveGreedyStrategy(MatchingStrategy):
                     order_id=order.id,
                     dasher_id=best.id,
                     assigned_at=now,
-                    projected_distance=trip_distance(
+                    projected_distance=self.travel.trip_distance(
                         best.current_location, order.pickup_location, order.dropoff_location
                     ),
                 )

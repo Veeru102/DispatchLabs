@@ -27,8 +27,8 @@ from __future__ import annotations
 import itertools
 from dataclasses import dataclass
 
-from dispatch_sim.geo.distance import haversine
-from dispatch_sim.models import Location, Order, RouteStop, StopKind
+from dispatch_sim.models import Order, RouteStop, StopKind
+from dispatch_sim.travel import HaversineTravelModel, TravelModel
 
 #: Default ceiling on how much farther either order may travel because of batching. About
 #: three minutes of extra driving at the simulation's 10 m/s.
@@ -67,22 +67,20 @@ class PairEvaluation:
         return max(self.detours)
 
 
-def _leg(a: Location, b: Location) -> float:
-    return haversine(a, b)
+def _route_length(travel: TravelModel, stops: tuple[RouteStop, ...]) -> float:
+    return sum(
+        travel.distance(stops[i].location, stops[i + 1].location) for i in range(len(stops) - 1)
+    )
 
 
-def _route_length(stops: tuple[RouteStop, ...]) -> float:
-    return sum(_leg(stops[i].location, stops[i + 1].location) for i in range(len(stops) - 1))
-
-
-def _distance_between(stops: tuple[RouteStop, ...], order_id: str) -> float:
+def _distance_between(travel: TravelModel, stops: tuple[RouteStop, ...], order_id: str) -> float:
     """How far the route travels between picking an order up and dropping it off."""
     positions = {
         (stop.kind, stop.order_id): i for i, stop in enumerate(stops) if stop.order_id == order_id
     }
     start = positions[(StopKind.PICKUP, order_id)]
     end = positions[(StopKind.DROPOFF, order_id)]
-    return sum(_leg(stops[i].location, stops[i + 1].location) for i in range(start, end))
+    return sum(travel.distance(stops[i].location, stops[i + 1].location) for i in range(start, end))
 
 
 def _candidate_routes(a: Order, b: Order) -> list[tuple[RouteStop, ...]]:
@@ -111,15 +109,21 @@ def _candidate_routes(a: Order, b: Order) -> list[tuple[RouteStop, ...]]:
     return routes
 
 
-def evaluate_pair(a: Order, b: Order, max_detour_m: float = DEFAULT_MAX_DETOUR_M) -> PairEvaluation:
+def evaluate_pair(
+    a: Order,
+    b: Order,
+    max_detour_m: float = DEFAULT_MAX_DETOUR_M,
+    travel: TravelModel | None = None,
+) -> PairEvaluation:
     """Assess putting ``a`` and ``b`` on one trip, picking the best stop ordering."""
-    solo_a = _leg(a.pickup_location, a.dropoff_location)
-    solo_b = _leg(b.pickup_location, b.dropoff_location)
+    travel = travel or HaversineTravelModel()
+    solo_a = travel.distance(a.pickup_location, a.dropoff_location)
+    solo_b = travel.distance(b.pickup_location, b.dropoff_location)
 
     best: tuple[RouteStop, ...] | None = None
     best_length = float("inf")
     for route in _candidate_routes(a, b):
-        length = _route_length(route)
+        length = _route_length(travel, route)
         if length < best_length:
             best, best_length = route, length
     assert best is not None
@@ -131,13 +135,13 @@ def evaluate_pair(a: Order, b: Order, max_detour_m: float = DEFAULT_MAX_DETOUR_M
         solo_a
         + solo_b
         + min(
-            _leg(a.dropoff_location, b.pickup_location),
-            _leg(b.dropoff_location, a.pickup_location),
+            travel.distance(a.dropoff_location, b.pickup_location),
+            travel.distance(b.dropoff_location, a.pickup_location),
         )
     )
 
-    detour_a = _distance_between(best, a.id) - solo_a
-    detour_b = _distance_between(best, b.id) - solo_b
+    detour_a = _distance_between(travel, best, a.id) - solo_a
+    detour_b = _distance_between(travel, best, b.id) - solo_b
     worst_detour = max(detour_a, detour_b)
     saving = sequential - best_length
 
@@ -167,6 +171,7 @@ def pair_orders(
     orders: list[Order],
     max_detour_m: float = DEFAULT_MAX_DETOUR_M,
     max_orders_to_pair: int = DEFAULT_MAX_ORDERS_TO_PAIR,
+    travel: TravelModel | None = None,
 ) -> tuple[list[tuple[Order, Order, tuple[RouteStop, ...]]], list[Order]]:
     """Greedily pair up a batch, best saving first.
 
@@ -183,7 +188,7 @@ def pair_orders(
     evaluations = [
         evaluation
         for a, b in itertools.combinations(considered, 2)
-        if (evaluation := evaluate_pair(a, b, max_detour_m)).accepted
+        if (evaluation := evaluate_pair(a, b, max_detour_m, travel)).accepted
     ]
     # Sort by saving, then by the order ids, so equal savings never resolve arbitrarily.
     evaluations.sort(key=lambda e: (-e.saving, e.first.id, e.second.id))

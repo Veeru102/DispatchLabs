@@ -38,6 +38,7 @@ import h3
 from dispatch_sim.config import AreaBounds
 from dispatch_sim.geo.distance import haversine
 from dispatch_sim.models import Dasher, Location
+from dispatch_sim.travel import HaversineTravelModel, TravelModel
 
 #: Resolution used when nothing better is known: ~0.74 km² cells, a good city-scale default.
 DEFAULT_RESOLUTION = 8
@@ -61,7 +62,12 @@ _SQRT3 = math.sqrt(3.0)
 class H3GeoIndex:
     """Maps H3 cells to the idle dashers standing in them."""
 
-    def __init__(self, resolution: int = DEFAULT_RESOLUTION, max_ring: int = 64) -> None:
+    def __init__(
+        self,
+        resolution: int = DEFAULT_RESOLUTION,
+        max_ring: int = 64,
+        travel: TravelModel | None = None,
+    ) -> None:
         if not MIN_RESOLUTION <= resolution <= MAX_RESOLUTION:
             raise ValueError(
                 f"resolution must be in [{MIN_RESOLUTION}, {MAX_RESOLUTION}], got {resolution}"
@@ -70,6 +76,10 @@ class H3GeoIndex:
             raise ValueError("max_ring must be non-negative")
         self.resolution = resolution
         self.max_ring = max_ring
+        #: Ranks candidates by ``travel.distance`` but stops expanding on
+        #: ``travel.lower_bound``, which is what keeps the search exact when the two
+        #: differ. See the Exactness note above.
+        self.travel = travel or HaversineTravelModel()
         self.edge_m: float = h3.average_hexagon_edge_length(resolution, unit="m")
         # cell -> insertion-ordered ids. A plain dict, never a set: set iteration order
         # depends on PYTHONHASHSEED and would break byte-level determinism.
@@ -97,6 +107,7 @@ class H3GeoIndex:
         bounds: AreaBounds,
         num_dashers: int,
         target_per_cell: float = TARGET_DASHERS_PER_CELL,
+        travel: TravelModel | None = None,
     ) -> H3GeoIndex:
         """Pick a resolution and ring cap that suit this scenario's size and density.
 
@@ -118,7 +129,7 @@ class H3GeoIndex:
                     math.log(h3.average_hexagon_area(r, unit="km^2")) - math.log(wanted_km2)
                 ),
             )
-        index = cls(resolution=resolution, max_ring=1)
+        index = cls(resolution=resolution, max_ring=1, travel=travel)
         # Allow expansion across the whole area, so the ring cap never silently changes
         # which dasher is chosen relative to a full scan.
         index.max_ring = max(1, index.rings_for_radius(_bounds_diagonal_m(bounds)))
@@ -268,7 +279,7 @@ class H3GeoIndex:
                 if dasher_id in exclude:
                     continue
                 examined += 1
-                distance = haversine(location, self._locations[dasher_id])
+                distance = self.travel.distance(location, self._locations[dasher_id])
                 if distance < best_distance:
                     best_distance, best_id = distance, dasher_id
             # Stop only once everything still unexplored is provably farther than the best
@@ -342,7 +353,9 @@ class H3GeoIndex:
         while ring <= self.max_ring:
             for dasher_id in self.ring_dashers(cell, ring):
                 if dasher_id not in exclude:
-                    found.append((haversine(location, self._locations[dasher_id]), dasher_id))
+                    found.append(
+                        (self.travel.distance(location, self._locations[dasher_id]), dasher_id)
+                    )
             if len(found) >= reachable:
                 break  # everything the index holds; no further ring can add to it
             if len(found) >= target:
@@ -362,6 +375,10 @@ class H3GeoIndex:
         return self._locations[dasher_id]
 
 
+# The helpers below measure the *geography* of the scenario box, not travel through it:
+# they size H3 cells and cap the ring search, and both of those are straight-line
+# quantities by construction (min_distance_outside_disk is a spherical-geometry bound).
+# They stay on haversine under every travel model.
 def _bounds_area_km2(bounds: AreaBounds) -> float:
     """Approximate area of a lat/lon box in km², good enough for choosing a resolution."""
     mid_lat = (bounds.min_lat + bounds.max_lat) / 2.0

@@ -44,7 +44,6 @@ from dispatch_sim.config import ScenarioConfig
 from dispatch_sim.dashers import DasherPool, spawn_dashers
 from dispatch_sim.generator import OrderGenerator
 from dispatch_sim.geo import GeoIndex
-from dispatch_sim.geo.distance import haversine
 from dispatch_sim.geo.h3_index import H3GeoIndex
 from dispatch_sim.matching import MatchingStrategy, build_strategy
 from dispatch_sim.metrics.collector import MetricsCollector
@@ -57,6 +56,7 @@ from dispatch_sim.models import (
     StopKind,
 )
 from dispatch_sim.rng import RandomStreams
+from dispatch_sim.travel import HaversineTravelModel, TravelModel
 
 EventObserver = Callable[[Event, "SimulationEngine"], None]
 
@@ -173,10 +173,18 @@ class SimulationEngine:
         strategy: MatchingStrategy | None = None,
         geo: GeoIndex | None = None,
         dasher_speed_ms: float = DEFAULT_DASHER_SPEED_MS,
+        travel: TravelModel | None = None,
         batch_window_seconds: float = 0.0,
     ) -> None:
         if dasher_speed_ms <= 0:
             raise ValueError("dasher_speed_ms must be positive")
+        if travel is not None and travel.speed_ms != dasher_speed_ms:
+            # Two ways to say the same thing. Silently preferring one would mean the timings
+            # and the metrics could come from different worlds, and the run would look fine.
+            raise ValueError(
+                f"dasher_speed_ms={dasher_speed_ms} contradicts travel model speed "
+                f"{travel.speed_ms}; pass one or the other"
+            )
         self.pool = pool
         self.horizon = horizon
         self.generator = generator
@@ -188,6 +196,10 @@ class SimulationEngine:
         self.strategy = strategy
         self.geo = geo
         self.dasher_speed_ms = dasher_speed_ms
+        #: How the world measures distance and time. Every leg the engine schedules and every
+        #: deadhead it records goes through this, so the timings and the metrics cannot come
+        #: from different models.
+        self.travel = travel or HaversineTravelModel(speed_ms=dasher_speed_ms)
         self.metrics = MetricsCollector(num_dashers=len(pool))
         # Captured before anything runs: dashers move, and their records will hold final
         # positions by the time the run ends. Replay needs the starting ones.
@@ -228,7 +240,14 @@ class SimulationEngine:
         Pass ``strategy=None`` explicitly to run the substrate with no matching at all
         (the Milestone-1 behaviour: every order ends ``UNFULFILLED``).
         """
-        kwargs.setdefault("strategy", build_strategy(config.strategy))
+        # One model instance, shared by the engine, the strategy and the index. They must
+        # agree: a strategy choosing the nearest dasher by one metric while the engine
+        # charges travel by another makes every assignment defensible and wrong.
+        travel = kwargs.get("travel") or HaversineTravelModel(
+            speed_ms=kwargs.get("dasher_speed_ms", DEFAULT_DASHER_SPEED_MS)
+        )
+        kwargs["travel"] = travel
+        kwargs.setdefault("strategy", build_strategy(config.strategy, travel=travel))
         streams = RandomStreams(config.seed)
         pool = DasherPool(
             spawn_dashers(config.num_dashers, config.area_bounds, streams.stream("dashers"))
@@ -241,7 +260,9 @@ class SimulationEngine:
         )
         strategy = kwargs.get("strategy")
         if strategy is not None and strategy.requires_geo and kwargs.get("geo") is None:
-            kwargs["geo"] = H3GeoIndex.for_scenario(config.area_bounds, config.num_dashers)
+            kwargs["geo"] = H3GeoIndex.for_scenario(
+                config.area_bounds, config.num_dashers, travel=travel
+            )
         if strategy is not None and strategy.batch_mode:
             kwargs.setdefault("batch_window_seconds", config.batch_window_seconds)
         return cls(
@@ -635,7 +656,7 @@ class SimulationEngine:
         self.metrics.record_assignment(
             orders=[self.get_order(oid) for oid in assignment.order_ids],
             assignment=assignment,
-            deadhead=haversine(origin, stops[0].location),
+            deadhead=self.travel.distance(origin, stops[0].location),
         )
 
         # Travel legs. Only these are genuinely in the future, so only these are queued.
@@ -645,8 +666,8 @@ class SimulationEngine:
         pickups_left = sum(1 for s in stops if s.kind is StopKind.PICKUP)
         dropoffs_left = len(stops) - pickups_left
         for stop in stops:
-            leg = haversine(here, stop.location)
-            at += leg / self.dasher_speed_ms
+            leg = self.travel.distance(here, stop.location)
+            at += self.travel.duration_for_distance(leg)
             driven += leg
             here = stop.location
             if stop.kind is StopKind.PICKUP:

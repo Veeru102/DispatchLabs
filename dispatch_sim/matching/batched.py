@@ -27,7 +27,6 @@ from dispatch_sim.batching.pairing import (
 )
 from dispatch_sim.dashers import DasherPool
 from dispatch_sim.geo import GeoIndex
-from dispatch_sim.geo.distance import haversine
 from dispatch_sim.geo.h3_index import H3GeoIndex
 from dispatch_sim.matching.hungarian_batch import (
     _UNREACHABLE,
@@ -36,6 +35,7 @@ from dispatch_sim.matching.hungarian_batch import (
     HungarianBatchStrategy,
 )
 from dispatch_sim.models import Assignment, Location, Order, RouteStop, StopKind
+from dispatch_sim.travel import TravelModel
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,10 +53,14 @@ class _Trip:
     def lead_order_id(self) -> str:
         return self.orders[0].id
 
-    def onward_distance(self) -> float:
-        """Metres travelled from the first pickup to the last dropoff."""
+    def onward_distance(self, travel: TravelModel) -> float:
+        """Metres travelled from the first pickup to the last dropoff.
+
+        Takes the model rather than holding one: a trip is route geometry, and the same
+        geometry costs different amounts under different travel models.
+        """
         return sum(
-            haversine(self.stops[i].location, self.stops[i + 1].location)
+            travel.distance(self.stops[i].location, self.stops[i + 1].location)
             for i in range(len(self.stops) - 1)
         )
 
@@ -74,10 +78,12 @@ class BatchedStrategy(HungarianBatchStrategy):
         max_detour_m: float = DEFAULT_MAX_DETOUR_M,
         max_orders_per_solve: int = DEFAULT_MAX_ORDERS_PER_SOLVE,
         max_orders_to_pair: int = DEFAULT_MAX_ORDERS_TO_PAIR,
+        travel: TravelModel | None = None,
     ) -> None:
         super().__init__(
             candidates_per_order=candidates_per_order,
             max_orders_per_solve=max_orders_per_solve,
+            travel=travel,
         )
         if max_detour_m < 0:
             raise ValueError("max_detour_m must be non-negative")
@@ -124,7 +130,9 @@ class BatchedStrategy(HungarianBatchStrategy):
         ]
 
     def _build_trips(self, orders: list[Order]) -> list[_Trip]:
-        pairs, singles = pair_orders(orders, self.max_detour_m, self.max_orders_to_pair)
+        pairs, singles = pair_orders(
+            orders, self.max_detour_m, self.max_orders_to_pair, self.travel
+        )
         self.pairs_formed += len(pairs)
         self.orders_paired += 2 * len(pairs)
 
@@ -158,12 +166,12 @@ class BatchedStrategy(HungarianBatchStrategy):
     def _to_assignment(  # type: ignore[override]
         self, trip: _Trip, dasher_id: str, geo: H3GeoIndex, now: float
     ) -> Assignment:
-        deadhead = haversine(geo.location_of(dasher_id), trip.start)
+        deadhead = self.travel.distance(geo.location_of(dasher_id), trip.start)
         return Assignment(
             order_id=trip.lead_order_id,
             dasher_id=dasher_id,
             assigned_at=now,
-            projected_distance=deadhead + trip.onward_distance(),
+            projected_distance=deadhead + trip.onward_distance(self.travel),
             # A solo trip needs no explicit route; the engine's default pickup-then-dropoff
             # handling already describes it, and leaving it empty keeps single-order output
             # identical to the other strategies'.

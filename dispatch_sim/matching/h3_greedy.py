@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from dispatch_sim.dashers import DasherPool
 from dispatch_sim.geo import GeoIndex
-from dispatch_sim.geo.distance import trip_distance
 from dispatch_sim.geo.h3_index import H3GeoIndex
 from dispatch_sim.matching.base import MatchingStrategy
 from dispatch_sim.models import Assignment, Order
@@ -63,7 +62,7 @@ class H3GreedyStrategy(MatchingStrategy):
                     order_id=order.id,
                     dasher_id=dasher_id,
                     assigned_at=now,
-                    projected_distance=trip_distance(
+                    projected_distance=self.travel.trip_distance(
                         geo.location_of(dasher_id), order.pickup_location, order.dropoff_location
                     ),
                 )
