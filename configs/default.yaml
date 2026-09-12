@@ -1,0 +1,12 @@
+# Default scenario. Time is simulated (compressed); nothing here is wall-clock.
+seed: 42
+duration_minutes: 60
+area_bounds:
+  min_lat: 37.70
+  max_lat: 37.82
+  min_lon: -122.52
+  max_lon: -122.36
+num_dashers: 100
+arrival_rate_per_min: 20.0
+strategy: naive
+batch_window_seconds: 5.0
