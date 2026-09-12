@@ -1,0 +1,4211 @@
+{
+ "run_id": "batched-s11-d40-r8-t10-20260912T142827",
+ "scenario_id": "batched-s11-d40-r8-t10",
+ "config": {
+  "seed": 11,
+  "duration_minutes": 10.0,
+  "area_bounds": {
+   "min_lat": 43.03,
+   "max_lat": 43.13,
+   "min_lon": -89.51,
+   "max_lon": -89.3
+  },
+  "num_dashers": 40,
+  "arrival_rate_per_min": 8.0,
+  "strategy": "batched",
+  "batch_window_seconds": 5.0,
+  "travel_model": "road",
+  "world": "road",
+  "city": "madison",
+  "dasher_speed_ms": 10.0
+ },
+ "strategy": "batched",
+ "city": {
+  "id": "madison",
+  "name": "Madison, WI",
+  "bounds": {
+   "min_lat": 43.03,
+   "max_lat": 43.13,
+   "min_lon": -89.51,
+   "max_lon": -89.3
+  },
+  "center": {
+   "lon": -89.405,
+   "lat": 43.08
+  },
+  "zoom": 11.5
+ },
+ "created_at": "2026-09-12T19:28:27+00:00",
+ "horizon_seconds": 600.0,
+ "final_time": 600.0,
+ "summary": {
+  "strategy_name": "batched",
+  "scenario_id": "batched-s11-d40-r8-t10",
+  "total_orders": 94,
+  "total_assigned": 46,
+  "unassigned_count": 48,
+  "avg_assignment_latency": 4.32149112369863,
+  "p95_assignment_latency": 5.0,
+  "avg_delivery_distance": 13416.923451478991,
+  "avg_dasher_utilization": 0.7943385395301851,
+  "throughput_per_min": 0.2
+ },
+ "stats": {
+  "final_time": 600.0,
+  "horizon": 600.0,
+  "events_processed": 224,
+  "events_pushed": 240,
+  "events_unprocessed": 59,
+  "orders_generated": 94,
+  "orders_total": 94,
+  "order_status_counts": {
+   "pending": 0,
+   "assigned": 14,
+   "in_transit": 30,
+   "delivered": 2,
+   "unfulfilled": 48
+  },
+  "dasher_count": 40,
+  "dasher_status_counts": {
+   "idle": 0,
+   "en_route_pickup": 12,
+   "en_route_dropoff": 28
+  },
+  "dispatch_count": 42,
+  "delivery_count": 2,
+  "strategy": "batched",
+  "metrics": {
+   "total_delivered": 2,
+   "fulfillment_rate": 0.043478260869565216,
+   "avg_fulfillment_time": 320.99101240280436,
+   "p95_fulfillment_time": 436.2193052629829,
+   "avg_delivered_distance": 3178.1795687675476,
+   "total_delivered_distance": 6356.359137535095,
+   "total_busy_time": 19064.124948724442,
+   "total_fleet_distance": 56718.71243286133,
+   "avg_deadhead": 2551.214813242356,
+   "total_deadhead": 107151.02215617895,
+   "total_trips": 42,
+   "avg_orders_per_trip": 1.0952380952380953,
+   "shared_trips": 4,
+   "completed_trips": 2,
+   "completed_trip_distance": 6356.359137535095,
+   "orders_on_completed_trips": 2,
+   "orders_delivered_on_unfinished_trips": 0,
+   "distance_per_completed_order": 3178.1795687675476,
+   "elapsed": 600.0
+  },
+  "candidates_scanned": 454,
+  "trips": 42,
+  "batching": {
+   "window_seconds": 5.0,
+   "windows_closed": 51,
+   "orders_batched": 800,
+   "avg_batch_size": 15.686274509803921,
+   "max_batch_size": 47,
+   "solver_calls": 23,
+   "pairs_proposed": 22
+  },
+  "geo": {
+   "kind": "h3",
+   "resolution": 7,
+   "max_ring": 17,
+   "indexed_at_end": 0,
+   "occupied_cells": 0,
+   "truncated_queries": 0
+  }
+ },
+ "orders": [
+  {
+   "id": "order-000001",
+   "created_at": 1.0783179082308574,
+   "pickup_location": [
+    43.100467681884766,
+    -89.35401916503906
+   ],
+   "dropoff_location": [
+    43.10802459716797,
+    -89.3560791015625
+   ],
+   "status": "delivered",
+   "dasher_id": "dasher-0030",
+   "assigned_at": 6.078317908230858,
+   "delivered_at": 194.03789379972562
+  },
+  {
+   "id": "order-000002",
+   "created_at": 1.5090676070294058,
+   "pickup_location": [
+    43.07646560668945,
+    -89.43479919433594
+   ],
+   "dropoff_location": [
+    43.102596282958984,
+    -89.3399658203125
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0037",
+   "assigned_at": 6.078317908230858,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000003",
+   "created_at": 4.589406556878356,
+   "pickup_location": [
+    43.06705856323242,
+    -89.30726623535156
+   ],
+   "dropoff_location": [
+    43.05264663696289,
+    -89.473388671875
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0005",
+   "assigned_at": 6.078317908230858,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000004",
+   "created_at": 11.895820332531633,
+   "pickup_location": [
+    43.125633239746094,
+    -89.47928619384766
+   ],
+   "dropoff_location": [
+    43.040679931640625,
+    -89.30111694335938
+   ],
+   "status": "assigned",
+   "dasher_id": "dasher-0008",
+   "assigned_at": 16.895820332531635,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000005",
+   "created_at": 16.154106412153475,
+   "pickup_location": [
+    43.071720123291016,
+    -89.442626953125
+   ],
+   "dropoff_location": [
+    43.04338836669922,
+    -89.38155364990234
+   ],
+   "status": "assigned",
+   "dasher_id": "dasher-0008",
+   "assigned_at": 16.895820332531635,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000006",
+   "created_at": 23.758698414901033,
+   "pickup_location": [
+    43.12269592285156,
+    -89.36972045898438
+   ],
+   "dropoff_location": [
+    43.12184143066406,
+    -89.30854034423828
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0012",
+   "assigned_at": 28.758698414901033,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000007",
+   "created_at": 31.578673277602764,
+   "pickup_location": [
+    43.05854415893555,
+    -89.50801849365234
+   ],
+   "dropoff_location": [
+    43.12554168701172,
+    -89.3028793334961
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0004",
+   "assigned_at": 36.57867327760276,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000008",
+   "created_at": 35.8160162445046,
+   "pickup_location": [
+    43.12491989135742,
+    -89.36157989501953
+   ],
+   "dropoff_location": [
+    43.031349182128906,
+    -89.38604736328125
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0025",
+   "assigned_at": 36.57867327760276,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000009",
+   "created_at": 41.29487012018271,
+   "pickup_location": [
+    43.120399475097656,
+    -89.31707000732422
+   ],
+   "dropoff_location": [
+    43.03671646118164,
+    -89.48859405517578
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0028",
+   "assigned_at": 46.29487012018271,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000010",
+   "created_at": 60.09200290348204,
+   "pickup_location": [
+    43.05028533935547,
+    -89.34232330322266
+   ],
+   "dropoff_location": [
+    43.05027770996094,
+    -89.39582061767578
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0027",
+   "assigned_at": 65.09200290348204,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000011",
+   "created_at": 61.15737835643515,
+   "pickup_location": [
+    43.0308952331543,
+    -89.50923919677734
+   ],
+   "dropoff_location": [
+    43.08677673339844,
+    -89.35752868652344
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0009",
+   "assigned_at": 65.09200290348204,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000012",
+   "created_at": 63.97728323183433,
+   "pickup_location": [
+    43.0609245300293,
+    -89.31643676757812
+   ],
+   "dropoff_location": [
+    43.118560791015625,
+    -89.37554168701172
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0034",
+   "assigned_at": 65.09200290348204,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000013",
+   "created_at": 64.21241913421902,
+   "pickup_location": [
+    43.0841064453125,
+    -89.3055419921875
+   ],
+   "dropoff_location": [
+    43.062381744384766,
+    -89.48363494873047
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0017",
+   "assigned_at": 65.09200290348204,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000014",
+   "created_at": 69.25845235389865,
+   "pickup_location": [
+    43.104652404785156,
+    -89.3387680053711
+   ],
+   "dropoff_location": [
+    43.125003814697266,
+    -89.46772003173828
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0024",
+   "assigned_at": 74.25845235389865,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000015",
+   "created_at": 73.48040283786145,
+   "pickup_location": [
+    43.05474090576172,
+    -89.50236511230469
+   ],
+   "dropoff_location": [
+    43.08039474487305,
+    -89.4742660522461
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0032",
+   "assigned_at": 74.25845235389865,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000016",
+   "created_at": 74.42908710683668,
+   "pickup_location": [
+    43.0849494934082,
+    -89.44207000732422
+   ],
+   "dropoff_location": [
+    43.03249740600586,
+    -89.40760040283203
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0006",
+   "assigned_at": 79.42908710683668,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000017",
+   "created_at": 85.47132170398139,
+   "pickup_location": [
+    43.04848098754883,
+    -89.4778823852539
+   ],
+   "dropoff_location": [
+    43.0570068359375,
+    -89.34921264648438
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0000",
+   "assigned_at": 90.47132170398139,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000018",
+   "created_at": 86.44291879336336,
+   "pickup_location": [
+    43.061363220214844,
+    -89.45101928710938
+   ],
+   "dropoff_location": [
+    43.04494857788086,
+    -89.3194351196289
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0010",
+   "assigned_at": 90.47132170398139,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000019",
+   "created_at": 87.9189664264713,
+   "pickup_location": [
+    43.0759162902832,
+    -89.3936767578125
+   ],
+   "dropoff_location": [
+    43.10780334472656,
+    -89.49916076660156
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0003",
+   "assigned_at": 90.47132170398139,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000020",
+   "created_at": 105.78636345332689,
+   "pickup_location": [
+    43.077598571777344,
+    -89.49363708496094
+   ],
+   "dropoff_location": [
+    43.05117416381836,
+    -89.508544921875
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0011",
+   "assigned_at": 110.78636345332689,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000021",
+   "created_at": 109.44025240122771,
+   "pickup_location": [
+    43.05398941040039,
+    -89.39216613769531
+   ],
+   "dropoff_location": [
+    43.07275390625,
+    -89.42156982421875
+   ],
+   "status": "delivered",
+   "dasher_id": "dasher-0022",
+   "assigned_at": 110.78636345332689,
+   "delivered_at": 558.4627013153416
+  },
+  {
+   "id": "order-000022",
+   "created_at": 122.99620331389853,
+   "pickup_location": [
+    43.057437896728516,
+    -89.50385284423828
+   ],
+   "dropoff_location": [
+    43.03971481323242,
+    -89.50407409667969
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0026",
+   "assigned_at": 127.99620331389853,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000023",
+   "created_at": 123.42663392249081,
+   "pickup_location": [
+    43.087158203125,
+    -89.49977111816406
+   ],
+   "dropoff_location": [
+    43.0621337890625,
+    -89.31782531738281
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0020",
+   "assigned_at": 127.99620331389853,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000024",
+   "created_at": 126.8578189363171,
+   "pickup_location": [
+    43.0641975402832,
+    -89.49213409423828
+   ],
+   "dropoff_location": [
+    43.10898971557617,
+    -89.50173950195312
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0014",
+   "assigned_at": 127.99620331389853,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000025",
+   "created_at": 129.29028173099087,
+   "pickup_location": [
+    43.069068908691406,
+    -89.45443725585938
+   ],
+   "dropoff_location": [
+    43.12656021118164,
+    -89.3599624633789
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0039",
+   "assigned_at": 134.29028173099087,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000026",
+   "created_at": 130.3521413170058,
+   "pickup_location": [
+    43.129783630371094,
+    -89.30743408203125
+   ],
+   "dropoff_location": [
+    43.040931701660156,
+    -89.39068603515625
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0007",
+   "assigned_at": 134.29028173099087,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000027",
+   "created_at": 138.73111508660526,
+   "pickup_location": [
+    43.091896057128906,
+    -89.3621597290039
+   ],
+   "dropoff_location": [
+    43.04576110839844,
+    -89.45106506347656
+   ],
+   "status": "assigned",
+   "dasher_id": "dasher-0013",
+   "assigned_at": 143.73111508660526,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000028",
+   "created_at": 142.22597544773814,
+   "pickup_location": [
+    43.083961486816406,
+    -89.36868286132812
+   ],
+   "dropoff_location": [
+    43.036808013916016,
+    -89.46817016601562
+   ],
+   "status": "assigned",
+   "dasher_id": "dasher-0013",
+   "assigned_at": 143.73111508660526,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000029",
+   "created_at": 158.577887079957,
+   "pickup_location": [
+    43.04961013793945,
+    -89.41593170166016
+   ],
+   "dropoff_location": [
+    43.03900909423828,
+    -89.45441436767578
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0031",
+   "assigned_at": 163.577887079957,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000030",
+   "created_at": 160.29594487347597,
+   "pickup_location": [
+    43.12973403930664,
+    -89.35626983642578
+   ],
+   "dropoff_location": [
+    43.081687927246094,
+    -89.32152557373047
+   ],
+   "status": "assigned",
+   "dasher_id": "dasher-0033",
+   "assigned_at": 163.577887079957,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000031",
+   "created_at": 160.3647471060659,
+   "pickup_location": [
+    43.05744934082031,
+    -89.38135528564453
+   ],
+   "dropoff_location": [
+    43.096275329589844,
+    -89.50171661376953
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0018",
+   "assigned_at": 163.577887079957,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000032",
+   "created_at": 171.1659354618646,
+   "pickup_location": [
+    43.034664154052734,
+    -89.40132904052734
+   ],
+   "dropoff_location": [
+    43.09018325805664,
+    -89.33431243896484
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0036",
+   "assigned_at": 176.1659354618646,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000033",
+   "created_at": 175.13717624883614,
+   "pickup_location": [
+    43.064456939697266,
+    -89.5013656616211
+   ],
+   "dropoff_location": [
+    43.121219635009766,
+    -89.50372314453125
+   ],
+   "status": "assigned",
+   "dasher_id": "dasher-0016",
+   "assigned_at": 176.1659354618646,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000034",
+   "created_at": 186.8522035877092,
+   "pickup_location": [
+    43.05855178833008,
+    -89.47589111328125
+   ],
+   "dropoff_location": [
+    43.04582595825195,
+    -89.42120361328125
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0002",
+   "assigned_at": 191.8522035877092,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000035",
+   "created_at": 202.14832831239343,
+   "pickup_location": [
+    43.05637741088867,
+    -89.33641815185547
+   ],
+   "dropoff_location": [
+    43.04828643798828,
+    -89.34920501708984
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0015",
+   "assigned_at": 207.14832831239343,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000036",
+   "created_at": 215.93738986262113,
+   "pickup_location": [
+    43.05982971191406,
+    -89.47773742675781
+   ],
+   "dropoff_location": [
+    43.05630874633789,
+    -89.4585952758789
+   ],
+   "status": "assigned",
+   "dasher_id": "dasher-0038",
+   "assigned_at": 220.93738986262113,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000037",
+   "created_at": 217.9429693455955,
+   "pickup_location": [
+    43.051971435546875,
+    -89.39696502685547
+   ],
+   "dropoff_location": [
+    43.05000305175781,
+    -89.47740936279297
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0038",
+   "assigned_at": 220.93738986262113,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000038",
+   "created_at": 221.0263875409047,
+   "pickup_location": [
+    43.05876541137695,
+    -89.32647705078125
+   ],
+   "dropoff_location": [
+    43.11293029785156,
+    -89.32583618164062
+   ],
+   "status": "assigned",
+   "dasher_id": "dasher-0035",
+   "assigned_at": 226.0263875409047,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000039",
+   "created_at": 224.9801882419548,
+   "pickup_location": [
+    43.03274154663086,
+    -89.43107604980469
+   ],
+   "dropoff_location": [
+    43.10036087036133,
+    -89.4935302734375
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0023",
+   "assigned_at": 226.0263875409047,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000040",
+   "created_at": 230.54807787269016,
+   "pickup_location": [
+    43.04804611206055,
+    -89.50316619873047
+   ],
+   "dropoff_location": [
+    43.05784606933594,
+    -89.46654510498047
+   ],
+   "status": "assigned",
+   "dasher_id": "dasher-0021",
+   "assigned_at": 235.54807787269016,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000041",
+   "created_at": 245.12124990795934,
+   "pickup_location": [
+    43.075523376464844,
+    -89.44499206542969
+   ],
+   "dropoff_location": [
+    43.0669059753418,
+    -89.47843933105469
+   ],
+   "status": "assigned",
+   "dasher_id": "dasher-0030",
+   "assigned_at": 250.12124990795934,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000042",
+   "created_at": 247.32235674485878,
+   "pickup_location": [
+    43.1128044128418,
+    -89.35533905029297
+   ],
+   "dropoff_location": [
+    43.06317138671875,
+    -89.46075439453125
+   ],
+   "status": "in_transit",
+   "dasher_id": "dasher-0030",
+   "assigned_at": 250.12124990795934,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000043",
+   "created_at": 248.911255753576,
+   "pickup_location": [
+    43.04164505004883,
+    -89.35478210449219
+   ],
+   "dropoff_location": [
+    43.03428649902344,
+    -89.49299621582031
+   ],
+   "status": "assigned",
+   "dasher_id": "dasher-0029",
+   "assigned_at": 250.12124990795934,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000044",
+   "created_at": 251.56173264679177,
+   "pickup_location": [
+    43.091705322265625,
+    -89.49340057373047
+   ],
+   "dropoff_location": [
+    43.04878616333008,
+    -89.3206558227539
+   ],
+   "status": "assigned",
+   "dasher_id": "dasher-0019",
+   "assigned_at": 256.56173264679177,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000045",
+   "created_at": 252.07279196266703,
+   "pickup_location": [
+    43.099483489990234,
+    -89.31368255615234
+   ],
+   "dropoff_location": [
+    43.1042594909668,
+    -89.34251403808594
+   ],
+   "status": "assigned",
+   "dasher_id": "dasher-0001",
+   "assigned_at": 256.56173264679177,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000046",
+   "created_at": 269.3791021313614,
+   "pickup_location": [
+    43.11381149291992,
+    -89.35397338867188
+   ],
+   "dropoff_location": [
+    43.0641975402832,
+    -89.49213409423828
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000047",
+   "created_at": 292.03050596083636,
+   "pickup_location": [
+    43.05518341064453,
+    -89.46415710449219
+   ],
+   "dropoff_location": [
+    43.07133865356445,
+    -89.4499740600586
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000048",
+   "created_at": 293.99526899614534,
+   "pickup_location": [
+    43.05011749267578,
+    -89.39958953857422
+   ],
+   "dropoff_location": [
+    43.031856536865234,
+    -89.37396240234375
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000049",
+   "created_at": 295.09842585833553,
+   "pickup_location": [
+    43.06157684326172,
+    -89.49210357666016
+   ],
+   "dropoff_location": [
+    43.10869216918945,
+    -89.47006225585938
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000050",
+   "created_at": 299.1406798390078,
+   "pickup_location": [
+    43.09222412109375,
+    -89.33865356445312
+   ],
+   "dropoff_location": [
+    43.12150573730469,
+    -89.33526611328125
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000051",
+   "created_at": 303.9187933707776,
+   "pickup_location": [
+    43.04815673828125,
+    -89.3457260131836
+   ],
+   "dropoff_location": [
+    43.107906341552734,
+    -89.33455657958984
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000052",
+   "created_at": 311.253086941359,
+   "pickup_location": [
+    43.04058074951172,
+    -89.39042663574219
+   ],
+   "dropoff_location": [
+    43.054195404052734,
+    -89.39673614501953
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000053",
+   "created_at": 322.6976597936154,
+   "pickup_location": [
+    43.05655288696289,
+    -89.33305358886719
+   ],
+   "dropoff_location": [
+    43.06092071533203,
+    -89.46417999267578
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000054",
+   "created_at": 329.5172285920657,
+   "pickup_location": [
+    43.10066604614258,
+    -89.30467987060547
+   ],
+   "dropoff_location": [
+    43.07584762573242,
+    -89.32599639892578
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000055",
+   "created_at": 339.86187576002465,
+   "pickup_location": [
+    43.11484909057617,
+    -89.35639953613281
+   ],
+   "dropoff_location": [
+    43.03233337402344,
+    -89.41287231445312
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000056",
+   "created_at": 342.2081909463286,
+   "pickup_location": [
+    43.03120422363281,
+    -89.4550552368164
+   ],
+   "dropoff_location": [
+    43.12574005126953,
+    -89.36483764648438
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000057",
+   "created_at": 343.9477816317983,
+   "pickup_location": [
+    43.040992736816406,
+    -89.43051147460938
+   ],
+   "dropoff_location": [
+    43.046241760253906,
+    -89.50027465820312
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000058",
+   "created_at": 345.62648439327717,
+   "pickup_location": [
+    43.05662155151367,
+    -89.3001937866211
+   ],
+   "dropoff_location": [
+    43.12302017211914,
+    -89.32728576660156
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000059",
+   "created_at": 347.39793190181945,
+   "pickup_location": [
+    43.115989685058594,
+    -89.32473754882812
+   ],
+   "dropoff_location": [
+    43.04557800292969,
+    -89.37740325927734
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000060",
+   "created_at": 354.0697409336263,
+   "pickup_location": [
+    43.082550048828125,
+    -89.43828582763672
+   ],
+   "dropoff_location": [
+    43.09370040893555,
+    -89.30096435546875
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000061",
+   "created_at": 354.2880145767902,
+   "pickup_location": [
+    43.05192184448242,
+    -89.45104217529297
+   ],
+   "dropoff_location": [
+    43.03727722167969,
+    -89.38763427734375
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000062",
+   "created_at": 354.6873927306451,
+   "pickup_location": [
+    43.05598831176758,
+    -89.38177490234375
+   ],
+   "dropoff_location": [
+    43.09541702270508,
+    -89.32331085205078
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000063",
+   "created_at": 370.6309917872291,
+   "pickup_location": [
+    43.095191955566406,
+    -89.34961700439453
+   ],
+   "dropoff_location": [
+    43.11155700683594,
+    -89.49702453613281
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000064",
+   "created_at": 371.60013643617714,
+   "pickup_location": [
+    43.035648345947266,
+    -89.49689483642578
+   ],
+   "dropoff_location": [
+    43.031944274902344,
+    -89.49081420898438
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000065",
+   "created_at": 388.34504170464334,
+   "pickup_location": [
+    43.04783630371094,
+    -89.47895050048828
+   ],
+   "dropoff_location": [
+    43.09003448486328,
+    -89.36979675292969
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000066",
+   "created_at": 399.1693500335029,
+   "pickup_location": [
+    43.077762603759766,
+    -89.3703384399414
+   ],
+   "dropoff_location": [
+    43.0593147277832,
+    -89.44744873046875
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000067",
+   "created_at": 410.3695107392361,
+   "pickup_location": [
+    43.121315002441406,
+    -89.33364868164062
+   ],
+   "dropoff_location": [
+    43.0495491027832,
+    -89.3537826538086
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000068",
+   "created_at": 415.93741158833535,
+   "pickup_location": [
+    43.08432388305664,
+    -89.3252944946289
+   ],
+   "dropoff_location": [
+    43.106971740722656,
+    -89.33113861083984
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000069",
+   "created_at": 416.2831492814221,
+   "pickup_location": [
+    43.07400894165039,
+    -89.47219848632812
+   ],
+   "dropoff_location": [
+    43.12544631958008,
+    -89.30174255371094
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000070",
+   "created_at": 417.27213418847685,
+   "pickup_location": [
+    43.04637145996094,
+    -89.47453308105469
+   ],
+   "dropoff_location": [
+    43.10678482055664,
+    -89.35124206542969
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000071",
+   "created_at": 417.59302399870444,
+   "pickup_location": [
+    43.04878616333008,
+    -89.3206558227539
+   ],
+   "dropoff_location": [
+    43.0561408996582,
+    -89.45611572265625
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000072",
+   "created_at": 422.1332413216559,
+   "pickup_location": [
+    43.03223419189453,
+    -89.45287322998047
+   ],
+   "dropoff_location": [
+    43.088592529296875,
+    -89.49706268310547
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000073",
+   "created_at": 427.21652489677615,
+   "pickup_location": [
+    43.06542205810547,
+    -89.50365447998047
+   ],
+   "dropoff_location": [
+    43.03360366821289,
+    -89.449951171875
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000074",
+   "created_at": 436.97667038478505,
+   "pickup_location": [
+    43.10454559326172,
+    -89.31002807617188
+   ],
+   "dropoff_location": [
+    43.063053131103516,
+    -89.50382995605469
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000075",
+   "created_at": 438.4517975510923,
+   "pickup_location": [
+    43.06896209716797,
+    -89.50254821777344
+   ],
+   "dropoff_location": [
+    43.064300537109375,
+    -89.47250366210938
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000076",
+   "created_at": 453.60310256935503,
+   "pickup_location": [
+    43.044193267822266,
+    -89.30342864990234
+   ],
+   "dropoff_location": [
+    43.07133865356445,
+    -89.4499740600586
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000077",
+   "created_at": 456.8446722276477,
+   "pickup_location": [
+    43.100677490234375,
+    -89.30036163330078
+   ],
+   "dropoff_location": [
+    43.03168869018555,
+    -89.49871063232422
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000078",
+   "created_at": 474.1375762178404,
+   "pickup_location": [
+    43.09941482543945,
+    -89.31526947021484
+   ],
+   "dropoff_location": [
+    43.107398986816406,
+    -89.35794830322266
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000079",
+   "created_at": 483.2355715376362,
+   "pickup_location": [
+    43.069576263427734,
+    -89.42557525634766
+   ],
+   "dropoff_location": [
+    43.11069107055664,
+    -89.33171081542969
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000080",
+   "created_at": 484.5823996561238,
+   "pickup_location": [
+    43.0679817199707,
+    -89.47775268554688
+   ],
+   "dropoff_location": [
+    43.06585693359375,
+    -89.40721893310547
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000081",
+   "created_at": 488.60202907909155,
+   "pickup_location": [
+    43.065311431884766,
+    -89.41387176513672
+   ],
+   "dropoff_location": [
+    43.055362701416016,
+    -89.44977569580078
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000082",
+   "created_at": 489.4271640681949,
+   "pickup_location": [
+    43.06088638305664,
+    -89.45870208740234
+   ],
+   "dropoff_location": [
+    43.07986068725586,
+    -89.37702178955078
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000083",
+   "created_at": 497.671775548991,
+   "pickup_location": [
+    43.035404205322266,
+    -89.4328842163086
+   ],
+   "dropoff_location": [
+    43.1063346862793,
+    -89.33549499511719
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000084",
+   "created_at": 517.1493866566798,
+   "pickup_location": [
+    43.099891662597656,
+    -89.36406707763672
+   ],
+   "dropoff_location": [
+    43.11446762084961,
+    -89.3780746459961
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000085",
+   "created_at": 517.2900906939196,
+   "pickup_location": [
+    43.07592010498047,
+    -89.3234634399414
+   ],
+   "dropoff_location": [
+    43.031192779541016,
+    -89.3964614868164
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000086",
+   "created_at": 522.3925395744302,
+   "pickup_location": [
+    43.070316314697266,
+    -89.41671752929688
+   ],
+   "dropoff_location": [
+    43.04569625854492,
+    -89.509765625
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000087",
+   "created_at": 527.1769568044174,
+   "pickup_location": [
+    43.11964416503906,
+    -89.32476806640625
+   ],
+   "dropoff_location": [
+    43.07122039794922,
+    -89.31710815429688
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000088",
+   "created_at": 528.0840120082831,
+   "pickup_location": [
+    43.075111389160156,
+    -89.4085464477539
+   ],
+   "dropoff_location": [
+    43.06428909301758,
+    -89.31725311279297
+   ],
+   "status": "assigned",
+   "dasher_id": "dasher-0022",
+   "assigned_at": 563.4627013153416,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000089",
+   "created_at": 530.7515117553272,
+   "pickup_location": [
+    43.04778289794922,
+    -89.3248062133789
+   ],
+   "dropoff_location": [
+    43.077152252197266,
+    -89.37691497802734
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000090",
+   "created_at": 537.5033268087354,
+   "pickup_location": [
+    43.118202209472656,
+    -89.32482147216797
+   ],
+   "dropoff_location": [
+    43.034637451171875,
+    -89.44593048095703
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000091",
+   "created_at": 563.584077068148,
+   "pickup_location": [
+    43.054771423339844,
+    -89.4654312133789
+   ],
+   "dropoff_location": [
+    43.033016204833984,
+    -89.43436431884766
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000092",
+   "created_at": 568.0272979316652,
+   "pickup_location": [
+    43.10072326660156,
+    -89.3131332397461
+   ],
+   "dropoff_location": [
+    43.07583999633789,
+    -89.39881896972656
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000093",
+   "created_at": 583.3563088396149,
+   "pickup_location": [
+    43.034400939941406,
+    -89.42498779296875
+   ],
+   "dropoff_location": [
+    43.06346130371094,
+    -89.43873596191406
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  },
+  {
+   "id": "order-000094",
+   "created_at": 595.7045854467799,
+   "pickup_location": [
+    43.06000900268555,
+    -89.40910339355469
+   ],
+   "dropoff_location": [
+    43.113502502441406,
+    -89.32488250732422
+   ],
+   "status": "unfulfilled",
+   "dasher_id": null,
+   "assigned_at": null,
+   "delivered_at": null
+  }
+ ],
+ "initial_dashers": [
+  {
+   "id": "dasher-0000",
+   "current_location": [
+    43.043312072753906,
+    -89.48748016357422
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0001",
+   "current_location": [
+    43.128578186035156,
+    -89.30218505859375
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0002",
+   "current_location": [
+    43.036865234375,
+    -89.47754669189453
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0003",
+   "current_location": [
+    43.07913589477539,
+    -89.38552856445312
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0004",
+   "current_location": [
+    43.06114959716797,
+    -89.4962158203125
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0005",
+   "current_location": [
+    43.04788589477539,
+    -89.30735778808594
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0006",
+   "current_location": [
+    43.07520294189453,
+    -89.44696807861328
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0007",
+   "current_location": [
+    43.12773895263672,
+    -89.30538940429688
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0008",
+   "current_location": [
+    43.0810546875,
+    -89.48125457763672
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0009",
+   "current_location": [
+    43.03291320800781,
+    -89.49356079101562
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0010",
+   "current_location": [
+    43.05506134033203,
+    -89.45124816894531
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0011",
+   "current_location": [
+    43.07524490356445,
+    -89.47838592529297
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0012",
+   "current_location": [
+    43.11772918701172,
+    -89.3637466430664
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0013",
+   "current_location": [
+    43.06614303588867,
+    -89.39619445800781
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0014",
+   "current_location": [
+    43.071659088134766,
+    -89.4702377319336
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0015",
+   "current_location": [
+    43.046165466308594,
+    -89.32353210449219
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0016",
+   "current_location": [
+    43.05092239379883,
+    -89.45832824707031
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0017",
+   "current_location": [
+    43.08634567260742,
+    -89.30980682373047
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0018",
+   "current_location": [
+    43.0551643371582,
+    -89.38697052001953
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0019",
+   "current_location": [
+    43.06545639038086,
+    -89.42819213867188
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0020",
+   "current_location": [
+    43.07533645629883,
+    -89.45858764648438
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0021",
+   "current_location": [
+    43.05579376220703,
+    -89.4437484741211
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0022",
+   "current_location": [
+    43.05355453491211,
+    -89.38570404052734
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0023",
+   "current_location": [
+    43.03335189819336,
+    -89.4227294921875
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0024",
+   "current_location": [
+    43.09525680541992,
+    -89.34505462646484
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0025",
+   "current_location": [
+    43.12577438354492,
+    -89.3512954711914
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0026",
+   "current_location": [
+    43.04835510253906,
+    -89.46790313720703
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0027",
+   "current_location": [
+    43.05009078979492,
+    -89.34748077392578
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0028",
+   "current_location": [
+    43.11504364013672,
+    -89.32942199707031
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0029",
+   "current_location": [
+    43.076576232910156,
+    -89.40779113769531
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0030",
+   "current_location": [
+    43.10496520996094,
+    -89.35120391845703
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0031",
+   "current_location": [
+    43.06334686279297,
+    -89.41239929199219
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0032",
+   "current_location": [
+    43.075340270996094,
+    -89.50360870361328
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0033",
+   "current_location": [
+    43.12287521362305,
+    -89.32096862792969
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0034",
+   "current_location": [
+    43.05179977416992,
+    -89.3250503540039
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0035",
+   "current_location": [
+    43.03205490112305,
+    -89.37147521972656
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0036",
+   "current_location": [
+    43.037750244140625,
+    -89.39531707763672
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0037",
+   "current_location": [
+    43.07793426513672,
+    -89.44430541992188
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0038",
+   "current_location": [
+    43.06614303588867,
+    -89.39619445800781
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  },
+  {
+   "id": "dasher-0039",
+   "current_location": [
+    43.073734283447266,
+    -89.45407104492188
+   ],
+   "status": "idle",
+   "current_order_ids": []
+  }
+ ],
+ "events": [
+  {
+   "seq": 1,
+   "time": 1.0783179082308574,
+   "kind": "order_arrived",
+   "order_id": "order-000001"
+  },
+  {
+   "seq": 2,
+   "time": 1.5090676070294058,
+   "kind": "order_arrived",
+   "order_id": "order-000002"
+  },
+  {
+   "seq": 3,
+   "time": 4.589406556878356,
+   "kind": "order_arrived",
+   "order_id": "order-000003"
+  },
+  {
+   "seq": 4,
+   "time": 6.078317908230858,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 5,
+   "time": 6.078317908230858,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0030",
+   "order_id": "order-000001"
+  },
+  {
+   "seq": 6,
+   "time": 6.078317908230858,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0037",
+   "order_id": "order-000002"
+  },
+  {
+   "seq": 7,
+   "time": 6.078317908230858,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0005",
+   "order_id": "order-000003"
+  },
+  {
+   "seq": 8,
+   "time": 11.895820332531633,
+   "kind": "order_arrived",
+   "order_id": "order-000004"
+  },
+  {
+   "seq": 9,
+   "time": 16.154106412153475,
+   "kind": "order_arrived",
+   "order_id": "order-000005"
+  },
+  {
+   "seq": 10,
+   "time": 16.895820332531635,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 11,
+   "time": 16.895820332531635,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0008",
+   "order_id": "order-000004",
+   "extra_order_ids": [
+    "order-000005"
+   ]
+  },
+  {
+   "seq": 12,
+   "time": 23.758698414901033,
+   "kind": "order_arrived",
+   "order_id": "order-000006"
+  },
+  {
+   "seq": 13,
+   "time": 28.758698414901033,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 14,
+   "time": 28.758698414901033,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0012",
+   "order_id": "order-000006"
+  },
+  {
+   "seq": 15,
+   "time": 31.578673277602764,
+   "kind": "order_arrived",
+   "order_id": "order-000007"
+  },
+  {
+   "seq": 16,
+   "time": 35.8160162445046,
+   "kind": "order_arrived",
+   "order_id": "order-000008"
+  },
+  {
+   "seq": 17,
+   "time": 36.57867327760276,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 18,
+   "time": 36.57867327760276,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0004",
+   "order_id": "order-000007"
+  },
+  {
+   "seq": 19,
+   "time": 36.57867327760276,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0025",
+   "order_id": "order-000008"
+  },
+  {
+   "seq": 20,
+   "time": 41.29487012018271,
+   "kind": "order_arrived",
+   "order_id": "order-000009"
+  },
+  {
+   "seq": 21,
+   "time": 46.29487012018271,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 22,
+   "time": 46.29487012018271,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0028",
+   "order_id": "order-000009"
+  },
+  {
+   "seq": 23,
+   "time": 60.09200290348204,
+   "kind": "order_arrived",
+   "order_id": "order-000010"
+  },
+  {
+   "seq": 24,
+   "time": 61.15737835643515,
+   "kind": "order_arrived",
+   "order_id": "order-000011"
+  },
+  {
+   "seq": 25,
+   "time": 63.97728323183433,
+   "kind": "order_arrived",
+   "order_id": "order-000012"
+  },
+  {
+   "seq": 26,
+   "time": 64.21241913421902,
+   "kind": "order_arrived",
+   "order_id": "order-000013"
+  },
+  {
+   "seq": 27,
+   "time": 65.09200290348204,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 28,
+   "time": 65.09200290348204,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0027",
+   "order_id": "order-000010"
+  },
+  {
+   "seq": 29,
+   "time": 65.09200290348204,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0009",
+   "order_id": "order-000011"
+  },
+  {
+   "seq": 30,
+   "time": 65.09200290348204,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0034",
+   "order_id": "order-000012"
+  },
+  {
+   "seq": 31,
+   "time": 65.09200290348204,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0017",
+   "order_id": "order-000013"
+  },
+  {
+   "seq": 32,
+   "time": 69.25845235389865,
+   "kind": "order_arrived",
+   "order_id": "order-000014"
+  },
+  {
+   "seq": 33,
+   "time": 69.67698505300625,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0030",
+   "order_id": "order-000001"
+  },
+  {
+   "seq": 34,
+   "time": 73.48040283786145,
+   "kind": "order_arrived",
+   "order_id": "order-000015"
+  },
+  {
+   "seq": 35,
+   "time": 74.25845235389865,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 36,
+   "time": 74.25845235389865,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0024",
+   "order_id": "order-000014"
+  },
+  {
+   "seq": 37,
+   "time": 74.25845235389865,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0032",
+   "order_id": "order-000015"
+  },
+  {
+   "seq": 38,
+   "time": 74.42908710683668,
+   "kind": "order_arrived",
+   "order_id": "order-000016"
+  },
+  {
+   "seq": 39,
+   "time": 79.42908710683668,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 40,
+   "time": 79.42908710683668,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0006",
+   "order_id": "order-000016"
+  },
+  {
+   "seq": 41,
+   "time": 85.47132170398139,
+   "kind": "order_arrived",
+   "order_id": "order-000017"
+  },
+  {
+   "seq": 42,
+   "time": 86.44291879336336,
+   "kind": "order_arrived",
+   "order_id": "order-000018"
+  },
+  {
+   "seq": 43,
+   "time": 87.9189664264713,
+   "kind": "order_arrived",
+   "order_id": "order-000019"
+  },
+  {
+   "seq": 44,
+   "time": 90.47132170398139,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 45,
+   "time": 90.47132170398139,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0000",
+   "order_id": "order-000017"
+  },
+  {
+   "seq": 46,
+   "time": 90.47132170398139,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0010",
+   "order_id": "order-000018"
+  },
+  {
+   "seq": 47,
+   "time": 90.47132170398139,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0003",
+   "order_id": "order-000019"
+  },
+  {
+   "seq": 48,
+   "time": 100.19121754545314,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0037",
+   "order_id": "order-000002"
+  },
+  {
+   "seq": 49,
+   "time": 105.78636345332689,
+   "kind": "order_arrived",
+   "order_id": "order-000020"
+  },
+  {
+   "seq": 50,
+   "time": 108.62861789371641,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0027",
+   "order_id": "order-000010"
+  },
+  {
+   "seq": 51,
+   "time": 109.44025240122771,
+   "kind": "order_arrived",
+   "order_id": "order-000021"
+  },
+  {
+   "seq": 52,
+   "time": 110.78636345332689,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 53,
+   "time": 110.78636345332689,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0011",
+   "order_id": "order-000020"
+  },
+  {
+   "seq": 54,
+   "time": 110.78636345332689,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0022",
+   "order_id": "order-000021"
+  },
+  {
+   "seq": 55,
+   "time": 118.65039038572623,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0012",
+   "order_id": "order-000006"
+  },
+  {
+   "seq": 56,
+   "time": 118.65333336498412,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0017",
+   "order_id": "order-000013"
+  },
+  {
+   "seq": 57,
+   "time": 122.99620331389853,
+   "kind": "order_arrived",
+   "order_id": "order-000022"
+  },
+  {
+   "seq": 58,
+   "time": 123.42663392249081,
+   "kind": "order_arrived",
+   "order_id": "order-000023"
+  },
+  {
+   "seq": 59,
+   "time": 126.8578189363171,
+   "kind": "order_arrived",
+   "order_id": "order-000024"
+  },
+  {
+   "seq": 60,
+   "time": 127.99620331389853,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 61,
+   "time": 127.99620331389853,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0026",
+   "order_id": "order-000022"
+  },
+  {
+   "seq": 62,
+   "time": 127.99620331389853,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0020",
+   "order_id": "order-000023"
+  },
+  {
+   "seq": 63,
+   "time": 127.99620331389853,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0014",
+   "order_id": "order-000024"
+  },
+  {
+   "seq": 64,
+   "time": 129.29028173099087,
+   "kind": "order_arrived",
+   "order_id": "order-000025"
+  },
+  {
+   "seq": 65,
+   "time": 130.3521413170058,
+   "kind": "order_arrived",
+   "order_id": "order-000026"
+  },
+  {
+   "seq": 66,
+   "time": 134.29028173099087,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 67,
+   "time": 134.29028173099087,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0039",
+   "order_id": "order-000025"
+  },
+  {
+   "seq": 68,
+   "time": 134.29028173099087,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0007",
+   "order_id": "order-000026"
+  },
+  {
+   "seq": 69,
+   "time": 138.73111508660526,
+   "kind": "order_arrived",
+   "order_id": "order-000027"
+  },
+  {
+   "seq": 70,
+   "time": 142.22597544773814,
+   "kind": "order_arrived",
+   "order_id": "order-000028"
+  },
+  {
+   "seq": 71,
+   "time": 143.73111508660526,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 72,
+   "time": 143.73111508660526,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0013",
+   "order_id": "order-000027",
+   "extra_order_ids": [
+    "order-000028"
+   ]
+  },
+  {
+   "seq": 73,
+   "time": 157.02674304078636,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0004",
+   "order_id": "order-000007"
+  },
+  {
+   "seq": 74,
+   "time": 158.577887079957,
+   "kind": "order_arrived",
+   "order_id": "order-000029"
+  },
+  {
+   "seq": 75,
+   "time": 160.29594487347597,
+   "kind": "order_arrived",
+   "order_id": "order-000030"
+  },
+  {
+   "seq": 76,
+   "time": 160.3647471060659,
+   "kind": "order_arrived",
+   "order_id": "order-000031"
+  },
+  {
+   "seq": 77,
+   "time": 163.577887079957,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 78,
+   "time": 163.577887079957,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0031",
+   "order_id": "order-000029"
+  },
+  {
+   "seq": 79,
+   "time": 163.577887079957,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0033",
+   "order_id": "order-000030"
+  },
+  {
+   "seq": 80,
+   "time": 163.577887079957,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0018",
+   "order_id": "order-000031"
+  },
+  {
+   "seq": 81,
+   "time": 164.03203567927903,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0022",
+   "order_id": "order-000021"
+  },
+  {
+   "seq": 82,
+   "time": 171.1659354618646,
+   "kind": "order_arrived",
+   "order_id": "order-000032"
+  },
+  {
+   "seq": 83,
+   "time": 173.2923223753681,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0010",
+   "order_id": "order-000018"
+  },
+  {
+   "seq": 84,
+   "time": 175.13717624883614,
+   "kind": "order_arrived",
+   "order_id": "order-000033"
+  },
+  {
+   "seq": 85,
+   "time": 176.1659354618646,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 86,
+   "time": 176.1659354618646,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0036",
+   "order_id": "order-000032"
+  },
+  {
+   "seq": 87,
+   "time": 176.1659354618646,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0016",
+   "order_id": "order-000033"
+  },
+  {
+   "seq": 88,
+   "time": 182.91177876193427,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0003",
+   "order_id": "order-000019"
+  },
+  {
+   "seq": 89,
+   "time": 183.65471175302574,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0028",
+   "order_id": "order-000009"
+  },
+  {
+   "seq": 90,
+   "time": 186.8522035877092,
+   "kind": "order_arrived",
+   "order_id": "order-000034"
+  },
+  {
+   "seq": 91,
+   "time": 191.8522035877092,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 92,
+   "time": 191.8522035877092,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0002",
+   "order_id": "order-000034"
+  },
+  {
+   "seq": 93,
+   "time": 194.03789379972562,
+   "kind": "delivery_completed",
+   "dasher_id": "dasher-0030",
+   "order_id": "order-000001"
+  },
+  {
+   "seq": 94,
+   "time": 194.03789379972562,
+   "kind": "dasher_idle",
+   "dasher_id": "dasher-0030"
+  },
+  {
+   "seq": 95,
+   "time": 194.75248590121794,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0039",
+   "order_id": "order-000025"
+  },
+  {
+   "seq": 96,
+   "time": 195.98967782090722,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0025",
+   "order_id": "order-000008"
+  },
+  {
+   "seq": 97,
+   "time": 202.14832831239343,
+   "kind": "order_arrived",
+   "order_id": "order-000035"
+  },
+  {
+   "seq": 98,
+   "time": 207.14832831239343,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 99,
+   "time": 207.14832831239343,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0015",
+   "order_id": "order-000035"
+  },
+  {
+   "seq": 100,
+   "time": 215.93738986262113,
+   "kind": "order_arrived",
+   "order_id": "order-000036"
+  },
+  {
+   "seq": 101,
+   "time": 217.9429693455955,
+   "kind": "order_arrived",
+   "order_id": "order-000037"
+  },
+  {
+   "seq": 102,
+   "time": 220.93738986262113,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 103,
+   "time": 220.93738986262113,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0038",
+   "order_id": "order-000037",
+   "extra_order_ids": [
+    "order-000036"
+   ]
+  },
+  {
+   "seq": 104,
+   "time": 221.0263875409047,
+   "kind": "order_arrived",
+   "order_id": "order-000038"
+  },
+  {
+   "seq": 105,
+   "time": 221.20970016131923,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0007",
+   "order_id": "order-000026"
+  },
+  {
+   "seq": 106,
+   "time": 222.89479998153843,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0024",
+   "order_id": "order-000014"
+  },
+  {
+   "seq": 107,
+   "time": 224.9801882419548,
+   "kind": "order_arrived",
+   "order_id": "order-000039"
+  },
+  {
+   "seq": 108,
+   "time": 225.33271402027282,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0009",
+   "order_id": "order-000011"
+  },
+  {
+   "seq": 109,
+   "time": 226.0263875409047,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 110,
+   "time": 226.0263875409047,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0035",
+   "order_id": "order-000038"
+  },
+  {
+   "seq": 111,
+   "time": 226.0263875409047,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0023",
+   "order_id": "order-000039"
+  },
+  {
+   "seq": 112,
+   "time": 230.54807787269016,
+   "kind": "order_arrived",
+   "order_id": "order-000040"
+  },
+  {
+   "seq": 113,
+   "time": 235.54807787269016,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 114,
+   "time": 235.54807787269016,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0021",
+   "order_id": "order-000040"
+  },
+  {
+   "seq": 115,
+   "time": 240.04779046680602,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0034",
+   "order_id": "order-000012"
+  },
+  {
+   "seq": 116,
+   "time": 240.6054776408701,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0018",
+   "order_id": "order-000031"
+  },
+  {
+   "seq": 117,
+   "time": 245.12124990795934,
+   "kind": "order_arrived",
+   "order_id": "order-000041"
+  },
+  {
+   "seq": 118,
+   "time": 247.32235674485878,
+   "kind": "order_arrived",
+   "order_id": "order-000042"
+  },
+  {
+   "seq": 119,
+   "time": 248.911255753576,
+   "kind": "order_arrived",
+   "order_id": "order-000043"
+  },
+  {
+   "seq": 120,
+   "time": 250.12124990795934,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 121,
+   "time": 250.12124990795934,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0030",
+   "order_id": "order-000042",
+   "extra_order_ids": [
+    "order-000041"
+   ]
+  },
+  {
+   "seq": 122,
+   "time": 250.12124990795934,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0029",
+   "order_id": "order-000043"
+  },
+  {
+   "seq": 123,
+   "time": 251.56173264679177,
+   "kind": "order_arrived",
+   "order_id": "order-000044"
+  },
+  {
+   "seq": 124,
+   "time": 252.07279196266703,
+   "kind": "order_arrived",
+   "order_id": "order-000045"
+  },
+  {
+   "seq": 125,
+   "time": 256.56173264679177,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 126,
+   "time": 256.56173264679177,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0019",
+   "order_id": "order-000044"
+  },
+  {
+   "seq": 127,
+   "time": 256.56173264679177,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0001",
+   "order_id": "order-000045"
+  },
+  {
+   "seq": 128,
+   "time": 260.47772583430833,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0011",
+   "order_id": "order-000020"
+  },
+  {
+   "seq": 129,
+   "time": 269.3791021313614,
+   "kind": "order_arrived",
+   "order_id": "order-000046"
+  },
+  {
+   "seq": 130,
+   "time": 274.3791021313614,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 131,
+   "time": 274.7653372563754,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0005",
+   "order_id": "order-000003"
+  },
+  {
+   "seq": 132,
+   "time": 277.14099382673277,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0036",
+   "order_id": "order-000032"
+  },
+  {
+   "seq": 133,
+   "time": 292.03050596083636,
+   "kind": "order_arrived",
+   "order_id": "order-000047"
+  },
+  {
+   "seq": 134,
+   "time": 293.99526899614534,
+   "kind": "order_arrived",
+   "order_id": "order-000048"
+  },
+  {
+   "seq": 135,
+   "time": 295.09842585833553,
+   "kind": "order_arrived",
+   "order_id": "order-000049"
+  },
+  {
+   "seq": 136,
+   "time": 297.03050596083636,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 137,
+   "time": 299.1406798390078,
+   "kind": "order_arrived",
+   "order_id": "order-000050"
+  },
+  {
+   "seq": 138,
+   "time": 303.9187933707776,
+   "kind": "order_arrived",
+   "order_id": "order-000051"
+  },
+  {
+   "seq": 139,
+   "time": 304.1406798390078,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 140,
+   "time": 309.1030506392231,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0000",
+   "order_id": "order-000017"
+  },
+  {
+   "seq": 141,
+   "time": 311.253086941359,
+   "kind": "order_arrived",
+   "order_id": "order-000052"
+  },
+  {
+   "seq": 142,
+   "time": 316.0214015421757,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0030",
+   "order_id": "order-000042",
+   "final": false
+  },
+  {
+   "seq": 143,
+   "time": 316.253086941359,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 144,
+   "time": 322.6976597936154,
+   "kind": "order_arrived",
+   "order_id": "order-000053"
+  },
+  {
+   "seq": 145,
+   "time": 323.58737816060864,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0006",
+   "order_id": "order-000016"
+  },
+  {
+   "seq": 146,
+   "time": 327.6976597936154,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 147,
+   "time": 329.5172285920657,
+   "kind": "order_arrived",
+   "order_id": "order-000054"
+  },
+  {
+   "seq": 148,
+   "time": 334.5172285920657,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 149,
+   "time": 334.68039945801894,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0023",
+   "order_id": "order-000039"
+  },
+  {
+   "seq": 150,
+   "time": 339.86187576002465,
+   "kind": "order_arrived",
+   "order_id": "order-000055"
+  },
+  {
+   "seq": 151,
+   "time": 342.2081909463286,
+   "kind": "order_arrived",
+   "order_id": "order-000056"
+  },
+  {
+   "seq": 152,
+   "time": 343.9477816317983,
+   "kind": "order_arrived",
+   "order_id": "order-000057"
+  },
+  {
+   "seq": 153,
+   "time": 344.86187576002465,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 154,
+   "time": 345.62648439327717,
+   "kind": "order_arrived",
+   "order_id": "order-000058"
+  },
+  {
+   "seq": 155,
+   "time": 347.39793190181945,
+   "kind": "order_arrived",
+   "order_id": "order-000059"
+  },
+  {
+   "seq": 156,
+   "time": 350.62648439327717,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 157,
+   "time": 354.0697409336263,
+   "kind": "order_arrived",
+   "order_id": "order-000060"
+  },
+  {
+   "seq": 158,
+   "time": 354.2880145767902,
+   "kind": "order_arrived",
+   "order_id": "order-000061"
+  },
+  {
+   "seq": 159,
+   "time": 354.6873927306451,
+   "kind": "order_arrived",
+   "order_id": "order-000062"
+  },
+  {
+   "seq": 160,
+   "time": 359.0697409336263,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 161,
+   "time": 359.9593579630295,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0032",
+   "order_id": "order-000015"
+  },
+  {
+   "seq": 162,
+   "time": 370.6309917872291,
+   "kind": "order_arrived",
+   "order_id": "order-000063"
+  },
+  {
+   "seq": 163,
+   "time": 371.60013643617714,
+   "kind": "order_arrived",
+   "order_id": "order-000064"
+  },
+  {
+   "seq": 164,
+   "time": 375.6309917872291,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 165,
+   "time": 388.34504170464334,
+   "kind": "order_arrived",
+   "order_id": "order-000065"
+  },
+  {
+   "seq": 166,
+   "time": 389.17814186675497,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0014",
+   "order_id": "order-000024"
+  },
+  {
+   "seq": 167,
+   "time": 393.34504170464334,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 168,
+   "time": 399.1693500335029,
+   "kind": "order_arrived",
+   "order_id": "order-000066"
+  },
+  {
+   "seq": 169,
+   "time": 404.1693500335029,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 170,
+   "time": 410.3695107392361,
+   "kind": "order_arrived",
+   "order_id": "order-000067"
+  },
+  {
+   "seq": 171,
+   "time": 415.1943900705221,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0038",
+   "order_id": "order-000037",
+   "final": false
+  },
+  {
+   "seq": 172,
+   "time": 415.3695107392361,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 173,
+   "time": 415.93741158833535,
+   "kind": "order_arrived",
+   "order_id": "order-000068"
+  },
+  {
+   "seq": 174,
+   "time": 416.2831492814221,
+   "kind": "order_arrived",
+   "order_id": "order-000069"
+  },
+  {
+   "seq": 175,
+   "time": 417.27213418847685,
+   "kind": "order_arrived",
+   "order_id": "order-000070"
+  },
+  {
+   "seq": 176,
+   "time": 417.59302399870444,
+   "kind": "order_arrived",
+   "order_id": "order-000071"
+  },
+  {
+   "seq": 177,
+   "time": 418.0694768986666,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0015",
+   "order_id": "order-000035"
+  },
+  {
+   "seq": 178,
+   "time": 420.93741158833535,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 179,
+   "time": 422.1332413216559,
+   "kind": "order_arrived",
+   "order_id": "order-000072"
+  },
+  {
+   "seq": 180,
+   "time": 427.1332413216559,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 181,
+   "time": 427.21652489677615,
+   "kind": "order_arrived",
+   "order_id": "order-000073"
+  },
+  {
+   "seq": 182,
+   "time": 432.21652489677615,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 183,
+   "time": 436.97667038478505,
+   "kind": "order_arrived",
+   "order_id": "order-000074"
+  },
+  {
+   "seq": 184,
+   "time": 438.4517975510923,
+   "kind": "order_arrived",
+   "order_id": "order-000075"
+  },
+  {
+   "seq": 185,
+   "time": 441.97667038478505,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 186,
+   "time": 451.87218467974947,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0031",
+   "order_id": "order-000029"
+  },
+  {
+   "seq": 187,
+   "time": 453.60310256935503,
+   "kind": "order_arrived",
+   "order_id": "order-000076"
+  },
+  {
+   "seq": 188,
+   "time": 456.8446722276477,
+   "kind": "order_arrived",
+   "order_id": "order-000077"
+  },
+  {
+   "seq": 189,
+   "time": 458.60310256935503,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 190,
+   "time": 468.98585095804765,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0002",
+   "order_id": "order-000034"
+  },
+  {
+   "seq": 191,
+   "time": 469.58399187190486,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0026",
+   "order_id": "order-000022"
+  },
+  {
+   "seq": 192,
+   "time": 474.1375762178404,
+   "kind": "order_arrived",
+   "order_id": "order-000078"
+  },
+  {
+   "seq": 193,
+   "time": 479.1375762178404,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 194,
+   "time": 483.2355715376362,
+   "kind": "order_arrived",
+   "order_id": "order-000079"
+  },
+  {
+   "seq": 195,
+   "time": 484.5823996561238,
+   "kind": "order_arrived",
+   "order_id": "order-000080"
+  },
+  {
+   "seq": 196,
+   "time": 488.2355715376362,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 197,
+   "time": 488.60202907909155,
+   "kind": "order_arrived",
+   "order_id": "order-000081"
+  },
+  {
+   "seq": 198,
+   "time": 489.4271640681949,
+   "kind": "order_arrived",
+   "order_id": "order-000082"
+  },
+  {
+   "seq": 199,
+   "time": 493.60202907909155,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 200,
+   "time": 497.671775548991,
+   "kind": "order_arrived",
+   "order_id": "order-000083"
+  },
+  {
+   "seq": 201,
+   "time": 502.671775548991,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 202,
+   "time": 517.1493866566798,
+   "kind": "order_arrived",
+   "order_id": "order-000084"
+  },
+  {
+   "seq": 203,
+   "time": 517.2900906939196,
+   "kind": "order_arrived",
+   "order_id": "order-000085"
+  },
+  {
+   "seq": 204,
+   "time": 522.1493866566798,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 205,
+   "time": 522.3925395744302,
+   "kind": "order_arrived",
+   "order_id": "order-000086"
+  },
+  {
+   "seq": 206,
+   "time": 527.1769568044174,
+   "kind": "order_arrived",
+   "order_id": "order-000087"
+  },
+  {
+   "seq": 207,
+   "time": 527.3925395744302,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 208,
+   "time": 528.0840120082831,
+   "kind": "order_arrived",
+   "order_id": "order-000088"
+  },
+  {
+   "seq": 209,
+   "time": 530.7515117553272,
+   "kind": "order_arrived",
+   "order_id": "order-000089"
+  },
+  {
+   "seq": 210,
+   "time": 533.0840120082831,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 211,
+   "time": 537.5033268087354,
+   "kind": "order_arrived",
+   "order_id": "order-000090"
+  },
+  {
+   "seq": 212,
+   "time": 542.5033268087354,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 213,
+   "time": 558.4627013153416,
+   "kind": "delivery_completed",
+   "dasher_id": "dasher-0022",
+   "order_id": "order-000021"
+  },
+  {
+   "seq": 214,
+   "time": 558.4627013153416,
+   "kind": "dasher_idle",
+   "dasher_id": "dasher-0022"
+  },
+  {
+   "seq": 215,
+   "time": 563.4627013153416,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 216,
+   "time": 563.4627013153416,
+   "kind": "dasher_dispatched",
+   "dasher_id": "dasher-0022",
+   "order_id": "order-000088"
+  },
+  {
+   "seq": 217,
+   "time": 563.584077068148,
+   "kind": "order_arrived",
+   "order_id": "order-000091"
+  },
+  {
+   "seq": 218,
+   "time": 566.6322125302071,
+   "kind": "arrived_at_pickup",
+   "dasher_id": "dasher-0020",
+   "order_id": "order-000023"
+  },
+  {
+   "seq": 219,
+   "time": 568.0272979316652,
+   "kind": "order_arrived",
+   "order_id": "order-000092"
+  },
+  {
+   "seq": 220,
+   "time": 568.584077068148,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 221,
+   "time": 583.3563088396149,
+   "kind": "order_arrived",
+   "order_id": "order-000093"
+  },
+  {
+   "seq": 222,
+   "time": 588.3563088396149,
+   "kind": "batch_window_closed"
+  },
+  {
+   "seq": 223,
+   "time": 595.7045854467799,
+   "kind": "order_arrived",
+   "order_id": "order-000094"
+  },
+  {
+   "seq": 224,
+   "time": 600.0,
+   "kind": "simulation_ended"
+  }
+ ],
+ "geo_traces": [],
+ "route_legs": [
+  {
+   "dasher_id": "dasher-0030",
+   "order_id": "order-000001",
+   "kind": "pickup",
+   "start_time": 6.078317908230858,
+   "end_time": 69.67698505300625,
+   "distance_m": 635.9866714477539,
+   "polyline": "a}afG~kj`PLE\\M`@OTKf@QFCHEr@Wb@Qx@[b@QPGFPBJr@fAvArBhBjCr@dAJPzCjEr@hAJJ"
+  },
+  {
+   "dasher_id": "dasher-0030",
+   "order_id": "order-000001",
+   "kind": "dropoff",
+   "start_time": 69.67698505300625,
+   "end_time": 194.03789379972562,
+   "distance_m": 1243.6090874671936,
+   "polyline": "}`afGr}j`PMNCDcBjCKLIPgBpCCBA?CAA?C@A?ADA@?B@D@@CD{A`CMP_ElGKPMPUVIP_@t@MCk@IoAUQAw@Oo@MI?CAOCyAW[E]GUEe@GKEC?]Gy@QOC?pDO?g@ACAGAIIIQKe@Ig@Ce@BwCo@OOEMQMYa@kBAM?a@"
+  },
+  {
+   "dasher_id": "dasher-0037",
+   "order_id": "order-000002",
+   "kind": "pickup",
+   "start_time": 6.078317908230858,
+   "end_time": 100.19121754545314,
+   "distance_m": 941.1289963722229,
+   "polyline": "at|eG|q|`PZcAXo@FMBEFO[a@@Q@E@SBYF]`@kA@A@GHODOVy@Lc@Hk@BQ?G?I?CCQCUMu@KUWi@IUEQ@I?Gb@}CFm@Ba@@GASAYAOCMCMGSGKQg@Ma@Ea@CYBg@?Q?OCQ?KCIOy@AEUo@MYEGGK@ECIE_@AGEQRMXQp@a@r@g@j@a@x@u@t@}@"
+  },
+  {
+   "dasher_id": "dasher-0037",
+   "order_id": "order-000002",
+   "kind": "dropoff",
+   "start_time": 100.19121754545314,
+   "end_time": 1063.6808808364306,
+   "distance_m": 9634.896632909775,
+   "polyline": "}j|eGnvz`PNIHEFGJITUPMDE@EDE??BEDO@EB?D@HAF?JCNENIHMb@MNCx@Uj@KRGL?L?N@@?@B?@B@@@bA?B@D?T?B?@A@?BCBA@EL?J?F?R?L?Lg@ZoBDWJ_AJaADg@Dg@Bc@Bc@DkA@e@?g@ByIAoAC}AEcBKuCOsDMkCEi@KyAIcAG{@WaD[qD_@kFIwAIsAEkAEgAEuAE_AC_AEsAAuBKiKAy@?s@D}@Dw@Fw@PeADYHUDIHQRWDEDIHML]DUFc@Da@Fs@D{@BqB@m@BsABc@@MDOH]`@gBZqA@IH[H]ZsAf@qBJk@Hc@BUBUBYB]Bi@@]?S@qA@c@?I?[?UDuG?[?Y?wBByC@W?WBqG?Y?a@?S@gD@sA?U?U?S@yA?I?o@B_C?[@[@iG@Y?S@aB?E@wA?W?U?e@?M?MAUAEESCKKWSe@AEGMGKCE[i@Wa@Ua@QWcC_EKQKOc@q@MSm@cAEECGKOS]wAyBOWQY_@k@KOAC_@m@AAGK]k@kAgBYg@KQIM}BqDCEU_@Wa@gAcBEG?AKOKO[e@KOKOWe@EGOWAAW_@?AAC]e@?AS]QWWa@KQS[CCACOWSYS[MUCAWc@EGo@cAIOIMoAoBIOKOgBqCIQKMk@cAwBiD}@wAKQIMeFcIKQKMcAcBS[Wa@CCWa@c@s@KQMSYc@IMKQOUYc@Wa@o@cAsBcDKQIMeFeIKOIOcBoC_CuDKQIMeAaB{C{ECCKQIQkAkBIOOWgC_EQWsCsEg@w@c@s@w@mAKSu@wAQ]}AsCGKCECEACGMACQUEKc@u@k@cAOWa@w@CEMQMUU]_@o@oC_Ee@g@a@[k@Yi@QO[Mi@EM_AwAmA}AIOKMe@u@kBmCyAuBMOIOqEuGKOKOeEeGIQKKs@iA{CkEKQs@eAiBkCwAsBs@gACKGQGSACG[AMCS?]?_@@UFqJBmE?O@W@u@@s@?_A?QBQFMDELMRK\\WK[{@uCYcAUs@Qk@GUK]Kc@k@_BNOBEEKGKKUGMEMBELMNQECGMb@UPIHI?a@?W?_@?K?_@PAP?BABABCBCJId@g@tA}A"
+  },
+  {
+   "dasher_id": "dasher-0005",
+   "order_id": "order-000003",
+   "kind": "pickup",
+   "start_time": 6.078317908230858,
+   "end_time": 274.7653372563754,
+   "distance_m": 2686.8701934814453,
+   "polyline": "ixveG~ya`PNgK@eAg@HMdEAZCVIxAQxCEHID}@RmEPaCL]DiBLoBRQD{@Hm@HuAPuC^oC`@iBTmCZkCV{DTgDNsBFwA@kC?wD?aD?{B?GGAACAC?CAIACACAC?CCAACAACACCCCECEAECG?K?GAI?EAIAG?GAAAEAAACE?E?C?E@C@C@EBE@?@KLKFSFu@?I?a@?Y?_A@G@YBm@HQ@O@WBa@?i@@S?s@AuC?U?iA?O?wA??cAAuAAkA?g@Ay@a@?"
+  },
+  {
+   "dasher_id": "dasher-0005",
+   "order_id": "order-000003",
+   "kind": "dropoff",
+   "start_time": 274.7653372563754,
+   "end_time": 1943.9122180261052,
+   "distance_m": 16691.468807697296,
+   "polyline": "cpzeGlya`P`@?@x@?f@@jA@tA?bAvA?N?hA?T?tC?r@@R?h@A`@?VCNAPAl@IXCFA~@AX?`@?H?t@?RGJGJM?ADADCBABADAB?D?D?I\\?FAFAD?FAH?L?P?T?P@T?Z@N?H?F?H@F@N@TBTFV@n@?J@lA?R?n@?R@h@?ZBzE?P?T@v@DhD?R?h@@hD@H?r@BvDLA\\AhEG?T@lFBtCBV@TBTNt@Dn@?n@?T?FAPL?xFQD?N?LAB?fCIB?LA?VDtEBlFBvE?RB`C?dA@x@?P@v@?H@j@DdB?L?ZXChAG?P?L@ArBGLDJAJ??H@P@f@A`@?R?J?V?n@?HAdA?L?`@?R@Z?x@?V?J?B@H@JDTTv@L\\Jf@BRBLBV?D@\\?L?JAd@?ZAp@@f@?d@?H?r@A|A?jCnC?pBBt@?b@?@?T@NAJDfBp@vAf@x@XbFhBrAf@PF~@\\bA\\JFJLFLFNJXd@xAHVv@zBTl@Nd@@DH^J^ZfA^zAZ|ADRJXPXVX^d@rA~AFFJLRVTTHJVXLPNN\\ZVLFBRDTFD@XFJFHDBBBBBFBDHRClFAnDAn@?xBCnG?^?\\?@ErDAxB?dAA~@?fAAj@?l@@nB?fC?L?rD?tB@`AHfAH~@Jh@F^D\\DPHZHTp@dBbAbBt@t@\\ZFDz@b@\\NXT|@b@f@VNLNPHPJRHZPbAj@vKJbC^jK@nA@rAFtCFjCBlAFbDFzCN~GFjD?^HzEBbADx@HjADz@LnAL`AN~@N|@J`@ThAbAvDBNDLDRp@lCv@jDLv@dIr^v@fDrBhK~@fF~Fn]b@lCNx@R|@N~@^tBd@jCnCnP`@dCdBdKJf@Jn@j@hDj@pDTjBVpCLvADz@FfAFfB@lABdDA|Aa@hZMzH?D?FC~AEbCUbPQrOA~@?VGdFKpI?zAMtJCxACdB?b@CpCErB[tXCnCAdAGlGCjB@rB@hBDfCDbCD`B\\tNFbCPpGb@`RNdHHpDNxGBfA@d@AlDAz@E`AI|AKxAIv@Mx@a@vB]xAOn@Ql@Y|@Sj@Ob@[t@wAhDaC`Ge@fAw@tBw@tBq@hBo@fBwB~GgEhMuArDqCxH_@dA[z@Ur@{@bCYt@iErLy@dCgCxGeCbF}A|CkA`Ce@~@]j@KNKLa@b@QP]VcC~AQBMLIJIPGLGREVAXAPE\\AHADADCFGDGFIDIBU?m@?o@?{A?M?u@@iA?q@?g@?Q?UAM?Y?g@?gE@]?O?Y?gDA"
+  },
+  {
+   "dasher_id": "dasher-0008",
+   "order_id": "order-000004",
+   "kind": "pickup",
+   "start_time": 16.895820332531635,
+   "end_time": 664.2895388612792,
+   "distance_m": 6473.937185287476,
+   "polyline": "qg}eGxxcaPuEvCiAt@IU_A_BcAcBWe@KUIWKa@UcBi@wDM}@SsAMg@AGGSGQCKK]KSGKOUUZ}@hAEHEDGHe@r@_@j@_@h@eAfBs@pAwBlEOXqAbC}A|CQ^KRe@`AIPs@vA[n@Q^e@|@w@zAw@~AOXS`@_@l@SPUJKBWBUAa@QSG]Km@GWEe@GQCUEc@Ie@G]A[?_BDoFXK@{DPwBJM@I?kCNk@BQ@qBH{Nr@gADo@@u@?a@?S?UAoBCw@A_BAgCCQ?o@Ai@@WBO?K@KBG@OFKBQHE@iAn@q@HE?KEIIOU]aA]aA_@_AaAiCWs@IUQg@e@oAEI_@aAaAaCe@mAkA{CYw@cAgCQg@MYe@qAM[IQCIyAwDCIiAsCGSGOy@qBGMK[M]ACc@mAQ_@ISm@}AWs@e@iAi@uAIHGFIFCBEBKJUNSHUHM@WBe@?[?M?}D?I?wA?a@?I?M@WBODa@NOH_@ZEFy@x@CDGHKFMHWHm@LiB?yA?wD@G?aBEQEE?IEWUQOY_@a@e@GGQKOKa@S_@SOE]IOCOAo@EG?E?K?e@?Y?S@@d@?tD?ZCTETIXWh@GJ_@t@EPIZIb@eDqAgAdGI\\IZKXMXKNGJUVWXg@Va@L]Dg@BiABw@?OBYDw@TODO?UAICGESKY[EGOZ_BxC_BoBU_@K[I]?C"
+  },
+  {
+   "dasher_id": "dasher-0008",
+   "order_id": "order-000005",
+   "kind": "pickup",
+   "start_time": 664.2895388612792,
+   "end_time": 1621.9624248991058,
+   "distance_m": 9576.728860378265,
+   "polyline": "e~efGplcaP?BH\\JZT^~AnB~AyCN[DFXZRJFDHBT@N?NEv@UXENCv@?hACf@C\\E`@Mf@WVYTWFKJOLYJYH[H]fAeGdDpAHc@H[DQ^u@FKVi@HYDUBU?[?uDAe@RAX?d@?J?D?F?n@DN@NB\\HND^R`@RNJPJFF`@d@X^PNVTHDD?PD`BDF?vDAxA?hB?l@MVILIJGFIBEx@y@DG^[NI`@ONEVCLAH?`@?vA?H?|D?L?Z?d@?VCLATIRITOJKDCBCHGFL`@dAJVHTl@|An@bBBHp@dB`EnKDLVn@Zz@Zv@FPBHHRhCrGBHP`@j@xAXr@t@nBJVt@nBTj@DNPb@Xt@n@`B^`Ad@jAf@rAXx@Vx@ZjAJ@D@F?HAF?LINIdAg@XKRGPEVGPCTERATCZ?tB@fA@pB@rCDT?R?l@@r@?N?j@Ah@C|@G`AEvKg@VAdAGTAtDSJ?NAlAIP?TAxAI`BIHAB?F?fDOFAjBI\\AV?t@DPBbAP|@LNBH@B?D@D@F@F?F?B@B@F@D@DBB?D?D?B@D@D@BBDBHBDBDBDDB@DDHHPRLQ\\i@p@mAt@}Ad@y@Te@`@u@f@cA^u@Zo@b@eALYzA{C`AoBLWr@yA`AkBrAiCx@{Ap@iA\\k@\\k@l@y@RYfAwAV[TYNSVY`@i@\\a@v@_AlAyAj@m@RWDEFGvAeBZ_@j@u@PSDIx@aAnA}AbC{Cx@aAJOBAX]p@w@JMLOHGLQd@m@`BkBt@}@JMNSTWHILQJMFGNSHIJMX_@@AZc@FKFGRY^m@h@}@Ti@HSXm@LWPg@^aAFO@EDMHWFQRq@FSH[FWDMBOBMDMBMBODQ@KBI@K?IBI@M@K@QFW@IBKBQBM@KBMD]BK@OD]DUBS@M@OBQ@SBS@K@M@M@M@K@O@U?K@M@Q@U@M?Q@Q@O@]?K?M@Q?M?K?K?M@Y?W?a@?M?W@U?I?K@I?I?I?OAYCgDGgGC_E?_AAeBAY?k@?SEaE?a@?a@Ac@?c@?y@?s@?G?k@?O?c@@eA?O?g@?I?O@_B?S@cA?oB@}@?K?]?S@G?S?i@@}C?iA?o@?wB?aC?Y?Y?W@kA?[?a@?SR?HCJEBMAMAW@?TE??JGB?JE\\UBAPILCLAX?P?L?rAA|DAxABr@CfA?v@@?S?G@wC?_@?U@S?_@?g@?[@_A?kAE}@Ke@[_Ag@uA"
+  },
+  {
+   "dasher_id": "dasher-0008",
+   "order_id": "order-000005",
+   "kind": "dropoff",
+   "start_time": 1621.9624248991058,
+   "end_time": 2387.990900946622,
+   "distance_m": 7660.284760475159,
+   "polyline": "gm{eGlg|`PmAkDUm@[_AQg@I[CKCIAW?wI?Q@[@cG`C?x@?F?L@?U?sD?E?UNAdC@L??U@aM?I?IN?d@ALAFChA?N??S?oL?W@U?yN?SN?X??W@eE?y@?U?Q@wD?S?Q?s@?Q?S?aB?Q?SBsD?E?S?Q?E?oB@aA?U?S?oA@aD?G?S?S?E@U?oD?w@?a@JOBIDMN_@J]JUJMLOPK\\IN?L??SBoDL?l@?V?T?X?BAL?N?@eD?]LJ|@A\\?z@A`@?j@?d@?H?N?H?\\?L?@?V?F?|@ABAHAHo@D[BU?Cr@_At@aAJMJOp@{@v@eAFIPUp@{@t@aAJOJMr@_At@_AHMLO`AoAZ_@T[RWHE@C@A@G@C@G?G?K?QEmA?sCAmI?[?U?g@AwA?mE?i@?MT?rDAL??M@wO?E?W?S?E?}C?gB?GAU@U?E?aBAcD?C?SR?dA?RAXA~@?N?T?dAEl@Mj@[fAs@b@]JGr@m@PMb@[x@k@POd@e@FEZUFCh@c@HE\\SZW@A^_@@AXSVOXSzAeAlA_AROt@m@`@[FELIp@m@h@c@ZSbBuATQ`@]ZU\\WDCx@m@x@c@DCb@UJEVMIa@EO?EAC?CAE?C?AAE?C?A?A?A?C?C@A?E?A@C?E@A?C@A@A??@A@A@?@ABC@?B?@?@A@?PAB?BA@?@?@AB?@CBA^e@JMr@y@`@YHEz@g@PKPK`@Wf@Y^SXKJCRCTCRAP?R@N@@?b@Bn@Fh@BRBh@Df@D?W?E@_B?I@oB?OH@B?zDZzAL`@DjAHP?BmF@aCDc@@I?O?O?I?U?]?_@@Y?EAULCB?JCHKX}@BGlBmFxBoGHWtBkGHSIGMCaAIk@Eo@EMAO?o@A?U?m@?q@?i@?o@?k@@k@?m@?k@?m@?q@AUtG@"
+  },
+  {
+   "dasher_id": "dasher-0008",
+   "order_id": "order-000004",
+   "kind": "dropoff",
+   "start_time": 2387.990900946622,
+   "end_time": 3129.536853075986,
+   "distance_m": 7415.45952129364,
+   "polyline": "e|ueGtip`PuGA?KCMEIEEmA?e@?]?@M?}A@oC?W?y@@s@?g@?_AFK@aC?sA?eA?aA?Q@_A?y@@QF]Rw@_@y@oEqFOSNYfAuBd@}@|@mBtBiEXg@r@sAz@w@XWl@[b@Op@Ol@I\\I`@M^Q\\_@Zi@Pm@Hw@@w@Gu@Oq@Wm@_@i@_@i@Ym@So@Ku@U{CGcDKqFUmKIyDCwA?[A[CsCGwF?mCAwU?uBAe\\?wEAoj@C{CCqBIyEIsEuBe|@?OOiGOwFEmBGsBE}CImFE_CGmEEyCKeJEmDOeJEsDMgIFaB@eBBs@BgHBkDHcB?s@C_ACo@KiAUaB?IAOf@k@f@i@x@cAhAsAV[X]n@u@`@i@pLaNF[v@eAZ]X[h@g@JMDKDMDMOLGDWR"
+  },
+  {
+   "dasher_id": "dasher-0012",
+   "order_id": "order-000006",
+   "kind": "pickup",
+   "start_time": 28.758698414901033,
+   "end_time": 118.65039038572623,
+   "distance_m": 898.916919708252,
+   "polyline": "yldfGlzl`PK?gBAaBAY?CVMr@ANApCS?{DAg@?I?iBj@MFu@f@SRSNa@\\WXa@`@a@f@e@t@GPWp@U`AGh@ALADUrBGhAAVAV?bA@nA?r@@N"
+  },
+  {
+   "dasher_id": "dasher-0012",
+   "order_id": "order-000006",
+   "kind": "dropoff",
+   "start_time": 118.65039038572623,
+   "end_time": 764.4956018439325,
+   "distance_m": 6458.452114582062,
+   "polyline": "{kefGv_n`PAO?s@AoA?cA@W@WFiATsB@E@MFi@TaAVq@q@u@[QKGBO@Y@oE\\A?QAs@w@AECEEAO@mB?S@UOA]?Q??UD}JDcLF_S@uC?q@?I?U~AAXCf@ApAAR?F?X@?e@@U?C@M?WAWIW_@}@QWOW_AyAm@}@c@u@eAaBMo@KQc@s@OWCM?Q@OBMFOTe@^m@d@y@T]Va@LYz@eALOJOjAuADCZc@JMXk@L]Li@Ls@Da@@e@BmB?UByC@}@?W?GLiS@cABiEBgDF{HBi@J_APiANq@Ry@Ja@ViAPcAJoA@eBBcDBeD@Y?W@u@BgCDgF@gA@aB?c@@]@aCBsB@gA@_@@cAAe@AKAIAOCWAIAGCYESAEGOIOQ_@Ye@OUS]KSISISIYIo@Is@?a@Hk@HSLOZGvEIrAK`CQH?NAn@AH?zAA~@C|@AB?F?PENMLMMSEKi@aAy@uA_BsCaAaBwBuDS[Q[y@yA]m@_@q@y@wA{EiIUu@COAM?OBODYBI@I?Q@SAeB?[?_A?k@?y@?oB?eC?}A?q@?qB?E?gA?}@?aA?yBAQK]GOKKAA[U\\}@DOF]DUBo@@G@O?aB@gA?g@H_@?S@_@@[@Y@_@?g@?oB?]W@M?i@?w@Bq@@M@ODKDKDSJHXFX@T?D@\\@LFPJPb@p@"
+  },
+  {
+   "dasher_id": "dasher-0004",
+   "order_id": "order-000007",
+   "kind": "pickup",
+   "start_time": 36.57867327760276,
+   "end_time": 157.02674304078636,
+   "distance_m": 1204.480697631836,
+   "polyline": "ekyeGjvfaPR?N?F?P??jC@b@?Z?`B?L?L?L?p@BlK?tED|F?Z?d@?V@hB@pE?fC?V^ATAN?NDxA@?b@Ar@?R?h@Ah@?h@Af@?h@?H?ZX@Fb@Jb@R\\VZ^`@FHT?\\?\\?\\?^?"
+  },
+  {
+   "dasher_id": "dasher-0004",
+   "order_id": "order-000007",
+   "kind": "dropoff",
+   "start_time": 157.02674304078636,
+   "end_time": 2183.1435600383143,
+   "distance_m": 20261.16816997528,
+   "polyline": "{zxeGb`iaP_@?]?]?]?U?GI_@a@W[S]Kc@Gc@YA?[S?eAA?_DK?I?W??oA?UAcA?UAgLA[?U?e@?[?}FCuECwM?WA}A?]?c@CqB?mA?iA?WGsT?Y?wC@w@A}D?kB?[?aO?W?iC?gA?cBAsB?m@AgMAcKAkG?[?W@aRC}IAaD?mA?U?i@AU?{@EkMEiSAo@Gc@?W?QAwF?wB?sA@yJ?]@U?_D?S@S?eG?{D?S?k@?QBoD?u@?O?Q@gC?k@?S?eB@}@?S?qA?S?]@gB?kDBsC?S?Q@U?W@uBF}JD{A@mA@W?U?eA?qBE[?Y@gB?qCAyE?M?E?E?M?{C?yDAS?W?G?mG?O?kA?wA?Y?o@Ec@EUEMMYi@}@q@iAw@kA{A}BGGOWi@s@Wa@a@o@uByC]e@S[[c@}A{B[e@iEoG{@sAcJ_Ng@w@CQc@o@EMEOEOAQ?g@@WA_@CS?I?U?aD@]@g@@S?q@?S?S?yA?MAICe@@gG?iA@U?Q?c@?U?C?OBkK?S?S@_B@qG@sA?S?S@sB?_A@eD?]?]@}H@S?}B@w@?SB[?u@EUCU?G?GACACEKGKCGCGCKEUCU?E?IB[GKeAqBCIKQ_@u@IO[k@o@oA]s@S_@o@oAaByCEICCCAACEAEAEACAC?EAC?E?C?_CBO@@W@aD?K@g@?eA?W?UDyG?Y?S@mG@K?W?U@}D?i@@k@?U?S?c@@U?I@wA@iB?G?U@a@QAi@A{BEWCSC?S@gD@sA?U?U?S@yA?I?o@B_C?[@[@iG@Y?S@aB?E@wA?W?U?e@?M?MAUAEESCKKWSe@AEGMGKCE[i@Wa@Ua@QWcC_EKQKOc@q@MSm@cAEECGKOS]wAyBOWQY_@k@KOAC_@m@AAGK]k@kAgBYg@KQIM}BqDCEU_@Wa@gAcBEG?AKOKO[e@KOKOWe@EGOWAAW_@?AAC]e@?AS]QWWa@KQS[CCACOWSYS[MUCAWc@EGo@cAIOIMoAoBIOKOgBqCIQKMk@cAwBiD}@wAKQIMeFcIKQKMcAcBS[Wa@CCWa@c@s@KQMSYc@IMKQOUYc@Wa@o@cAsBcDKQIMeFeIKOIOcBoC_CuDKQIMeAaB{C{ECCKQIQkAkBIOOWgC_EQWsCsEg@w@c@s@w@mAKSu@wAQ]}AsCGKCECEACGMACQUEKc@u@k@cAOWa@w@CEMQMUU]_@o@oC_Ee@g@a@[k@Yi@QO[Mi@EM_AwAmA}AIOKMe@u@kBmCyAuBMOIOqEuGKOKOeEeGIQKKs@iA{CkEKQs@eAiBkCwAsBs@gACKGQGSACG[AMCS?]?_@@UFqJBmE?O@W@u@@s@?_A?QBQFMDELMRK\\WK[{@uCYcAUs@Qk@GUK]Kc@k@_BM][k@Uc@IMCCKMOQgAkAcAmAo@s@MO_Au@g@c@YSy@s@YYGGMKW[MMy@iAcAyAWe@Yc@Ue@i@iAk@oAg@aAYg@W_@eAyA[e@MQ_@k@}@qAa@k@_@m@SYi@w@QYQYiAgBQWYa@mAeBkAaBGIKOS[o@aA[g@OSm@_Ac@q@QYOWqAaCCEMYe@{@MSeAmBMUQ[}@{A_@q@sAaCS[KUg@eAw@_By@uAKWuA_CCEMUMSEKi@aAy@uA_BsCaAaBwBuDS[Q[y@yA]m@_@q@y@wA{EiIUu@COAM?OBODYBI@I?Q@SAeB?[?_A?k@?y@?oB?eC?}A?q@?qB?E?gA?}@?aA?yBAQK]GOKKAA[U\\}@DOF]DUBo@@G@O?aB@gA?g@H_@?S@_@@[@Y@_@?g@?oB?]W@M?i@?w@Bq@@M@ODKDKDSJA[MUWm@GQAOQJKLMJCFMWQa@IMGSEIAEESEKAGGMCEQa@Q[Sa@Q_@IO?K@G@ABEp@u@`@e@DI@G?E?KCGGOS_@S_@IOACEKS_@Q_@Q_@Sa@Ua@EEGCIAGDc@f@EF]OYKa@OYOYO_@O_@O[MQE"
+  },
+  {
+   "dasher_id": "dasher-0025",
+   "order_id": "order-000008",
+   "kind": "pickup",
+   "start_time": 36.57867327760276,
+   "end_time": 195.98967782090722,
+   "distance_m": 1594.1100454330444,
+   "polyline": "a_ffGrlj`PVo@HUNc@Bc@BuA?Wj@D`@FVFRHTLTLRPNN`@f@^l@z@xAHLJPNZ|C|Er@fAr@fA@D|AzBR^HTBT@TA\\AV_@?{C@c@@O@gCFmAB?d@AT?FIzXiD?GzJ?b@"
+  },
+  {
+   "dasher_id": "dasher-0025",
+   "order_id": "order-000008",
+   "kind": "dropoff",
+   "start_time": 195.98967782090722,
+   "end_time": 1433.901136003242,
+   "distance_m": 12379.114581823349,
+   "polyline": "wyefGzll`PjDBtDBpD@V?T?jCBF?L?N@@?pC??`@AxI?DARlC@N@zBBN?X?`B@fB@J?`A?fD@Z?N?tA@^?`A@`@?H?P?zC?N?N?|C@|B@rA@v@?F?dA?P?L?P?p@@D?R?Z?vABV?fB@P?j@@b@@dE@B?N?bA@j@?H?V@tB?H?F?N@^?L?|GBxBFX?vDBJ@nA@F??L?@?N@D@FBDHFXPLHr@`@TLlC|AHDj@\\n@b@LFJH|@h@~BtAn@^t@`@rBlAFB~@j@\\Rb@V~@j@z@h@PHf@Zd@XDBHDTHFBnAd@h@TjA`@HBD@TLf@X~@jAb@b@LNRLh@p@V^HLNTNRjAfApFnGJNHJhBvBHJJLxA|AHJJLpAzADDHDHDH@HDNBtBl@rDdAxAb@PDhIbC\\HB@@?H?DCNOJNNVb@t@t@pAJ@JCHNV_@DGJOFLV`@V`@Xb@NTHNJNt@lAdA~AhBtCHPJLp@fAxA|BtA~BJNJNb@n@RZV`@tCtEHNHPhBnCHNJNrAtBHLN?PAD@|CBL?d@?f@?tA@b@@`A@R?T?Z@h@@`CBN?^?Z??D?B@D?B@DBBtBdDLTNXvBfDJDJ?HCBC|@qAz@oAPUNUjAaBXc@T]@A@A?C@A?E?A@CX?`@?L?F@lA@R?`A@T?RDNTr@fAd@v@BBBBJNHNBBr@hAb@n@HLJR@?LVX`@^j@h@z@BDHLNSR[@CJQ\\g@`@o@JKFIXi@NSb@s@LE@?V_@DGBE`@e@DKCa@LLz@n@\\VRJPLPLRNPJd@T^RJFPH^RVLhBn@vAb@bAVdBX|@PzC`@dBPlALlA?xAOpA]bAe@jAw@fC{Bz@u@vLsK|CmCt@q@tAmABCXUxEmEpCyCZ]rBwBl@k@p@i@f@[z@g@hAe@~@_@d@QvA_@`@Q|@[XIhAe@t@Yn@]\\WxB}AtByAb@_@bBaBlAgBh@w@j@c@LEFABAPB`@HJLRTfC~Cl@^bBhBfAv@`A^h@NXHdBd@zAb@\\ZnA\\jA\\VJ~A^TFvA^fAXz@Vj@Lb@Lj@NdCl@RDrA^RDtCv@lAXxAZlAVpAXTF\\J`EdA~Bp@~AZbB`@b@JB@@@dAV^DG^Ej@It@?T?FE^EZ?FIVCBIVLLJRn@`BHTN\\Rf@DL@HBJBN@X?R@v@?h@?^@PBNDV@Xh@~ABDDPSPWTYTQTLRBFNRHLBB@?B?@E~@aB"
+  },
+  {
+   "dasher_id": "dasher-0028",
+   "order_id": "order-000009",
+   "kind": "pickup",
+   "start_time": 46.29487012018271,
+   "end_time": 183.65471175302574,
+   "distance_m": 1373.5984163284302,
+   "polyline": "_|cfGzcf`PiEcIp@_Ax@iALSPYKUg@eAw@_By@uAKWuA_CCEMUMSEKi@aAy@uA_BsCaAaBwBuDS[Q[y@yA]m@_@q@y@wAHMd@q@OYGAQLKAIEKOcB}CGQAQFSPWT[T]LM]o@KQY_@He@@Q"
+  },
+  {
+   "dasher_id": "dasher-0028",
+   "order_id": "order-000009",
+   "kind": "dropoff",
+   "start_time": 183.65471175302574,
+   "end_time": 2046.9356882630736,
+   "distance_m": 18632.80976510048,
+   "polyline": "o}dfGtvc`PAPId@EEIEOEYAI?S?S?IPGTS\\MPIHMf@NVn@fAh@z@rA|BpEtH`A~AR\\NX|@bBHNj@dAbAfBfAlBZj@`AdBPZVj@PZz@|Af@~@`DrFLTPZlAzB`BrCNXNXnA~B@@pAdCd@|@NVb@n@JPdDbFLTX^tCjEXb@NThAfBPXPX\\h@RZRZHJHNRVr@dANTJLJPTXRXRZbArAl@|@NTp@rAXl@LTZp@Vl@Zh@xA`CHJV\\j@p@Z^FFBDHHbA`AbAx@j@f@RPPRt@p@l@h@DDd@l@VZPTHNFFDHLPT\\HJJTXl@d@tAJXJ^HTLd@d@bBHTBLDJp@`CJ\\SJMLEDGLCP?P?~@Ar@At@AV?NClEGpJAT?^?\\BR@LFZ@BFRFPBJr@fAvArBhBjCr@dAJPzCjEr@hAJJHPdEdGJNJNpEtGHNLNxAtBjBlCd@t@JLHNj@bADVAXCZCf@@`@H\\DNDDLPLHfC`AXD\\LTT`@h@l@|@~A~BBDBBT`@Vb@Zd@Zf@PVNXb@v@RZ@B@BDDJNBBJJjAzBxBjDt@lA`@t@|DjGNX`CfELVHNjApBHPHNTh@FTHXDXDn@?d@?|@@\\D\\F\\J^JR^v@HRHLbFfIHLJPbFdILLHN`@p@rArBLRFLV`@V`@Xb@NTHNJNt@lAdA~AhBtCHPJLp@fAxA|BtA~BJNJNb@n@RZV`@tCtEHNHPhBnCHNJNrAtBHLRZf@v@r@hAHLHLZh@\\f@P\\x@nALRpArBHPJLhAhBBDp@fAV`@LRHJn@dALRDFDFDHn@bAHNJNv@nAPXd@t@h@z@RZ@@BFFF\\l@HJHLJRr@jAJLLTBDBDBFFFLRLPhAfB\\j@HLHRV`@HN\\d@PTNV@@NVb@r@DDDHDFBF@DBJ@@@H@F@J?F?R?\\?^?XArB?x@Aj@?TAjCAhC?V?XChD?hBAR?RA`B?vC?JAZPJD@DBD@r@?X@ZAZBn@NRDRD^DL@L@^??JApB?H?DAlC?D?T@?R?dA@B?N??TAj@?h@A|D?T?VAJAlG?R?XExG?T?V?dAAf@?JA`DAVNA~BCB?D?B?D@B?B@D@D@D@@BB@BBDH`BxCn@nAR^\\r@n@nAZj@HN^t@JPBHdApBFJLRFLPZPXDHVb@FVHNFJBDHN\\l@BFLBBFDFLRJNDHHLFJ\\l@Vb@Zj@NTJPJLHRf@v@FLVb@bAbBNXVb@|AlCR\\JNHPdBvC\\n@JRNRLVHLrBrDJNlBfDNTHPHNFJzDbHbBvCLPFN|B`EJNjCvEJPZh@tA`CZd@NXNXNRLTHNT^NX`@p@FLDDj@`Af@v@JRJNHNt@pAb@t@HNFJBBvAdCHLHLbBvCbBvCHLJNxAdCHNHLxAhCHJHPtAzBHLDJtA~BHLFL|@|A`@r@^n@HN|@xAVr@HXH\\Ll@D`@HXN`FBv@@^J|DJjE@TJ~DAV?B?@@r@@n@?b@HrAJp@@VBV\\rFBVBZ\\~E@TF`ARlCP`CVlDNxBBp@Bj@Dl@BZDd@@PLhABVPzBZpEB^B\\@ZEl@Cp@A\\Aj@?PAv@?l@?\\BZCtAIvGClB?PE|CE`EGr@A`@A|@?Z@ZBv@CvFEx@Cr@Ad@AbA?R?T?n@?R@XBt@?|A@lFC|@AZ?TAT?bA@R?TAx@@T?N@^D\\?bA?jC?zC@tC?d@?n@?V?xB?N?PGN?tB?b@?n@?B?\\?P?h@T?P?pDAd@?lE?j@?P?F?J?|D?^?V?R?f@?lAAf@?n@@d@Lb@N\\TJLLH\\b@R\\FJpApChA~Bj@lAx@|A\\p@t@z@XV^Xx@`@CJIx@At@?\\@P?@?JLt@XtAVfAX|AHl@@N@`@BbBPdCFfF@rB?zB?PJ?|BB^@F?NAAvG?l@BXH\\FRJGzAy@XGXCB?P??RBpD@dB?PL?tABnIJH?NHDDLT@J@P?f@?bBAV"
+  },
+  {
+   "dasher_id": "dasher-0027",
+   "order_id": "order-000010",
+   "kind": "pickup",
+   "start_time": 65.09200290348204,
+   "end_time": 108.62861789371641,
+   "distance_m": 435.36614990234375,
+   "polyline": "afweGvti`Ph@eKJsBD}@@QB}@AQa@_Bm@mCWy@AS@q@"
+  },
+  {
+   "dasher_id": "dasher-0027",
+   "order_id": "order-000010",
+   "kind": "dropoff",
+   "start_time": 108.62861789371641,
+   "end_time": 675.014756475946,
+   "distance_m": 5663.861385822296,
+   "polyline": "igweGnth`PAp@@RVx@l@lC`@~A@PC|@APE|@KrBi@dKAZCf@?NDx@?HHt@LlARnBRbAJb@Ld@FRFPD^Jv@BP@|@Al@RChBOjAG`@CL?^A`AEr@EBARC@?B?RCH~@Jh@F^D\\DPHZHTp@dBbAbBt@t@\\ZFDz@b@\\NXT|@b@f@VNLNPHPJRHZPbAj@vKJbC^jK@nA@rAFtCFjCBlAFbDFzCN~GFjD?^HzEI~@?\\AVARE`@CNANIf@Kd@Od@IVITaB|CwAnCiAvBkC|EkC~ECFMVMTMR}@|As@~@eA|AiBdByCrBYTq@`@o@^Q`@WVMFi@V_@LgA\\i@PGBEBKFGHGT?T?P?R?TCTE\\ELKXMVkApBSZGLGNITSl@]jAOv@ETEXYdBCF_@zBI^SnA]rBWtACPCPs@zDYdBEXWhAG^Gb@OrAEZCVATEz@G~BA|AApBAjB?N?L?p@?TJ?H?B?dDDF@PFB@^Rb@Rb@RHDt@Z^P?V?H?JE|E?TA~DA~B?J?@?B?B@D@B?D@B@D@BBF@DA@?BA@?DAB?@?DA@?B?B?@?@?@?B@D?@?B@D?B@B?DDNH`@TMtAg@LEr@UBP?BBPBZPzABLDZBZBRjAU@d@"
+  },
+  {
+   "dasher_id": "dasher-0009",
+   "order_id": "order-000011",
+   "kind": "pickup",
+   "start_time": 65.09200290348204,
+   "end_time": 225.33271402027282,
+   "distance_m": 1602.4071111679077,
+   "polyline": "uzseGvefaPJ?L?nBFn@AL??P@lD@bEBtF?R?\\?P@|@?\\BdD@b@B~@Dv@LjA@L?f@@`D@bD@jB?T?bAEbDAvA?NDhDBfC?b@Fr@@LBVJd@Tv@Vn@r@dBlAbD[\\?B@H?FCF?F?DPh@eC@o@@?fATILKJEh@?t@vA"
+  },
+  {
+   "dasher_id": "dasher-0009",
+   "order_id": "order-000011",
+   "kind": "dropoff",
+   "start_time": 225.33271402027282,
+   "end_time": 1773.249619399568,
+   "distance_m": 15479.169053792953,
+   "polyline": "cnseGvgiaPu@wAi@?KDMJUH?gAn@AdCAQi@?E?GBG?GAI?CZ]mAcDs@eBWo@Uw@Ke@CWAMGs@?c@CgCEiD?O@wADcD?cA?UAkBAcDAaD?g@AMDgAA_B?Y?AAgAAmBA_@?mA?QA_@?Q?{CAo@?iCCsG?Q?QCyOCmJ?Y?e@AoIE_GAsE?O?Q?mG?Y?aK@_A@eE?W?}F?sE@aA?O?]@S?gO@gB?S?U@uR@O?aR?cB@{GBoG?eF@[BYFYFSFOHOHO\\k@bAaBPUVa@W]oAmBeA_B{A{B{BeDs@eAyBqDWa@s@mAsA{Ba@q@sBmDcA_BuAuBmAoBSa@KQQYWc@uAmBUY[]_@]k@c@g@[OGWIYGMCKCMAOCK?I?KAO?M?O??]?aA?SCSEQYk@SY]e@KMyBeDKKMS{CiEOQMQqAiByEwGaCkDw@cAU_@]g@QUMOy@eAuDmEe@k@QSo@u@eCwCcHoIMQGEW[IIMOi@o@oA_B_CoCi@e@YQ[Ma@GUCUAM?M@G?M@aAPc@As@EQESISI]QOG}@yAIO_@o@a@s@}@}AGMIMuA_CEKIMuA{BIQIKyAiCIMIOyAeCKOIMcBwCcBwCIMIMwAeCCCGKIOc@u@u@qAIOKOKSg@w@k@aAEEGMa@q@OYU_@IOMUOSOYOY[e@uAaC[i@KQkCwEKO}BaEGOMQcBwC{DcHGKIOIQOUmBgDKOsBsDIMMWOSKS]o@eBwCIQKOS]}AmCWc@OYcAcBWc@GMg@w@ISKMKQOU[k@Wc@]m@GKIMEIKOMSEGCGCQCG]m@IMAEIKIOQKWc@EIQY@_@?Q?{A@a@?U@uB?S?O?_A@sA?gD?cA@W?S?aA?[@q@?u@?K@kA?W?S?o@@qA@sB?C@g@?Q?U?W@mA?I?q@?Q?U@qA?U?U?cA@_A@wA?u@?U?S@oA?wC@[?S?S?SDuH?C?C@E?E@C@C?G?cA@yC?Y@_@?W@[D[D[F]F[Lm@DSDc@VoA\\eBFUJc@S]KOe@w@w@qAOUOWQYCCEAC?E?AB?AIMS[AEy@sAQYQYOW]g@KSIO_@m@GIEKo@aAMSYe@MQOUMUW_@MSEICCEIIKIO[e@??OUU_@Ua@AAYa@Yc@Ua@CCWa@e@u@IOKQU[GKYe@AAc@q@i@y@CAe@w@[e@AA@E?EACAAOWIMKSYc@Q[S]CACAC?C@S_@EGKQKO_@k@k@}@[g@U]NUjAaBXc@T]@A@A?C@A?E?A@C?EAA?C?EACCCwBkDMSMSwBmDAACCA?CAC?C??k@?g@@S@kD@y@?a@@c@?}@?U@yB?mA@MAI?GAG?IAIAGAEMQYg@g@u@KSGQGSIQwA}BIOGIEICKEMAGCIAEAEAE?ECKACCQ?CAIAMMq@EY?CAE?AE_@??e@mDAGAIAICIEOGQEKMYCEGMGIS[_@k@CEAACGEKGOAAEKS]KKIGCEKOGKk@}@e@w@u@kAQYKQHO@C\\g@`AwALQESCGISIMkE_HIOIMeFcIMSIKs@kAsCmE]g@IOKOe@y@Wa@[g@iCcEIMKQgB{C{BgDIOKQeFcIIOIO]g@wBgDOUq@gAYc@KOeAiB"
+  },
+  {
+   "dasher_id": "dasher-0034",
+   "order_id": "order-000012",
+   "kind": "pickup",
+   "start_time": 65.09200290348204,
+   "end_time": 240.04779046680602,
+   "distance_m": 1749.5578756332397,
+   "polyline": "wpweGphe`PqETo@F_@@aADg@BcBHg@BS@M?I@W@}BNO@O?SBy@D_@BuBJG?K@C?E?U@K@oBHe@BgADWB?MEeBAk@?IAw@?QAy@?eACaC?SCwECmFEuE?WM@C?gCHC?M@O?E?yFPM?@Q?G?U?o@Eo@Ou@CUAUCWCuCAmF?U"
+  },
+  {
+   "dasher_id": "dasher-0034",
+   "order_id": "order-000012",
+   "kind": "dropoff",
+   "start_time": 240.04779046680602,
+   "end_time": 1219.419474350473,
+   "distance_m": 9793.71683883667,
+   "polyline": "wiyeGvrc`PiEF]@M@CwD?s@S?I?I@i@HOD_Ab@YHS?i@DyBAE?_A?q@CcA@oCA{A?U?QAm@@}AEuA@aAAkA?gBEiB@y@A_A?E?UCy@UkB_@c@?Q@G?G?KAK?E?UAe@@}AAc@AuB?aDGYAE?OAATInBEb@EZCNABCFU\\eAzAGJgBbCMPSVkAzAi@x@KLMPs@`AaCdDMPQRuBxC{@fA_@f@MPGHILMPoBjCo@~@CFgA|Aa@f@]b@CDGFITUCIAK?E?U@W?KBMDMHgALgANaAToBh@MBa@NUF[HgARQDA@e@NWHKFIDIDGJUFOFKDiA\\k@PKDqA^m@RKBE@cBh@WHUJOHYNID[PMHWV]ZGDGFsAjA_@`@KHKJ}CvCIHMLIFQTYZGJe@\\]f@Wb@KRKTS`@M^GPSp@Qr@c@fB}@rDAVK`@e@rBKLu@~CC^]vAOt@OXyAfGEPE`@m@lBc@vACFEJaAzCgA`D}A~EWv@CLCHu@zBGRADETCH?HAxA?R?`AA`@?R?f@?p@At@?N?~@?P?JOCG?_@?MAOAyCCcACYAO?_@?O?I?CBSLONCDCJCFCLEHCDCDG@CBG@G?G?c@?S?KAsAAiAAO?YDE?c@DQ?S?_@?oAE{BCiBCOAEhE?R?TCtCAtC?RA^?l@?jA?DAJALCLANGd@Ov@Sf@IVQd@MXCJEFQPC@MFaA^WHSJmBr@UJKD[LQFa@Nc@PMDs@Xa@NMFQFc@Py@Zc@Ps@VIDGBg@PUJa@N]LMDDV@B?@Jn@?D@?DFIPA@ABGJuAxBCBC@A?A@kF?I?O?Q??^?^@t@?V@xA@^IP?lB@^?d@?`@?pA@`D?bI?pD?~B@hC?vC?fA@lC?D?dA?R?d@?p@?R?LQ?[J_@JC@SD]J]L?tA?T?TI??R?nB?fB?VAP?h@CzDAn@?RgA@_BLsAVwAl@qAv@e@f@}@hAu@vACHm@|ASr@M`@Wl@o@rAu@~AERMf@Od@KXOZ[j@CNMLSRYNQFSD_CC[?UH[PMFKBIBkBEgGAiACaA?iA?AdA?b@?p@?j@Ch@AZa@CqACeA@CTc@rBOz@ALCvBChA?TUAoA?"
+  },
+  {
+   "dasher_id": "dasher-0017",
+   "order_id": "order-000013",
+   "kind": "pickup",
+   "start_time": 65.09200290348204,
+   "end_time": 118.65333336498412,
+   "distance_m": 535.6133046150208,
+   "polyline": "uh~eGhib`Pn@e@N`@\\Wh@c@TOFIHIFMFQDW@CBW?YAg@A_A?M?_@?A?[@C@S?GFa@HSHSJQHMNONI??NEPE\\C|@AL?ZA?[AoA?MAiB?c@AO"
+  },
+  {
+   "dasher_id": "dasher-0017",
+   "order_id": "order-000013",
+   "kind": "dropoff",
+   "start_time": 118.65333336498412,
+   "end_time": 1801.880670081636,
+   "distance_m": 16832.27336716652,
+   "polyline": "uz}eGrna`PY@?N?`@@bB@fB?X@VDlDB`ABtABxA?^@|B@R@jAFxFBn@?\\DxE@ZBtF@HF\\?V?T?R?|@?D@l@?b@?V@l@?VM`@HzK@~A?^@b@BpABnABr@Bj@@JFP?H@N?b@@h@@\\Ez@HV?T@v@?\\I\\?N?`@B`ABl@@\\DX@bA@z@?R?\\A^A^?DC^UFOFKDiA\\k@PKDqA^m@RKBE@cBh@WHUJOHYNID[PMHWV]ZGDGFsAjA_@`@KHKJ}CvCIHMLIFQTYZGJe@\\]f@Wb@KRKTS`@M^GPSp@Qr@c@fB}@rDAVK`@e@rBKLu@~CC^]vAOt@OXyAfGEPE`@m@lBc@vAFP@D|@pCZjAPp@Pr@@PHh@f@dDBN`@hCLx@BRV|A@RA~A?J?`@?RAfBAhC?N?X?nAEtD?J?R?vB?HD^?Fb@jDBRNhA?B@P@RFdBDhB?N@RJ|EFbD?`@@T@T?x@BT?@@PBNDLBFRr@l@nAJXFJDLn@zAbDrHHPBFJVP^Vd@X^FLJL`@r@LRj@x@@BHJOX[j@eAbCq@|AKTZRr@f@RTJJb@b@HHBDJLbAfAHHLNn@r@~@~@z@bAr@t@HJX\\JLJPb@r@r@dAf@x@PT`@r@l@`ALRJN~@vAJPLRLTt@jADF@BRZ@DB@b@v@HJHNh@x@n@bAj@|@FJJPHJ@@PZDFX`@?@@@JNLRHNLPLRz@vAXd@JPFHBDJN?@Z`@NV`@n@HNLRJPXd@JNt@lAR^~@xAb@t@HNNRT^LR@?JPZf@j@x@JP@BzA`CLNJPPXt@jAd@v@j@|@FJJNBD@PFPVn@?BFJHR@@BBp@fAHJDJDFFLBHDNDNBF@LLt@Fh@BL?HDFBFBFNlA@D?D?BBXBh@@V@B?DBHBNDPHVDLDJVf@JPbAzAPXBDFNFPHRJRRZ@B@Bp@hABBBDFDFBF@BBDDNRLRvAtBZj@Xd@LRb@t@HPLPb@r@HLLPNVNTb@l@?BDFNXNVHLlBrCPZHNJLDHHNFJJRPRDJNRlArBRXNVJRNRPVMXW`@m@z@]f@ILILCDc@l@AB]d@e@n@IJHP|AzBPX~AlCPXBDBDHJHL@BZf@V^PXJPt@lAJPPVFHLRFJ\\h@JNDFDFVb@LRJNZf@\\h@Xd@n@bAFHBDR\\LRJPHLj@|@v@nAJPHLPTPVHNJPPVLRKNKRs@pBX`@T^T\\NTHPKPKRCFCHCHAFEXERIb@GXq@tDe@tBETGXCNCNAPCLAPANAPAT?VAV@R?P@b@BjADfA?H@B@B@BBD?B?BEtH?R?R?RAZ?vCAnA?R?T?t@AvAA~@?bA?T?TApA?T?P?p@?HAlA?V?T?PAf@?BArBApA?n@?R?VAjA?J?t@Ap@?Z?`A?RAV?bA?fDArA?~@?N?RAtB?TA`@?zA?PA^IPAJAb@?VDb@B\\CJB^DZ?RAv@?|BARA|H?\\?\\AdD?~@ArB?R?RArAApGA~A?R?RCjK?N?B?T?b@?PAT?hAAfGCv@AXAN?N?N?T?RAR@V?X@\\@^BZ?`D?T?HERAh@?JAT?PAPARHLNTd@n@LHf@v@bJ~Mz@rAhEnGZd@|AzBZb@RZ\\d@tBxC`@n@V`@h@r@NVFFzA|Bv@jAp@hAh@|@LXDLDTDb@?n@?X?vA?jA?N?lG?F?V@R?xD?zC?L?D?D?L@xE?pCAfB?XG^ElB?P?r@?V@TFhDG|JAtB?VAT?P?RCrC?jDAfB?\\?R?pA?RA|@?dB?R?j@AfC?P?N?t@CnD?P?j@?R?zD?dGAR?R?~CAT?\\AxJ?rA?vB@vF?P?VEh@E`E?tD?zH@vH@|@?vC?T?h@?T@tC?|ABv\\?T?Z@`GM?w@?O?E?IBCDAH?F?T?JCJCDGBMHIDGFCDEJELGVCP?FM?G?G?IEIAEAE?G?KBIDIFONEDMBK@KAS??V?x@?f@CdCL?Hh@RbAGDDx@@L@t@@p@LGLM"
+  },
+  {
+   "dasher_id": "dasher-0024",
+   "order_id": "order-000014",
+   "kind": "pickup",
+   "start_time": 74.25845235389865,
+   "end_time": 222.89479998153843,
+   "distance_m": 1486.3634762763977,
+   "polyline": "k``fGpei`P@_A?U@O}@AO?QAK?w@AGMSa@MWCKCECUG@G?G?c@?S?KAsAAiAAO?YDE?c@DQ?S?_@?oAE{BCiBCOA?O@yAOAIAeCEiCEK?oCE?SD}AASAGCA{@A]AGEGIIAe@A@o@@k@?m@@c@?UK?oACG?I??a@?W?_@?K?_@@[?[?s@K?u@Ao@I[WmAuAKK@I?GBkA?G?G?_@@M"
+  },
+  {
+   "dasher_id": "dasher-0024",
+   "order_id": "order-000014",
+   "kind": "dropoff",
+   "start_time": 222.89479998153843,
+   "end_time": 2130.813040814821,
+   "distance_m": 19079.182408332825,
+   "polyline": "a{afGh~g`PAL?^?F?FCjA?FAHJJlAtAZVn@Ht@@J??r@?ZAZ?^?J?^?V?`@IHQHc@TIBUNQJMH[d@T\\HJJTXl@d@tAJXJ^HTLd@d@bBHTBLDJp@`CJ\\SJMLEDGLCP?P?~@Ar@At@AV?NClEGpJAT?^?\\BR@LFZ@BFRFPBJr@fAvArBhBjCr@dAJPzCjEr@hAJJHPdEdGJNJNpEtGHNLNxAtBjBlCd@t@JLHNj@bADVAXCZCf@@`@H\\DNDDLPLHfC`AXD\\LTT`@h@l@|@~A~BBDBBT`@Vb@Zd@Zf@PVNXb@v@RZ@B@BDDJNBBJJjAzBxBjDt@lA`@t@|DjGNX`CfELVHNjApBHPHNTh@FTHXDXDn@?d@?|@@\\D\\F\\J^JR^v@HRHLbFfIHLJPbFdILLHN`@p@rArBLRFLV`@V`@Xb@NTHNJNt@lAdA~AhBtCHPJLp@fAxA|BtA~BJNJNb@n@RZV`@tCtEHNHPhBnCHNJNrAtBHLRZf@v@r@hAHLHLZh@\\f@P\\x@nALRpArBHPJLhAhBBDp@fAV`@LRHJn@dALRDFDFDHn@bAHNJNv@nAPXd@t@h@z@RZ@@BFFF\\l@HJHLJRr@jAJLLTBDBDBFFFLRLPhAfB\\j@HLHRV`@HN\\d@PTNV@@NVb@r@DDDHDFBF@DBJ@@@H@F@J?F?R?\\?^?XArB?x@Aj@?TAjCAhC?V?XChD?hBAR?RA`B?vC?JAZ?b@?hAAfA?z@AtA?J?RA`FAxAAV?RAdI?H?b@?l@AhB?D?pA?F?HAR?`FAh@?F?^?vBAr@Ab@AZEv@E`B?J?FAn@Ap@Cf@C`@E`@Gf@G\\K\\GVUv@Sz@Q|@G`@Gh@Gt@El@ARCz@?r@@v@HfKB~@@fADlBFvADpAFjBRjDNvBNxBZtDZdEZtEDh@Bn@BrEDnDBnD@fA?L@V?R@fA@pB@hAAx@Av@EjBItAIt@Gt@El@Al@c@vCKf@I\\Ij@YhBOfAOz@y@tEWnAG`@Ib@Ib@Gb@Mv@i@xDERc@vCEb@Gd@G`@Ed@Cd@Cd@Cb@A\\?RAV?\\?xE?vEAj@?f@CnEAlA?tA?h@?b@AzA?XCjGA`C?j@Ad@An@?b@AhAAj@ArC?FAT?X?^?J?d@AfC?V?N?L?v@?b@?D?F?F@dC@lB?L@|@?d@?p@FvH?j@@h@?v@@xA@dC@lD?f@?R@L?N@ZBd@@d@Dz@Br@Bf@@p@@B?F@D?D@D@D@F@J?V?L?`@?VAX?L?J?J?LAP?L?JA\\ANAP?PALATAPAL?JATANAJALALALAJCRARCPANALCRETE\\ANCJE\\CLAJCLCPCJAHGVCJCDCJCDAFMd@EJCFAJCFEPCLENAJCHGRg@dBELKVGR[z@{@nBKRGLIPs@rAY`@OTq@`A]f@SXC@MNWXQRaBjBwAfBEDYZo@v@MNUVg@l@Y\\ORcAnAoAzAwA`BWXy@dAmB~BMPIJKNQV_@`@IJQRKLc@f@q@v@MP}@hAe@j@MPMNk@r@WXUZ}@hAEHEDGHe@r@_@j@_@h@eAfBs@pAwBlEOXqAbC}A|CQ^KRe@`AIPs@vA[n@Q^e@|@w@zAw@~AOXS`@_@l@SPUJKBWBUAa@QSG]Km@GWEe@GQCUEc@Ie@G]A[?_BDoFXK@{DPwBJM@I?kCNk@BQ@qBH{Nr@gADo@@u@?a@?S?UAoBCw@A_BAgCCQ?o@Ai@@WBO?K@KBG@OFKBQHE@iAn@q@HE?KEIIOU]aA]aA_@_AaAiCWs@IUQg@e@oAEI_@aAaAaCe@mAkA{CYw@cAgCQg@MYe@qAM[IQCIyAwDCIiAsCGSGOy@qBGMK[M]ACc@mAQ_@ISm@}AWs@e@iAi@uAUm@}@_Ca@eAM[]y@Wm@e@kAc@gBEc@G@E?G@OAg@?UAK?G?E?IAI?G?cBAyF@gF?]?Y?W?K?O?O?O?c@?O?O?_G?cE?gA?K?yC?m@?k@?qE@]?U@{@E[Eg@A_B?Q?AoC?wB?k@?YEg@Io@G[GQGQISM][e@[a@_@WYMYMWEg@E]A[BYFa@NCKEa@Mk@Kc@"
+  },
+  {
+   "dasher_id": "dasher-0032",
+   "order_id": "order-000015",
+   "kind": "pickup",
+   "start_time": 74.25845235389865,
+   "end_time": 359.9593579630295,
+   "distance_m": 2857.0090560913086,
+   "polyline": "{c|eGpdhaPs@?A?c@?I@E@m@AI@EBGBGDEBEFQPCIIUGQAICIE[E[A]A_@?gA?]T@xFHT?fC@`BBfB?hA?z@@j@@pA@T?lA@Z?tC@`@?t@@b@?J?r@@nDA\\?z@@N?L?V?h@?p@@vA?X?d@NN@fAD`BBpA@T?N?~B@dA?bAB@?p@?j@@p@@nA?lIH`BDP?^@N?tG@nABN@L@j@?zCH^MnCBJADADCHEFG?[A_CJ?T?@oA?UJ?r@@F?dA@fABt@?v@@AT?NAJ?rA?L?L"
+  },
+  {
+   "dasher_id": "dasher-0032",
+   "order_id": "order-000015",
+   "kind": "dropoff",
+   "start_time": 359.9593579630295,
+   "end_time": 925.0299218515793,
+   "distance_m": 5650.705638885498,
+   "polyline": "ccxeGx|gaPm@GEM?}A?Y?Uu@?gACeAAG?s@AK?WAM?G}C?WGeA?cA?u@AgD?e@?[?I?w@AqB?g@?k@?e@?]@Y@UBQDQQKEAm@WQIKCMEYA[Ag@?S?iA?w@?KAu@?]?IAs@A[@S@QDKDEBOJWVQTKOCEKMIM_@o@y@BUAQ??iA?WGsT?Y?wC@w@A}D?kB?[?aO?W]?M?cA?M?_@?E@K?k@Ai@?]@cAAK?s@?O?SCOEIGCCeAsAc@e@u@_AQQQOWMQISEQCwCUBSBw@FqB@_@@S@OBy@@U?QAQGs@Ik@COOBYDqBAQ@ASG{@Cc@?a@AWE_@M{@G]]yBIk@EaA@s@MEM@iB@cACO_CMgBEUk@?_@G_AQuB]QEIAW?cCAQ?sC@M?Q?w@Ao@?c@?O?S?yC@M?O?gD?K?Q?kC@OAKCOIUUCAIMKKGJs@nAEDILOP{@r@MN?@EBKH}@l@_@X]V]R_@PUHQDa@HS@qAHqDT]@UBWDQDSLYR[XSVYXQLULWJODq@VmAd@e@Rc@XCOACGQAMEO}@y@iAcAIGgA_Ak@w@IMQ_@K]ACAO?Q?QDUDQJYJ[DS@Q@a@?q@A_@AsBBWD@P?r@Ap@?d@APAv@?b@A?M?WAg@Aw@GyE?_@?IBGDGhByBDCFEBAJCD?"
+  },
+  {
+   "dasher_id": "dasher-0006",
+   "order_id": "order-000016",
+   "kind": "pickup",
+   "start_time": 79.42908710683668,
+   "end_time": 323.58737816060864,
+   "distance_m": 2441.5829105377197,
+   "polyline": "_c|eGpb}`P?a@?Y@kE?w@BuC@cC?{@[RO?e@@i@@m@?I?SCE?EAU?CACCAAIAg@GEAM?I@I@G@C@A?CDs@CK?KAIAGCGAGC??EEECEEGNCDGLYn@[bAQMSEaB?]?uAK{@?iA?w@Dk@De@Fc@HUJWPKJo@v@W`@QZY`@?@o@z@EHIJKLW^c@l@ED?@a@h@KLUZe@n@]d@MKA?_@[GEMGQISESAS?W@QDI?YJa@RIDEFEHCFa@nBCHEJEFGJKPC@G?Q?GYSe@EI}@sBMWa@}@_@_AOYCE?AGIWOYQe@W]UQQMMKKKOS[Sa@Oa@Ma@G]EWCSE_@Ce@?u@@_AAo@IyAGc@Gi@JA\\GREZOl@k@dAaALMDEDKVe@DXBNFTFNLLRPLHLH^R@@^JZDJ@`@@J?"
+  },
+  {
+   "dasher_id": "dasher-0006",
+   "order_id": "order-000016",
+   "kind": "dropoff",
+   "start_time": 323.58737816060864,
+   "end_time": 1267.7039950176604,
+   "distance_m": 9441.166168570518,
+   "polyline": "}_~eG|c|`PK?a@AKA[E_@KAA_@SMIMISQMMGOGUCOEYDS@y@?[?y@@gA?c@@{@AWAQGm@EYCYCe@Cc@?[?c@@UFeA?G@s@?K@q@@g@@g@?S@eBBgBEw@AKASGw@Ag@Am@?KBw@@g@?I?I?YF?nID`@AP@FC\\EPCSyAEa@_@}C]yCOcAUgBGm@Ec@Ac@?e@@[BUDSDUJUFMLOJKNG\\I~@Ob@Gd@GF?nAOz@MPCDCVGd@QRIVI\\KF?XEd@?Z?R?V?~@?N??S?E?Y@e@@a@Be@D_@B_@D_@@GBQBQDUDUHUFUJUJSLSPYNQTW@APQTONKJE\\QXGVGVGTARCRADAb@?\\?xD?D?t@?D?LFV?F?D@HBFDFFDJJJN@LAFEFILCNEFA\\Ed@CRGB?Z?N?N?rB@r@?L?H?\\?r@?nA?hA?j@?\\?n@??O@Q\\?BA?C?E@e@PKNA?GE}@?ECw@?GAUAKNED?xB@N?L?z@?nA?J?L?zEBB?N??Q?E?oB@aA?U?S?oA@aD?G?S?S?E@U?oD?w@?a@JOBIDMN_@J]JUJMLOPK\\IN?L??SBoDL?l@?V?T?X?BAL?N?@eD?]LJ|@A\\?z@A`@?j@?d@?H?N?H?\\?L?@?V?F?|@ABAHAHo@D[BU?Cr@_At@aAJMJOp@{@v@eAFIPUp@{@t@aAJOJMr@_At@_AHMLO`AoAZ_@T[RWHE@C@A@G@C@G?G?K?QEmA?sCAmI?[?U?g@AwAR?bC?jBAzC???H?@?@?@A?C@C?iC?cB?OJ?tB?b@?F?N?x@AR@^JLBDUJw@Ru@\\eABGTo@HYBIZeAZcARo@Lg@BW?Y?ULA^INQJKBCJMNQb@o@vAoB`AiAb@c@fA_AbAq@PKHE`@Un@[~@]JELCt@SDAPG`ASHALAh@I|J}@j@IZK^i@Re@JULJp@`@^VfAv@lFrDhChBj@^rCtBZTZRz@l@dAp@PLFJBDB@DD^PJFJDHDHBHDH@JDZFXDTBT@RBT@R?P?T?\\?VAJ?V?`A@P?t@ApA?^?H?`@AL?T?b@?N?n@?rA?L@\\?lB?|@Bz@BlA?v@?Z@V@RBf@Pf@ZVP`@V~A`ABBr@d@|@l@XRXT\\VFFd@`@`Ar@hAt@LFz@p@`C`BB@xDvBDDVNbBfAhG|DPJ?q@?a@?}@Go@@y@@_@[?y@@GP_@RI?Q?S?QGk@]H[BU"
+  },
+  {
+   "dasher_id": "dasher-0000",
+   "order_id": "order-000017",
+   "kind": "pickup",
+   "start_time": 90.47132170398139,
+   "end_time": 309.1030506392231,
+   "distance_m": 2186.317289352417,
+   "polyline": "u{ueGv_eaPUGUCU@SDOHIHKJyBrBy@x@i@`@]NOBSD]Fo@?K?gA@E?SA?O?yA?iC?{@?kCAiC?sA?_@AwC?O?y@CoC?a@?_HA}G?w@@cDAo@?U?S?q@?g@?sB?iB?iBAi@@_@B}@?M?OEyA?[AW?[?U?y@?Q@UBYDWHYDMDMJYLYDKHSPk@_D@i@@m@?a@?Af@?ZAz@At@Cr@Gl@Gh@Il@Kn@Mj@Kd@m@pBoB|G"
+  },
+  {
+   "dasher_id": "dasher-0000",
+   "order_id": "order-000017",
+   "kind": "dropoff",
+   "start_time": 309.1030506392231,
+   "end_time": 2241.654029252123,
+   "distance_m": 19325.509786128998,
+   "polyline": "_|veGvccaPu@tB_BjEi@|AuAzDkAfDWp@o@dBk@`Bg@rAiAjDg@fB_@rAm@bCo@|Cu@~DG^Kr@QfAe@~CQ~AUvBC\\E`@G|@Ed@Cf@CVAXCd@El@Cx@AVAXCh@An@CtACj@?XA`@?f@?b@AX?l@@`BHrVIjCKhBMjBg@`FOtAKbB?PAPBp@`@BvD@h@@BWBW@U_AcJOgBGg@Gq@Aa@C}@EeDGwDCgACgA?oBAuAAqJ?uAH}DB}@NqDHmALqBHgABQ@QJkAN}AJeANiAN}@Fg@V{AJk@RkAp@aD\\{AZqAXeAt@gChAkDpB}F^aA~@iC\\eAZw@^gAVo@n@kB|@iCXw@FMBITo@hBkF`@sAdBsFlAyDl@mB|@sCfAiDt@wBlA_DbAeChC_GhAwCfAqC~DoKdByErC_IlCoH|CcJ~EeO|AoE\\cA`@iApCeH~@}BbAaCdAmC`AeC^cARm@Po@T}@T}@R{@PcANcAJy@HaAFw@HmADmAF{DA}AGsDM}DIiDQqHYuLYoLEaBGgBKeFIsCK{EIiCCiCAkDBiCHkFDoCHsHBuBFiF?OFsE@_BBqCByAPkNJgJDuD@u@BoA?e@@M@wBH{FH}H@i@DoCB_B@qABkBFeEF{CByA@yAB}@@cAD}DFoEDkBFcF@{A?}@E{BGoDEaAGeAMuAOmBQ_BiAiHo@yDw@sEU{AKk@Ik@c@gCqDgTa@{BQcAu@yESiA{DqUgAmGMw@uA_HsCuM_AcE}BmKgA}EAGQw@m@kCu@iDg@sBGUuAqFQ{@Mg@Q}@M}@Ga@K_AMeBOiDEyBIuEGcDKqFUmKIyDCwA?[A[FyG@kDDoC^eIHaCB_AHsBAm@a@CcCKYC_@Cm@Ay@Km@MiAe@eAy@eAkAw@mAm@{AKc@ESG[EW?AKq@IgAG_A?MAu@?cB@kI?yA?I?E?g@@Y?[?{AFwH@iB?A?[?a@BqH@cC@oE@gC?cA@q@?a@[?O?W@a@?Q?]AGCWM][OOMQWYIKUUSWKMGGsA_B_@e@WYQYKYES[}A_@{A[gAK_@MFE@EBq@TGBODgBh@gBh@o@Ly@Fg@@I?K?K?mB?oAAeAAI?QA]AUAoDa@IAKAUCM?_@?g@@K@QBE@C?M@KBODG@E@SDA?OFsAj@kChAODGBA@YH]FI@A?iAVQFWLIFCBQRCBGLGPMd@CLCd@@j@@R@LBf@JtADh@Bd@NtB@PZhE@P?PAb@Eb@Gj@Id@Uz@K^Qd@Wl@cAlCk@vAEJCFeArCKVYz@MRCBPLtBxAFFJLZb@jArAxCrDnAxALJvC`B"
+  },
+  {
+   "dasher_id": "dasher-0010",
+   "order_id": "order-000018",
+   "kind": "pickup",
+   "start_time": 90.47132170398139,
+   "end_time": 173.2923223753681,
+   "distance_m": 828.2100067138672,
+   "polyline": "cexeGh}}`Pt@Of@GHEFIsHCC?I?M?sF?_D?uA?[?[?e@?eD?_D?O?Q?{AA"
+  },
+  {
+   "dasher_id": "dasher-0010",
+   "order_id": "order-000018",
+   "kind": "dropoff",
+   "start_time": 173.2923223753681,
+   "end_time": 1459.4523366709461,
+   "distance_m": 12861.60014295578,
+   "polyline": "olyeGz{}`PcI@kB?u@?w@??UAqDAo@Ea@YiC]{BAOCc@@_B?W?W@yA@sBAyB@s@@kC@sBCa@@_@@ABQLg@Tw@Rg@BQDWBm@B_@AsE?{EAW?UC[Kq@Ws@Qi@E_@Ec@?U?U?EB{L?Y?]?sC?Q@gA?gD@_@iEoG{@sAcJ_Ng@w@CQc@o@EMEOEOAQ?g@@WA_@CS?I?U?aD@]@g@@S?q@?S?S?yA?MAICe@@gG?iA@U?Q?c@?U?C?OBkK?SN?D?L??S@E@GDMFM|AiBDGLM?gA@k@@wD?S@sCAc@C]E]Ia@Ww@EKCEAQz@A`@?j@?d@?H?N?H?\\?L?@?V?F?|@ABAHAHo@D[BU?Cr@_At@aAJMJOp@{@v@eAFIPUp@{@t@aAJOJMr@_At@_AHMLO`AoAZ_@T[RWHE@C@A@G@C@G?G?K?QEmA?sCAmI?[?U?g@AwA?mE?i@?MT?rDAL??M@wO?E?W?S?E?}C?gB?GAU@U?E?aBAcD?C?SR?dA?RAXA~@?N?T?dAEl@Mj@[fAs@b@]JGr@m@PMb@[x@k@POd@e@FEZUFCh@c@HE\\SZW@A^_@@AXSVOXSzAeAlA_AROt@m@`@[FELIp@m@h@c@Ig@?CAI?I?A?K?I?y@?O@mA?Y@QB{F@aE@aC?Q?SBmGDM@aA?Q@U?o@?O?K@mB@qB@qBDwAB}@@S@UBUBQH}@J{@VsBDYXeBr@{DBQBQVuA\\sBRoAH_@^{BBGXeBDYDUNw@\\kARm@HUFOFMR[jAqBLWJYDMFOFQFYFS@IDGDIDGFKFEHIFEHCNKHKHKhAe@t@Yn@]\\WxB}AtByAb@_@bBaBlAgBh@w@t@uAHMNWNYfAuBd@}@|@mBtBiEXg@r@sAz@w@XWl@[b@Op@Ol@I\\I`@M^Q\\_@Zi@Pm@Hw@@w@Gu@Oq@Wm@_@i@_@i@Ym@So@Ku@U{CGcDKqFUmKIyDCwA?[A[CsCGwF?mCAwU?uBAe\\?wEAoj@C{CCqBIyEIsEuBe|@?OOiGOwFEmBGsBE}CImFE_CGmEEyC"
+  },
+  {
+   "dasher_id": "dasher-0003",
+   "order_id": "order-000019",
+   "kind": "pickup",
+   "start_time": 90.47132170398139,
+   "end_time": 182.91177876193427,
+   "distance_m": 924.4045705795288,
+   "polyline": "s{|eGpbq`Px@nALRpArBHPJLhAhBBDp@fAV`@LRHJn@dALRDFDFDHn@bAHNJNv@nAPXd@t@h@z@RZ@@BFFF\\l@HJHLIRCBc@l@c@l@?B_@f@KNKNa@h@CDU\\CBg@r@CBGLHNj@~@x@pAV^R\\DH"
+  },
+  {
+   "dasher_id": "dasher-0003",
+   "order_id": "order-000019",
+   "kind": "dropoff",
+   "start_time": 182.91177876193427,
+   "end_time": 1315.7025617619267,
+   "distance_m": 11327.907829999924,
+   "polyline": "og|eGnur`PLRBBBFBLBJ??@N?vA??Ad@?l@AbA?R?RA`A?vAA`B?PArA?VL?B?J?j@@|@?@??@D@B?B?B@F?N?N?D@V@R?J?R@xA@L?f@FD@~@?VC?XChD?hBAR?RA`B?vC?JAZ?b@?hAAfA?z@AtA?J?RA`FAxAAV?RAdI?H?b@?l@AhB?D?pA?F?HAR?`FAh@?F?^?vBAr@Ab@AZEv@E`B?J?FAn@Ap@Cf@C`@E`@Gf@G\\K\\GVUv@Sz@Q|@G`@Gh@Gt@El@ARCz@?r@@v@HfKB~@@fADlBFvADpAFjBRjDNvBNxBZtDZdEZtEDh@Bn@BrEDnDBnD@fA?L@V?R@fA@pB@hAAx@Av@EjBItAIt@Gt@El@Al@c@vCKf@I\\Ij@YhBOfAOz@y@tEWnAG`@Ib@Ib@Gb@Mv@i@xDERc@vCEb@Gd@G`@Ed@Cd@Cd@Cb@A\\?RAV?\\?xE?vEAj@?f@CnEAlA?tA?h@?b@AzA?XCjGA`C?j@Ad@An@?b@AhAAj@ArC?FAT?X?^?J?d@AfC?V?N?L?v@?b@?D?F?F@dC@lB?L@|@?d@?p@FvH?j@@h@?v@@xA@dC@lD?f@?R@L?N@ZBd@@d@Dz@Br@Bf@@p@@B?F@D?D@D@D@F@J?V?L?`@?VAX?L?J?J?LAP?L?JA\\ANAP?PALATAPAL?JATANAJALALALAJCRARCPANALCRETE\\ANCJE\\CLAJCLCPCJAHGVCJCDCJCDAFMd@EJCFAJCFEPCLENAJCHGRg@dBELKVGR[z@{@nBKRGLIPs@rAY`@OTq@`A]f@SXC@MNWXQRaBjBwAfBEDYZo@v@MNUVg@l@Y\\ORcAnAoAzAwA`BWXy@dAmB~BMPIJKNQV_@`@IJQRKLc@f@q@v@MP}@hAe@j@MPMNk@r@WXUZ}@hAEHEDGHe@r@_@j@_@h@eAfBs@pAwBlEOXqAbC}A|CQ^KRe@`AIPs@vA[n@Q^e@|@w@zAw@~AOXS`@_@l@q@jAMTKT]j@s@jAw@lACB?@A@?@?@A@?@?B@@?DOVCDSZSZ_@n@MPMRMPC@C?C???A@A??@U^s@hAk@|@_@j@QX[b@?BA@?BA@?BAB?D?Bi@z@U\\_@l@ILEBC@EBEBCDCB{@tAOVCBA@AB?@AB?BAB?@AB?FILq@dAk@|@QTCFGJODA@C@A@ABC@MTYf@w@nA]j@MP]h@_@j@KRGFAB?BA@AB?@?@AB?@AHGHQZsArBMHA?CBA@A@CBKRc@n@OTMSa@k@SYQSIKKGCCgAq@QKMGo@[q@_@MIUMw@a@_@KaBY_ASOCaCg@OCOCy@Q_BYkDe@y@M[Ei@G_AKa@GiAMGAs@GKAs@GOACPCJEXETCJADMn@AHMn@Ox@Ov@Ov@ALCJGXKf@Ib@G`@ENWxAQx@ENOl@Ql@K\\M\\INONOTGJILMROVQVo@|@SXIMwAuBQQG^St@GTCFY`@U^W^S\\[d@GH_@p@Vb@Va@"
+  },
+  {
+   "dasher_id": "dasher-0011",
+   "order_id": "order-000020",
+   "kind": "pickup",
+   "start_time": 110.78636345332689,
+   "end_time": 260.47772583430833,
+   "distance_m": 1496.9136238098145,
+   "polyline": "gc|eG|fcaPQEDP?P?b@@NBl@DX?b@?t@@R?t@?\\@~C?d@@xA?LAdE@l@?x@?jC?zD?fA?vA@|J?p@?rC?R?dB?fA?N?pCA|D?xG?~A]AkA?S?M@MBIDMNILA@Yh@QXKHKHQBM?e@?iBAMCOGMM"
+  },
+  {
+   "dasher_id": "dasher-0011",
+   "order_id": "order-000020",
+   "kind": "dropoff",
+   "start_time": 260.47772583430833,
+   "end_time": 687.6336539215429,
+   "distance_m": 4271.559280872345,
+   "polyline": "_r|eGfffaPLLNFLBhB@d@?L?PCJIJIPYXi@@AHMLOHELCLAR?jA?\\@?vD?fFAzD?tAAnFAzA?Pd@@rA?@?XBPBHBJD^R~@n@d@Z\\VRJNFNDT@r@?h@@d@?pA@L??R?b@?B?j@?J?PBRJTHNFHFDPFNBF?t@?R?F?|@@B?Z?^@H?J?f@ApAAB?XA@?p@Cn@?XAPAf@Aj@AL??P?bD?xA?X?f@?dA?f@AVL?V?h@?p@@vA?X?d@NN@fAD`BBpA@T?N?~B@dA?bAB@?p@?j@@p@@nA?lIH`BDP?^@N?tG@nABN@L@j@?zCH`BBlADP?V?nEPrBFx@BnCB`@BvD@h@@jA@n@Br@@bACd@ANA?X?z@?xA~CDL??ZAP?PIvDAp@Ez@APCVOpAIl@OpAATARAVCr@?b@@rBMCEAU@K?KFO?_@A"
+  },
+  {
+   "dasher_id": "dasher-0022",
+   "order_id": "order-000021",
+   "kind": "pickup",
+   "start_time": 110.78636345332689,
+   "end_time": 164.03203567927903,
+   "distance_m": 532.4567222595215,
+   "polyline": "u{weGrcq`PWhAG^Gb@OrAEZCVATEz@G~BA|AApBAjB?N?L?p@?T?PA`ADLClG?R"
+  },
+  {
+   "dasher_id": "dasher-0022",
+   "order_id": "order-000021",
+   "kind": "dropoff",
+   "start_time": 164.03203567927903,
+   "end_time": 558.4627013153416,
+   "distance_m": 3944.306656360626,
+   "polyline": "m~weG`lr`P?PA`CA`ECzFAP?XAlA?N?x@?H?J?@?H@H?Ba@\\YTe@^MJGDuAdAQLYR_CjBSNWRq@h@A?c@b@A@e@XOLk@^cAr@EBe@\\aDdCIHA?URu@h@GDUNg@TC@ODODe@Fa@BSA?`@?R?fA@pB?T?bA?R?V?h@@zB?lB?V?RAfG?rG?L?N?bB?hCAB?BA@A?A?I???{C?kB@cC?S?@vA?f@?T?Z@lI?rCG~A?H@RAB?DEJSVUZ[^aAnAMNILu@~@s@~@KLKNu@`Aq@z@QTGHw@dAq@z@KNKLu@`As@~@?BCTEZIn@I@C@}@@G?W?A?M?]?I?O?I?e@?k@?a@?{@@]?}@@MK?\\AdDO?M?C@Y?U?W?m@?M?CnD?RM?O?]HQJMNKLKTK\\O^ELCHKN?`@?v@?nDAT?D?RO?iA?C?SGKEGIEEEHMPMTGIKIOCeBAO?MBcC`@OBO@sB\\C@OB"
+  },
+  {
+   "dasher_id": "dasher-0026",
+   "order_id": "order-000022",
+   "kind": "pickup",
+   "start_time": 127.99620331389853,
+   "end_time": 469.58399187190486,
+   "distance_m": 3415.877885580063,
+   "polyline": "g{veGjeaaPAvQIz@Sf@YX_BrB]^Ua@Q]IIIE_A@UA?N?PGN?tB?b@?n@?B?\\?P?h@@R?`BHNAhA?jB?t@?dB?hA?V?xA?L?|@?XAhA?^Ed@Gf@QdAITK\\Ob@ITQd@]`AQj@[x@CDCJwA~DKTc@pAq@fB{AfEWr@[|@Sf@Yx@k@|ASf@CFITQd@QNSj@GN??CJCFGb@CRCPCXAXAZ?V@j@@f@@^@Z?RHP?p@?JAVE`@Kd@ITKVORUX]d@OPILURg@n@KJINIFQ\\MXCJK^EZ?DC^?n@?pA?V@R?R?Z?X@zD?Z?Z?N?bAMjAKb@GLWf@e@v@e@v@KNGJCDo@fAaA`BGJIPMXCJCREPCPATAX?\\?d@?j@?f@@pB?v@?H?Z?d@@fD?t@?bAEdA?V?tA?fA@~B?fB?X?R?V?X?x@ER?PAFADAFCBABA@CBC@G@KJE?m@AQAK?_@A"
+  },
+  {
+   "dasher_id": "dasher-0026",
+   "order_id": "order-000022",
+   "kind": "dropoff",
+   "start_time": 469.58399187190486,
+   "end_time": 678.6108448611017,
+   "distance_m": 2090.268529891968,
+   "polyline": "_txeG`fhaP^@J?P@l@@D?R?T?P@J??s@Nw@@IBE@GHGPGHAL?x@@N?H?HANATErBFx@BnCB`@BvD@h@@jA@n@Br@@bACd@ANATAf@AdB?L@T?L?jA@~A@|A?B?t@A\\?LIX?jA?j@?Z@\\AfA@`BBP?FLH?z@?TId@@\\@rADT?NDh@Jb@PXJTNj@`@JSFMPYTO@CTINAL?^ArB@hDDr@?fEBX@`@?H?r@?F?AV?LCb@`@bA"
+  },
+  {
+   "dasher_id": "dasher-0020",
+   "order_id": "order-000023",
+   "kind": "pickup",
+   "start_time": 127.99620331389853,
+   "end_time": 566.6322125302071,
+   "distance_m": 4386.360092163086,
+   "polyline": "{c|eGdk_aP@lD?f@?R@L?N@ZBd@@d@Dz@Br@Bf@@p@@B?F@D?D@D@D@F@J?V?L?`@?VAX?L?J?J?LAP?L?JA\\ANAP?PALATAPAL?JATANAJALALALAJCRARCPANALCRETE\\ANCJE\\CLAJCLCPCJAHGVCJCDCJCDAFMd@EJCFAJCFEPCLENAJCHGRg@dBELKVGR[z@{@nBKRGLIPs@rAY`@OTq@`A]f@SXC@MNWXQRaBjBwAfBEDYZo@v@MNUVg@l@Y\\ORcAnAoAzAwA`BWXy@dAmB~BMPIJKNQV_@`@IJQRKLc@f@q@v@MP}@hAe@j@MPMNk@r@WXNTFJJRJ\\BJFPFR@FLf@RrAL|@h@vDTbBJ`@HVJTVd@bAbB~@~AHTeBdAyDbCOHs@b@uBvAkBzAy@p@_Av@oAhAq@z@mA|B_C|E]v@OZNFBBZZXZHPP\\RlAFlB@RL|C@ZBRF^FPFRL^Td@FLFLFNNRFXBZN`BNvATbAPn@@DFPOJkC`BKFIDSLSPQXOVQ^IXi@vAaBrEITm@lBCl@ADD^FT@FnBnDHHHPN~@B\\DXN`@b@l@p@v@JL"
+  },
+  {
+   "dasher_id": "dasher-0020",
+   "order_id": "order-000023",
+   "kind": "dropoff",
+   "start_time": 566.6322125302071,
+   "end_time": 2518.9808088169807,
+   "distance_m": 19523.485962867737,
+   "polyline": "wm~eGplgaPKMq@w@c@m@Oa@EYC]O_AIQIIoBoDAGGUE_@@EBm@l@mBHU`BsEh@wAHYP_@NWPYRQRMHEJGjCaBNKGQAEQo@UcAOwAOaBC[GYEa@IOGOGMMUEKWSGSGQG_@CSA[M}CASGmBSmAQ]IQY[[[CCOGQGa@Uw@o@uC_CKKIQQa@Uw@CMGOp@mAt@}Ad@y@Te@`@u@f@cA^u@Zo@b@eALYzA{C`AoBLWr@yA`AkBrAiCx@{Ap@iA\\k@\\k@l@y@RYfAwAV[TYNSVY`@i@\\a@v@_AlAyAj@m@RWDEFGvAeBZ_@j@u@PSDIx@aAnA}AbC{Cx@aAJOBAX]p@w@JMLOHGLQd@m@`BkBt@}@JMNSTWHILQJMFGNSHIJMX_@@AZc@FKFGRY^m@h@}@Ti@HSXm@LWPg@^aAFO@EDMHWFQRq@FSH[FWDMBOBMDMBMBODQ@KBI@K?IBI@M@K@QFW@IBKBQBM@KBMD]BK@OD]DUBS@M@OBQ@SBS@K@M@M@M@K@O@U?K@M@Q@U@M?Q@Q@O@]?K?M@Q?M?K?K?M@Y?W?a@?M?W@U?I?K@I?I?I?OAYCgDGgGC_E?_AAeBAY?k@?SEaE?a@?a@Ac@?c@?y@?s@?G?k@?O?c@@eA?O?g@?I?O@_B?S@cA?oB@}@?K?]?S@G?S?i@@}C?iA?o@?wB?aC?Y?Y?W@kA?[?a@?S?a@?Y@kE?w@BuC@cC?{@?_@Ay@?yA@qD?eB?O@S?U?K@O?O@O@O@O@S@OBUBYBYBSBSF_@Fg@Ji@PmABWHo@TuAFg@NaAHq@Ns@ToAJk@Lo@^kBBO@GV_BHo@Jm@d@iCH_@Lg@ZoBDWRo@VsAP}@TuAFWHi@@EDW?E?C?CACDWDQ?ARgALo@DYF]b@_C@KNu@@KAWRCj@AF?B?d@@L?L?H?|B?L?L?L?bA@`A?N?X??W@eE?y@?U?Q@wD?S?Q?s@?Q?S?aB?Q?SBsD?E?S?Q?E?oB@aA?U?S?oA@aD?G?S?S?E@U?oD?w@?a@JOBIDMN_@J]JUJMLOPK\\IN?L??SBoDL?l@?V?T?X?BAL?N?@eD?]LJ|@A\\?z@A`@?j@?d@?H?N?H?\\?L?@?V?F?|@ABAHAHo@D[BU?Cr@_At@aAJMJOp@{@v@eAFIPUp@{@t@aAJOJMr@_At@_AHMLO`AoAZ_@T[RWHE@C@A@G@C@G?G?K?QEmA?sCAmI?[?U?g@AwA?mE?i@?MT?rDAL??M@wO?E?W?S?E?}C?gB?GAU@U?E?aBAcD?C?SR?dA?RAXA~@?N?T?dAEl@Mj@[fAs@b@]JGr@m@PMb@[x@k@POd@e@FEZUFCh@c@HE\\SZW@A^_@@AXSVOXSzAeAlA_AROt@m@`@[FELIp@m@h@c@Ig@?CAI?I?A?K?I?y@?O@mA?Y@QB{F@aE@aC?Q?SBmGDM@aA?Q@U?o@?O?K@mB@qB@qBDwAB}@@S@UBUBQH}@J{@VsBDYXeBr@{DBQBQVuA\\sBRoAH_@^{BBGXeBDYDUNw@\\kARm@HUFOFMR[jAqBLWJYDMFOFQFYFS@IDGDIDGFKFEHIFEHCNKHKHKhAe@t@Yn@]\\WxB}AtByAb@_@bBaBlAgBh@w@t@uAHMNWNYfAuBd@}@|@mBtBiEXg@r@sAz@w@XWl@[b@Op@Ol@I\\I`@M^Q\\_@Zi@Pm@Hw@@w@Gu@Oq@Wm@_@i@_@i@Ym@So@Ku@U{CGcDKqFUmKIyDCwA?[A[FyG@kDDoC^eIHaCB_AHsBAm@a@CcCKYC_@Cm@Ay@Km@MiAe@eAy@eAkAw@mAm@{AKc@ESG[EW?AKq@IgAG_A?MAu@?cB@kI?yA?I?E?g@@Y?[?{AFwH@iB?A?[?a@BqH@cC@oE@gC?cA@q@?a@[?O?W@a@?Q?]AGCWM][OOMQWYIKUUSWKMGGsA_B_@e@WYQYKYES[}A_@{A[gAK_@I_@AEOe@Um@w@{BIWe@yAKYGOGMKMKGcA]_A]QGsAg@cFiBy@YwAg@gBq@KEO@UAA?c@?u@?qBCoC??kC@}A?s@?I?e@Ag@@q@?[@e@?K?MA]?ECWCMCSKg@M]Uw@EUAKAI?C?K?W?y@A[?S?a@?M@eA?I?o@?W?K?SO?mAHWAa@BCmBA@?M?QCYgADWB?MEeBAk@?IAw@?QAy@?eACaC?SCwECmFEuE?WM@C?gCHC?M@O?E?yFPM?M?oFPO@?Y?_@CqDAmAAW?iA?E"
+  },
+  {
+   "dasher_id": "dasher-0014",
+   "order_id": "order-000024",
+   "kind": "pickup",
+   "start_time": 127.99620331389853,
+   "end_time": 389.17814186675497,
+   "distance_m": 2611.8193855285645,
+   "polyline": "{l{eG~saaPtHA|HAvAAKrG?VAtB?L?|E@T@pE?fB@`CBbF@fBBj@Hb@Rp@DP?VPTDTLfBN~BbABhBALALDAr@D`AHj@\\xBF\\Lz@D^@V?`@Bb@Fz@@RPApB@XENCBNHj@Fr@@P?PATCx@ANARA^GpBCv@CRvCTPBRDPHVLPNPPt@~@b@d@dArABBIREJMZCFM`@Qh@OXSXINILo@`AMXKZE^CXAzB?bD?rF@lA?~AA^"
+  },
+  {
+   "dasher_id": "dasher-0014",
+   "order_id": "order-000024",
+   "kind": "dropoff",
+   "start_time": 389.17814186675497,
+   "end_time": 980.9562434540505,
+   "distance_m": 5917.781015872955,
+   "polyline": "g~yeGx|eaPgDAcAAO?}@?eAA{ACeD?S??P?N?~D?RQ?sCCM?O?eAAmA?k@?M@K@_@NIDULMLUXILKL_@f@SVW\\]d@KNILSVc@l@SVk@v@ILg@p@QTSZSVQV]d@EDW^SZMRKVENMZKd@E\\Gp@AR?XWAUAKE_@SaBkAWKe@Gk@A?|AAdA?DADCLARICQCYCA?sA?e@A?R?j@?\\ARAZEXEXId@M`@O\\QXOVIJILc@l@y@lAMRUd@KZK`@AHE\\AX?T?HAh@Ab@?XQ?mIGM?K?wBEsBAiAAwAAc@AoAAK?O?mCAMA_A?e@?W?UAO?yCCO?aAAcCCaHGgCCeCCiBA_@Ag@?[GWCKEMGa@SOOiAgAg@a@i@W]KUC[Aa@@_@Fg@Tc@Xi@b@m@h@GBWRUFWHS@[?I?sAEWA_DEO?OAcEI_CGQ?OAwCIQ?O?I?c@Aa@Ai@AY?UAS?gACyCEM?QA{CEM?Q?gDEO??R@lCFpI?TO?gACS?K?]?UAOGWGGCGEQKQQKKOUOUIWIYGYUqAGOGMIKKKMKOIKCOCq@?u@C}@CcEIQAA?A?aAASAaDGQ?QAkCEQ?MA}CEYAyCGk@CQIOMSWKO"
+  },
+  {
+   "dasher_id": "dasher-0039",
+   "order_id": "order-000025",
+   "kind": "pickup",
+   "start_time": 134.29028173099087,
+   "end_time": 194.75248590121794,
+   "distance_m": 604.6220417022705,
+   "polyline": "yy{eG|n~`PVJZLVNXPXNDi@BUHBF?L?\\?J?L?XAb@A^?`@A^?`@Ab@CB?N?@ZBPDRHVLTDDBHFHLTr@w@VUBCRMXMVKj@OJCLAH?JATBZBd@J`@PNHFF"
+  },
+  {
+   "dasher_id": "dasher-0039",
+   "order_id": "order-000025",
+   "kind": "dropoff",
+   "start_time": 194.75248590121794,
+   "end_time": 1464.2644813359789,
+   "distance_m": 12695.11995434761,
+   "polyline": "u|zeGfq~`PRHJa@FSn@qCXiADWRy@Nw@Hi@Ba@B_@@]@k@@a@@SHg@@UBo@A}A?m@@[?}B@}A?Q?O@mE?U?U@{C@YAECEAAwGA?Q?m@@qC@eB?c@@{@?G?Q?S?]A[CUGUs@oBkAcDk@{AM_@M_@Qe@Qg@ISOk@o@mDc@sBMg@AKCMAM?{AAWCKCKK]AG?wA?U?U?sD?E?UM?uC??W?}K?c@?I?K?O?I?G?g@B}J?C?WM@g@?ACCAEACACCAEAC?EAG?G@EDW?E?C?CACDWDQ?ARgALo@DYF]b@_C@KNu@@KAW?YCo@AYMmEAOKyCIqBASAQCy@ASASEkA?GE}@?ECw@?GAUAKASMkBM_BW{DAIAQAE]eFSkCASASGm@ASIcASaDCQASAECa@@O?MQcCGMCKAS?[?I?M?G?Y?g@HS?gA?{A?S?Q?i@?e@@s@?S?K@U@U?q@?k@@eA?Q?K?gABaCBqB@m@BsABc@@MDOH]`@gBZqA@IH[H]ZsAf@qBJk@Hc@BUBUBYB]Bi@@]?S@qA@c@?I?[?UDuG?[?Y?wBByC@W?WBqG?Y?a@?S@gD@sA?U?U?S@yA?I?o@B_C?[@[@iG@Y?S@aB?E@wA?W?U?e@?M?MAUAEESCKKWSe@AEGMGKCE[i@Wa@Ua@QWcC_EKQKOc@q@MSm@cAEECGKOS]wAyBOWQY_@k@KOAC_@m@AAGK]k@kAgBYg@KQIM}BqDCEU_@Wa@gAcBEG?AKOKO[e@KOKOWe@EGOWAAW_@?AAC]e@?AS]QWWa@KQS[CCACOWSYS[MUCAWc@EGo@cAIOIMoAoBIOKOgBqCIQKMk@cAwBiD}@wAKQIMeFcIKQKMcAcBS[Wa@CCWa@c@s@KQMSYc@IMKQOUYc@Wa@o@cAsBcDKQEJC@CFeBbC?@KNKLCF[d@GFONEBI?A?CA]IiIcCQEyAc@sDeAuBm@OCIEIAIEIEEEqA{AKMIKyA}AKMIKiBwBIKKOqFoGcAyAMQQSi@_@i@q@MUIOSU_AcAYMg@YUMEAICkAa@i@UoAe@GCUIIEECe@Yg@[QI{@i@_Ak@c@W]S_Ak@GCsBmAu@a@o@_@_CuA}@i@KIMGo@c@k@]IEmC}AUMs@a@MIYQIGCEAGAE?O?A?MG?oAAKAwDCY?yBG}GCM?_@?OAG?I?uB?WAI?k@?cAAO?C?eEAc@Ak@AQ?gBAW?wAC[?S?E?q@AQ?M?Q?eA?G?w@?sAA}BA}CAO?O?{C?Q?I?a@?aAA_@?uAAO?[?gDAaA?K?gBAaBAY?O?{BCOAmCAq@?c@?K?s@AO?M?_@A[?G?[?a@AS?S?M?gAAI?i@?OA]?Q?cDCO?qCAM?M?cAAyBAa@EK?I?E?cACOA?M?E?W@_A?c@@kA?K?M@y@?y@@w@?w@@uBByB"
+  },
+  {
+   "dasher_id": "dasher-0007",
+   "order_id": "order-000026",
+   "kind": "pickup",
+   "start_time": 134.29028173099087,
+   "end_time": 221.20970016131923,
+   "distance_m": 869.1941843032837,
+   "polyline": "kkffGtma`P_@Fk@RaAyAKBIBIPU_@IMWa@IOQYOVOTKPKPKRm@fAQXMNKb@V`@pDxFjCfEFHSVUXS]e@y@OUU_@U]m@eA{@sAIJaArA"
+  },
+  {
+   "dasher_id": "dasher-0007",
+   "order_id": "order-000026",
+   "kind": "dropoff",
+   "start_time": 221.20970016131923,
+   "end_time": 1602.4040515006595,
+   "distance_m": 13811.943513393402,
+   "polyline": "cxffGlza`P`AsAHKz@rAl@dAT\\T^NTd@x@R\\TYRWJPDH~AlCl@bAvBnDPXXb@vKbQjB|CPXRZfC`Ez@tArCrEl@`Ap@bARZNVn@fAh@z@rA|BpEtH`A~AR\\NX|@bBHNj@dAbAfBfAlBZj@`AdBPZVj@PZz@|Af@~@`DrFLTPZlAzB`BrCNXNXnA~B@@pAdCd@|@NVb@n@JPdDbFLTX^tCjEXb@NThAfBPXPX\\h@RZRZHJHNRVr@dANTJLJPTXRXRZbArAl@|@NTp@rAXl@LTZp@Vl@Zh@xA`CHJV\\j@p@Z^FFBDHHbA`AbAx@j@f@RPPRt@p@l@h@DDd@l@VZPTHNFFDHLPT\\HJJTXl@d@tAJXJ^HTLd@d@bBHTBLDJp@`CJ\\L^n@tBNl@Pl@JZL^Rr@BH@Bb@~@RVZf@NPv@x@BBz@p@TR@@lAz@XRVNRNp@f@Z\\PRVZJNJPjAdBNV`@n@DFt@fANTJPXa@HQ^m@XYHGBAFCD?F?HDFH@BJHJHX^b@d@LJHJHHRRPLFDTNB@PPjAt@VPFBDBJHVPdCfBNJLJbCfBLLLHZTf@^hAz@z@p@FDJHDBv@j@FD^X^XB?BDVPf@^RL^Xn@d@x@l@VPVRz@l@~@p@XVPLLHbBjALHv@l@v@p@LFHFbAn@DDLHHFZRr@f@RTJJb@b@HHBDJLbAfAHHLNn@r@~@~@z@bAr@t@HJX\\JLJPb@r@r@dAf@x@PT`@r@l@`ALRJN~@vAJPLRLTt@jADF@BRZ@DB@b@v@HJHNh@x@n@bAj@|@FJJPHJ@@PZDFX`@?@@@JNLRHNLPLRz@vAXd@JPFHBDJN?@Z`@NV`@n@HNLRJPXd@JNt@lAR^~@xAb@t@HNNRT^LR@?JPZf@j@x@JP@BzA`CLNJPPXt@jAd@v@j@|@FJJNBD@PFPVn@?BFJHR@@BBp@fAHJDJDFFLBHDNDNBF@LLt@Fh@BL?HDFBFBFNlA@D?D?BBXBh@H?J?F?D?DADAD?BAD?B?D@D@D@DBFBFDFDDBDBFHJHFHHFJJFHpAvAxBlCtBvCxClEdKtNh@t@hA`BvAlBpBfCr@|@Z\\ZZVXb@b@FFHHLLz@n@\\VRJPLPLRNPJd@T^RJFPH^RVLhBn@vAb@bAVdBX|@PzC`@dBPlALlA?xAOpA]bAe@jAw@fC{Bz@u@vLsK|CmCt@q@tAmABCXU?~@?l@?TApA?N?l@?H?~AAjA?N?NAhB?zA?L?PA|E?L?ZAfAA|A?F?jB?f@?H?DAT?F?V?|@?h@?F?TN?B?j@@nAHv@FhET@@H??L?p@?TJ?H?B?dDDF@PFB@^Rb@Rb@RHDt@Z^PvAr@NHfBz@hBr@VLx@ZPRAnA@Z?D@VXKJCRCTCRAP?R@N@@?b@Bn@Fh@BRBh@Df@DJ@xALXBb@Bd@Bd@D\\Db@@h@Dv@HR@L@D@tG~AVF?F?Z?D@P?d@~CCJ?`@?pB?fC@P?@c@@W@w@?e@?]@Q?kAR?vB@@uAAq@@U@}A@cBDg@FQ"
+  },
+  {
+   "dasher_id": "dasher-0013",
+   "order_id": "order-000027",
+   "kind": "pickup",
+   "start_time": 143.73111508660526,
+   "end_time": 617.5729679124853,
+   "distance_m": 4738.4185282588005,
+   "polyline": "kjzeGdes`PaA}AEG[_@EGg@y@KQS]KOe@w@w@qAOUOWQYCCEAC?E?AB?AIMS[AEy@sAQYQYOW]g@KSIO_@m@GIEKo@aAMSYe@MQOUMUW_@MSEICCEIIKIO[e@??OUU_@Ua@AAYa@Yc@Ua@CCWa@e@u@IOKQU[GKYe@AAc@q@i@y@CAe@w@[e@AA@E?EACAAOWIMKSYc@Q[S]CACAC?C@S_@EGKQKO_@k@k@}@[g@U]NUjAaBXc@T]@A@A?C@A?E?A@C?EAA?C?EACCCwBkDMSMSwBmDAACCA?CAC?C?C?A?C@A?CBA@}B`DOTS]o@eAS[a@o@KQ@C?C?C?C?A?C?CAAiBoCIQIQcBsCMOKO]g@q@aAIOIOs@kAIM[i@CEQYg@y@Wa@[c@GIa@q@CEIMi@s@IOi@{@MUKSeAgBs@gAu@gAOWe@u@EKuBaDsB}CCEQ[MS_AwAOSiBwCKQCGIMYc@Wc@m@_Au@mAW_@Wc@QYm@}@OWKQ_F_IWc@{EyHCEMSOS{E}HMSQYw@mAEGcAyAiAiBOWCCIO[e@CE?A_@k@i@w@OWOUiAcBu@iA?AS[Ya@KSIK{BsDCCIOKQC@A@C@A@C@A@ABA@ABCFBFBB@BFJDJDFDFJNhBpCV`@^f@HJINA@EFIRCJe@vA[x@U`@KN"
+  },
+  {
+   "dasher_id": "dasher-0013",
+   "order_id": "order-000028",
+   "kind": "pickup",
+   "start_time": 617.5729679124853,
+   "end_time": 745.9750074403784,
+   "distance_m": 1284.0203952789307,
+   "polyline": "kk_fGnpl`PJOTa@Zy@d@wABKHSDG@AHOxAvBr@dAV`@h@x@l@~@@@@@NVdAbBf@x@b@n@DHFHfAbBPXLRbAdBLPjAnBh@|@JRDDLTNRn@`A`BhCnAlBJNJNz@xAZd@T`@t@jAVb@DD\\j@JPRYPUbAwARWNW\\c@JQ"
+  },
+  {
+   "dasher_id": "dasher-0013",
+   "order_id": "order-000027",
+   "kind": "dropoff",
+   "start_time": 745.9750074403784,
+   "end_time": 1640.2938818650744,
+   "distance_m": 8943.18874424696,
+   "polyline": "wy}eGfym`PHNBDhAhBXb@RZhBvCHLJN`BlCBDj@`ApApBHNJNl@~@PZn@bAV`@BDvA|BJNJNrBzCpBdDFNLPv@rAx@lAv@pABDJNBB^p@BDJLJNBBXb@DFDHJNp@fAJNJNXd@p@hAHNJNd@n@@D\\h@`@p@JNJR`BnCJPIHq@bAqAjBW\\JP`@n@RZn@dAR\\OTSXORs@dAa@l@C@?BAB?@?DAB?B?D?B@D?B@DBBtBdDLTNXvBfDJDJ?HCBC|@qAz@oAPUT\\Zf@j@|@^j@JNJPDFR^?D?D?B@B`A|AJPHLPV@@B?@?B?@@Zd@d@v@B@h@x@b@p@@@Xd@FJTZJPHNd@t@V`@BBT`@Xb@X`@@@T`@T^NT??Zd@HNHJDHBBDHLRV^LTNTLPXd@LRn@`ADJFH^l@HNJR\\f@NVPXPXx@rA@DRZHL?@AD?H\\n@LRLRVd@DLBJBHBDBHBDVd@BDBJ@F@F?LAHAJATYlCe@tBETGXCNCNAPCLAPANAPAT?VAV@R?P@b@BjADfA?H@B@B@BBD?B?BEtH?R?R?RAZ?vCAnA?R?T?t@AvAA~@?bA?T?TApA?T?P?p@?HAlA?V?T?PAf@?BArBApA?n@?R?VAjA?J?t@Ap@?Z?`A?RAV?bA?fDArA?~@?N?RAtB?TA`@?zA?PA^PXDHVb@FVHNFJBDHN\\l@BFLBBFDFLRJNDHHLFJ\\l@Vb@Zj@NTJPJLHRf@v@FLVb@bAbBNXVb@|AlCR\\JNHPdBvC\\n@JRNRLVHLrBrDJNlBfDNTHPHNFJzDbHbBvCLPFN|B`EJNjCvEJPZh@tA`CZd@NXNXNRLTHNT^NX`@p@FLDDj@`Af@v@JRJNHNt@pAb@t@HNFJBBvAdCHLHLbBvCbBvCHLJNxAdCHNHLxAhCHJHPtAzBHLDJtA~BHLFL|@|A`@r@^n@HN|@xAVr@HXH\\Ll@D`@HXN`FNVHLVZRTZX\\R\\JZBB?VCr@Ot@Uj@Sj@STKDENILn@Lv@Hn@J|@Fn@PjBFfADj@?PBR@\\BhA@fB?P?V@xCCbAAd@KbDRp@RFTTtCrFr@zAd@bADNZIb@@RDZTLFLBxBAP??Z@vDAxE?dD?F?T"
+  },
+  {
+   "dasher_id": "dasher-0013",
+   "order_id": "order-000028",
+   "kind": "dropoff",
+   "start_time": 1640.2938818650744,
+   "end_time": 1950.938389368584,
+   "distance_m": 3106.445075035095,
+   "polyline": "_kveGd|}`P?d@p@@tPEL?\\?J?fMAZA|ACj@Ad@?X?^B\\B^F`@JTLDBZRJF@BPRTVrAnBLP`@l@Vb@Xb@r@hAd@p@X^l@x@n@|@lB|Bn@v@HLNN^j@PVbAzAb@r@|@tAT^vBnDpAvBvCnEdAzAd@x@\\jAHf@?PANqAzBMIUOKC[?yC??V?pCA|@?R?P?L?h@?n@?t@?bA?`DCj@Gb@MTa@X_@XW^Wf@]t@]t@CPERI^Ed@Af@AjA@rAAf@?D@P_A?u@@s@AM?K?cD@S?Q?k@?m@?i@Kc@_@KK"
+  },
+  {
+   "dasher_id": "dasher-0031",
+   "order_id": "order-000029",
+   "kind": "pickup",
+   "start_time": 163.577887079957,
+   "end_time": 451.87218467974947,
+   "distance_m": 2882.942975997925,
+   "polyline": "}xyeGnjv`P`@?H??W?mCJAFCB?JGHIDGHMBQDUBS@a@?MrB?D?R?AmI?[?U?g@AwAR?bC?jBAzC???H?@?@?@A?C@C?iC?cB?OJ?tB?b@?F?N?x@AR@^JLBDUJw@Ru@\\eABGTo@HYBIZeAZcARo@Lg@BW?Y?ULA^INQJKBCJMDXHTHPBBZ\\HFVTT\\Pd@Jr@IdG?RAdAEzC?b@AT@x@Jv@Rh@Z\\|Ax@t@f@l@^p@Nh@Bp@CjE]bAEf@Bn@Pp@ZlBtAz@j@j@b@l@^b@ThAb@n@V`@VVXPVHTBZB`AA`AChDChDC`DAlABfADp@Hf@"
+  },
+  {
+   "dasher_id": "dasher-0031",
+   "order_id": "order-000029",
+   "kind": "dropoff",
+   "start_time": 451.87218467974947,
+   "end_time": 905.9714129188089,
+   "distance_m": 4540.9922823905945,
+   "polyline": "acweGp`w`PTbBd@vCv@jEHj@F^Fr@Bh@@h@?n@Ct@?p@Fl@@LFXHh@Tv@Xr@\\f@PPTHTFH?J?TC^E|Bo@p@Sz@Sh@It@HZLFDNJPXLZF`@@X@Z?l@CvDClFAj@Cx@Et@GdAIjACn@?t@Bd@Fv@N|@T|@Rf@Pb@FLXp@l@vANf@Ph@`@bBRn@ZbAl@~Ab@|@^t@PZj@|@\\h@b@h@f@j@h@b@l@`@ZNZH\\Fd@Dl@?l@EL?n@GHCHKDMDY?E?IGWYqAYgAMm@I]CE?GEMNKNKJKDDDDD?F?DC@JJr@L\\J^R`@Vb@\\f@j@l@PPTTFBZJTDf@B`@DVHJDVLVPTVFHRXVj@Rp@R~@Jn@Hx@Fr@@P@PFfA@|@@bAAx@IxAGp@e@rCI^Oh@Ut@Qf@GJUd@ILa@j@SXOZKd@Gt@Az@At@?z@Bx@H|CA~@EnAEz@EfD?Xv@?PAf@Fd@ZBdB@x@N~CB|Av@zCjB~F?tB?N?T@`BAVCZAXQ|@Sl@Uh@IHMR[f@GFA@KFI@MGa@e@KGA?C?[A?`A?\\?f@?`@An@?TApA?`@A`@?bA?f@ArB?dD"
+  },
+  {
+   "dasher_id": "dasher-0033",
+   "order_id": "order-000030",
+   "kind": "pickup",
+   "start_time": 163.577887079957,
+   "end_time": 814.5998472907572,
+   "distance_m": 6510.219602108002,
+   "polyline": "_mefG`od`P?wFA_@As@CYI_@Qe@k@mAQMSG}BC_CBsAQs@MYKsA}@OMMUGSEWCW?{BEWGUKMOIg@UECSKOOGQEWA[?UASeH@Y@?RF|NAr@Iv@wAhJMdBC~ALzAj@tAz@bAn@`@|@T`DB?pBClD?dC?b@lDCfB?AX?x@E`D?lAE`ECjEC~C?|@?ZAXIzH?X?l@?VDXBNBHJ\\NXTTXTh@Zd@ZBBPHLBRDX?L?AR@~@CZCh@@dA@p@DX^F~B@dABAj@ItGR?dA@F?bDFdBFT@LB^Hf@TbB|@Sx@Op@QhAK~@Ch@GzHCfDChEAbAMhS?F?VA|@CxC?TClBAd@E`@Mr@Mh@M\\Yj@KL[b@EBkAtAKNMN{@dAQLc@d@{@fAORaAvAIJKNMRCBJPNZ|C|Er@fAr@fA@D|AzBR^HTBT@TA\\AV_@?{C@c@@O@gCFmABiIHu@BoB?{@?}@Nc@Ju@^c@d@i@r@]p@ELIXc@~AmBlHc@~AK`@IGEAg@U[IM?QAQ@E?YFAW?CNo@@A`@_BNm@ZqAT_A?YCUEUGSIKOGIGUK?A"
+  },
+  {
+   "dasher_id": "dasher-0033",
+   "order_id": "order-000030",
+   "kind": "dropoff",
+   "start_time": 814.5998472907572,
+   "end_time": 1574.2708879330187,
+   "distance_m": 7596.710406422615,
+   "polyline": "ywffGtkk`P?@TJHFNFHJFRDTBT?XU~@[pAOl@a@~AA@On@?B@VXGD?PAP@L?ZHf@TD@HFVPJa@j@wBn@uCP{@|AgC^a@ZYLK|@g@`CcAf@SfB_@TCb@CVETGB?V?rAC~CCnACbBE~AAXCf@ApAAR?F?X@nA@V?x@?r@?~A@xC@j@@j@?X?`A?nB?dAA\\A^CbAILATCbAMb@ElBUxD_@~C]j@GRALCJ?NAVCT?JAH?H?PAL?fC@bA?\\?R@V?P?L@H@J?J?P?T?nA?lA?nAAxEBz@Az@@d@BXBD?d@Hd@Lx@ZNHRL?e@?g@?_@Aq@?UAMGOA_@AyA?WAu@?_@?_@P?N?H?jF?@A@?BABCtAyBFK@C@AHQEGA??EKo@?AACEWLE\\M`@OTKf@QFCHEr@Wb@Qx@[b@QPGLG`@Or@YLEb@Q`@OPGZMJETKlBs@RKVI`A_@LGBAP?LEDEHIDGJQLe@HWNk@HWH]BS@U?W?ICOCO?E?kA?m@@_@?S@uCBuC?U?SDiEN@hBBzBBnAD^?R?P?b@ED?XEN?hA@rA@J@R?b@?F?F?FABCFABEBEDIBMBGBKBENORMBCH?N?^?N?X@bABxCBN@L@^?F?NB?K?Q?_A?O@u@?q@?g@?S@a@?aA?S@yA?IBIDU@EFSt@{BBIBMVw@|A_FfAaD`A{CDKBGb@wAl@mBPYDOxAiGBa@Nu@\\wALWv@_D?Ud@sBJa@JMbA{Db@_BNq@L_@Lc@N_@R]P[BGVe@d@s@Ne@FKX[PUHGLMHI|CwCJKJI^a@rAkAFGFE\\[VWLIZQHEXONITKVIbBi@DAJCl@SpA_@JEj@QhA]JENGTGH?H?HAJCB?BAFC^OfBy@?WA}@?Y?M?SCeCCwBAaB?G?s@p@Ix@M|@Qp@M"
+  },
+  {
+   "dasher_id": "dasher-0018",
+   "order_id": "order-000031",
+   "kind": "pickup",
+   "start_time": 163.577887079957,
+   "end_time": 240.6054776408701,
+   "distance_m": 770.2759056091309,
+   "polyline": "wexeGpkq`PBmG?IuACeAAC?O??M?{A@iB?O?O@kA?_B?I?m@?O@qA?U?m@?_A?s@?[@e@?e@@Q@WS?wFAM??F?R?d@O?"
+  },
+  {
+   "dasher_id": "dasher-0018",
+   "order_id": "order-000031",
+   "kind": "dropoff",
+   "start_time": 240.6054776408701,
+   "end_time": 1490.9474500157862,
+   "distance_m": 12503.41972374916,
+   "polyline": "atxeGnhp`PN??e@?S?GL?vF@R?AVAP?d@Ad@?Z?r@?~@?l@?TApA?N?l@?H?~AAjA?N?NAhB?zA?L?PA|E?L?ZAfAA|A?F?jB?f@?H?DAT?F?V?|@?h@?F?T?N?H?hB?h@?nF?P?NE|JAT?TAdF?R?VGpK?xA?DA\\?H@Rq@h@A?c@b@A@e@XOLk@^cAr@EBe@\\aDdCIHA?URu@h@GDUNg@TC@ODODe@Fa@BSA?`@?R?fA@pB?T?bA?R?V?h@@zB?lB?V?RAfG?rG?L?N?bB?hCAB?BA@A?A?I???{C?kB@cC?S?@vA?f@?T?Z@lI?rCG~A?H@RAB?DEJSVUZ[^aAnAMNILu@~@s@~@KLKNu@`Aq@z@QTGHw@dAq@z@KNKLu@`As@~@?BCTEZIn@I@C@}@@G?W?A?M?]?I?O?I?e@?k@?a@?{@@]?}@@MK?\\AdDO?M?C@Y?U?W?m@?M?CnD?RM?O?]HQJMNKLKTK\\O^ELCHKN?`@?v@?nDAT?D?R?R?FA`D?nA?R?TA`A?nB?D?P?R?DCrD?R?P?`B?R?P?r@?P?RAvD?P?T?x@AdE?VY?O?aA?cAAM?M?M?}B?I?M?M?e@AC?G?k@@SBSBo@Dq@DWBGKo@BSB@V?R@fA@pB@hAAx@Av@EjBItAIt@Gt@El@Al@c@vCKf@I\\Ij@YhBOfAOz@y@tEWnAG`@Ib@Ib@Gb@Mv@i@xDERc@vCEb@Gd@G`@Ed@Cd@Cd@Cb@A\\?RAV?\\?xE?vEAj@?f@CnEAlA?tA?h@?b@AzA?XCjGA`C?j@Ad@An@?b@AhAAj@ArC?FAT?X?^?J?d@AfC?V?N?L?v@?b@?D?F?F@dC@lB?L@|@?d@?p@FvH?j@@h@?v@@xA@dC@lD?f@?R@L?N@ZBd@@d@Dz@Br@Bf@@p@@B?F@D?D@D@D@F@J?V?L?`@?VAX?L?J?J?LAP?L?JA\\ANAP?PALATAPAL?JATANAJALALALAJCRARCPANALCRETE\\ANCJE\\CLAJCLCPCJAHGVCJCDCJCDAFMd@EJCFAJCFEPCLENAJCHGRg@dBELKVGR[z@{@nBKRGLIPs@rAY`@OTq@`A]f@SXC@MNWXQRaBjBwAfBEDYZo@v@MNUVg@l@Y\\ORcAnAoAzAwA`BWXy@dAmB~BMPIJKNQV_@`@IJQRKLc@f@q@v@MP}@hAe@j@MPMNk@r@WXUZ}@hAEHEDGHe@r@_@j@_@h@eAfBs@pAwBlEOXqAbC}A|CQ^KRe@`AIPs@vA[n@Q^e@|@w@zAw@~AOXS`@_@l@q@jAMTKT]j@s@jAw@lACB?@A@?@?@A@?@?B@@?DOVCDSZSZ_@n@MPMRMPC@C?C???A@A??@U^s@hAk@|@_@j@QXLPLP@B@@@D?@@BADCFi@v@ABAF?JF~@AHCJBBHJBN?JAV@t@?d@BZDj@Rv@DR{Az@eBdAIFiAlBeErHKNINy@xAcCrEy@~AIPK`@Op@K`AA^CrB?T?TAvACpBO?I?GzG?XAT"
+  },
+  {
+   "dasher_id": "dasher-0036",
+   "order_id": "order-000032",
+   "kind": "pickup",
+   "start_time": 176.1659354618646,
+   "end_time": 277.14099382673277,
+   "distance_m": 1009.7505836486816,
+   "polyline": "}xteGv_s`PI^Kb@AH?DM?EAA?GCGAcAg@MG@Q?MB[@Q@g@?gB?[?GACV?Z?j@Hh@JTDLLDDHDFBPHPFJFJDJFJFLFJHFDJFFDHFJHJHHFHFHDDBFBLNLNLLLRHNLVHPJVHVFXL\\JZVr@j@hDj@pDTjBVpCLvADz@FfAFfB"
+  },
+  {
+   "dasher_id": "dasher-0036",
+   "order_id": "order-000032",
+   "kind": "dropoff",
+   "start_time": 277.14099382673277,
+   "end_time": 1359.2953285089588,
+   "distance_m": 10821.543346822262,
+   "polyline": "seteGhet`PAbBCnBCz@Cv@Et@C^KfAAPCNMhAKn@M~@k@pCGVKNGHEBA@KDO@_@Sw@i@s@c@UO_@WWQYQwA_AuA_AIEw@i@o@]GCg@KSEUCkJ?_D?m@@Q?]?U?[?E?S?i@?u@?c@?C?]?I?S?aA@W?c@@g@@{@G]CUCUCSE[Eo@QWIKEOGIEEACAG?I?QMeAq@{@m@[S[UsCuBk@_@iCiBmFsDgAw@_@Wq@a@MKMI_As@y@c@[Oy@[gAWKAUCOAG?K?o@AcC?MA[?}DCM?M?wCAO?MAwCAOAQ?y@AGEECI?GAEAICUEM[k@^cAr@EBe@\\aDdCIHA?URu@h@GDUNg@TC@ODODe@Fa@BSAMAe@?uA@{@?Q?S@s@?mA@q@?S?S@aA@o@A[?]_@CEOMQUs@cAo@cAu@kA_EqG}@yAMSsAyB_AyAMSaA}AEG[_@EGg@y@KQS]KOe@w@w@qAOUOWQYCCEAC?E?AB?AIMS[AEy@sAQYQYOW]g@KSIO_@m@GIEKo@aAMSYe@MQOUMUW_@MSEICCEIIKIO[e@??OUU_@Ua@AAYa@Yc@Ua@CCWa@e@u@IOKQU[GKYe@AAc@q@i@y@CAe@w@[e@AA@E?EACAAOWIMKSYc@Q[S]CACAC?C@S_@EGKQKO_@k@k@}@[g@U]NUjAaBXc@T]@A@A?C@A?E?A@C?EAA?C?EACCCwBkDMSMSwBmDAACCA?CAC?C??k@?g@@S@kD@y@?a@@c@?}@?U@yB?mA@MAI?GAG?IAIAGAEMQYg@g@u@KSGQGSIQwA}BIOGIEICKEMAGCIAEAEAE?ECKACCQ?CAIAMMq@EY?CAE?AE_@??e@mDAGAIAICIEOGQEKMYCEGMGIS[_@k@CEAACGEKGOAAEKS]KKIGCEKOGKk@}@e@w@u@kAQYKQMO{AaCACKQk@y@[g@KQA?MSU_@OSIOc@u@_AyAS_@u@mAKOYe@KQMSIOa@o@OW[a@?AKOCEGIKQYe@{@wAMSMQIOMSKOAA?AYa@EGQ[AAIKKQGKk@}@o@cAi@y@IOIKc@w@CAAES[ACEGu@kAMUMSKQ_AwAKOMSm@aAa@s@QUg@y@s@eAc@s@KQKMY]IKs@u@{@cA_A_Ao@s@MOIIcAgAKMCEIIc@c@KKSUs@g@[SJUp@}AdAcCZk@NYIKACk@y@MSa@s@KMGMY_@We@Q_@KWCGIQcDsHo@{AEMGKKYm@oASs@CGEMCOAQ?ACU?y@AUAU?a@GcDK}EAS?OEiBGeBASAQ?COiACSc@kD?GE_@?I?wB?S?KDuD?oA?Y?O@iC@gB?S?a@?K@_BASW}ACSMy@a@iCCOg@eDIi@AQQs@Qq@[kA}@qCAEGQb@wAl@mBPYDOxAiGBa@Nu@\\wALWv@_D?UND@BLHHHFHDJBLBP?NALCNCLCHSd@OXEJAL@NDVHLF@F@HBFBJBF@Gl@"
+  },
+  {
+   "dasher_id": "dasher-0016",
+   "order_id": "order-000033",
+   "kind": "pickup",
+   "start_time": 176.1659354618646,
+   "end_time": 653.6764211824991,
+   "distance_m": 4775.104857206345,
+   "polyline": "gkweGpi_aPAPK`I?dCJhD?dK?NL@lCDD?H??T?n@?R@XBt@?|A@lFC|@AZ?TAT?bA@R?TAx@@T?N@^D\\?bA?jC?zC@tC?d@?n@?V?xB?N?PGN?tB?b@?n@?B?\\?P?h@@R?`BHNAhA?jB?t@?dB?hA?V?xA?L?|@?XAhA?^Ed@Gf@QdAITK\\Ob@ITQd@]`AQj@[x@CDCJwA~DKTc@pAq@fB{AfEWr@[|@Sf@Yx@k@|ASf@CFITQd@QNSj@GN??CJCFGb@CRCPCXAXAZ?V@j@@f@@^@Z?RHP?p@?JAVE`@Kd@ITKVORUX]d@OPILURg@n@KJINIFQ\\MXCJK^EZ?DC^?n@?pA?VQ?u@?C?{@?U@c@?K?_@@K?K??@Er@Ed@Ol@CD]dAELIRe@rAMVOXo@fAU^Sb@GXALCb@ArB?h@?B?hAA~@?@?B?TS?iA?w@?KAu@?]?IAs@A[@S@QDKDEBOJWVQTMNq@dAUVYNQBQ@O?_@@?Z?`B?L?L?L?p@BlKOBiCCc@?U?C?G?e@Aa@?a@?c@?a@AG?I^?fAA|AAlB?HUdAo@?sAAg@AaA?a@AO?@k@?{@?c@"
+  },
+  {
+   "dasher_id": "dasher-0016",
+   "order_id": "order-000033",
+   "kind": "dropoff",
+   "start_time": 653.6764211824991,
+   "end_time": 1345.308200948582,
+   "distance_m": 6916.317797660828,
+   "polyline": "{_zeGpvgaPqCE?d@A^CTGPKN[TINCNCP?LCZS?eAAgE?e@FY?wA?q@Ai@?W?M?O?{@A]?oD@s@AK?c@?u@Aa@?uCA[?mAAU?qAAk@A{@AiA?gB?aBCgCAU?yFIUAQ?mIGM?K?wBEsBAiAAwAAc@AoAAK?O?mCAMA_A?e@?W?UAO?yCCO?aAAcCCaHGgCCeCCiBA_@Ag@?[GWCKEMGa@SOOiAgAg@a@i@W]KUC[Aa@@_@Fg@Tc@Xi@b@m@h@GBWRUFWHS@[?I?sAEWA_DEO?OAcEI_CGQ?OAwCIQ?O?I?c@Aa@Ai@AY?UAS?gACyCEM?QA{CEM?Q?gDEO??R@lCFpI?TO?gACS?K?]?UAOGWGGCGEQKQQKKOUOUIWIYGYUqAGOGMIKKKMKOIKCOCq@?u@C}@CcEIQAA?A?aAASAaDGQ?QAkCEQ?MA}CEYAyCGk@CQIOMSWKOKOMQOOMKME[ES?oA?eH?e@?wA@OAgD@G?gA?eA?M?M?O?kC?i@?U?_A?I?G?_@@C?a@?K?m@?W?m@?u@?q@@O?O?I?eA?sC?i@?i@?aB?M?eA@eA?qD@yA@?h@@lK?P"
+  },
+  {
+   "dasher_id": "dasher-0002",
+   "order_id": "order-000034",
+   "kind": "pickup",
+   "start_time": 191.8522035877092,
+   "end_time": 468.98585095804765,
+   "distance_m": 2771.3364737033844,
+   "polyline": "msteGtacaPK?mEAK?{@AeCAM?WAM?k@AuAAm@AyB@s@?e@Ao@IWGYKA?e@U]UMIm@m@q@eAe@}@eAyBsAgCCG{@aBa@u@GM]a@OQKMe@W]Oe@Mg@Ee@?Y?W?i@AC?]?_D@i@@m@?a@?O?W?Y?U?m@?o@?{A?M?u@@iA?q@?g@?Q?UAM?Y?g@?gE@]?O?Y?gDAO?{C@G?W?I?cAEeFUeAE_@Eo@MQCMEWMIj@ERM~@Gl@El@C~@@p@Dv@Bt@NT@JSHiA\\ODUBYBS?QAOAQCCVKx@ADg@M_@K_@EUC[?i@?"
+  },
+  {
+   "dasher_id": "dasher-0002",
+   "order_id": "order-000034",
+   "kind": "dropoff",
+   "start_time": 468.98585095804765,
+   "end_time": 1197.8012221614702,
+   "distance_m": 7288.1537120342255,
+   "polyline": "}zxeGhwbaPh@?Z?TB^D^Jf@L@EJy@BWPBN@P@R?XCTCNEhA]RIAKD[C{AA}AB{@Dm@PeABWNH^Lp@Nn@Jx@Hv@BfF?T?Jg@AU?yAAiD?gB?wA?i@?oCAqG?_@?qC?qD?uCAcA?Q?YAy@?W?qB?eE?UH?vA?bAAH?@MF_]?O`AAzA@RAdAOvA_@LCLCPGpA[d@A\\@D@P??QBmBHwGBuAD_@Dk@BsA?Q@i@?i@Aq@ASAOA[C]C_@[qEQ{B?WCk@C]AQN?tC?bDBdDBlB@xAAz@?^?H?p@AL??e@?U?G?eD@yEAwD?[?SAiC?s@@]Be@Fc@J_@N_@FMJMLSfBoCJQZc@FIhAaBJMR]V_@LMNMTIJANAbAC~@@xFCJ?T?j@?L?~A?|AAVAV?nBA?YDgDD{@DoA@_AI}CCy@?{@@u@@{@Fu@Je@N[RY`@k@HMTe@FKPg@Tu@Ni@H_@d@sCFq@HyA@y@AcAA}@GgAAQAQGs@Iy@Ko@S_ASq@Wk@SYGIUWWQWMKEWIa@Eg@CUE[KGCUUQQk@m@]g@Wc@Sa@K_@M]Ks@AKEBG?E?EEEEKJOJOJDL?FBDH\\Ll@XfAXpAFV?H?DEXELIJIBo@FM?m@Dm@?e@E]G[I[Om@a@i@c@g@k@c@i@]i@k@}@Q[_@u@c@}@m@_B[cASo@a@cBQi@Og@m@wAYq@GMQc@Sg@U}@O}@Gw@Ce@?u@Bo@HkAFeADu@By@@k@BmFBwD?m@A[AYGa@M[QYOK"
+  },
+  {
+   "dasher_id": "dasher-0015",
+   "order_id": "order-000035",
+   "kind": "pickup",
+   "start_time": 207.14832831239343,
+   "end_time": 418.0694768986666,
+   "distance_m": 2109.211485862732,
+   "polyline": "qmveG`_e`PUAsA?[?K?@FBN@NAj@?J?N@L@Z?R?JA@a@FC?wAVI@I?M@Y@@^?ZLtEFrB@j@@^HvCJfEJlE@`@TpJKEE?KEkBg@Q?G?M@KBIFSR]h@Wd@ITm@xB_@fBIVMZWn@GHQV]ZGHaD`CMHKHYPsAp@UH}@b@OFi@R_@Dw@@QA?xA?x@?bA?H?NK?mB?oAAeAAI?QA]AUAoDa@IAKAUCM?_@?g@@K@QBE@C?M@KBODG@E@EMEMQi@"
+  },
+  {
+   "dasher_id": "dasher-0015",
+   "order_id": "order-000035",
+   "kind": "dropoff",
+   "start_time": 418.0694768986666,
+   "end_time": 606.6779589257204,
+   "distance_m": 1886.0848202705383,
+   "polyline": "kmxeGrog`PPh@DLDLDAFANEJCLAB?DAPCJAf@A^?L?TBJ@H@nD`@T@\\@P@H?dA@nA@lB?J?J?H?f@Ax@Gn@MfBi@fBi@NEFCp@UDCDALGJ^ZfA^zAZ|ADRJXPXVX^d@rA~AFFJLRVTTHJVXLPKNABSd@AF?^@R@RFj@BZ@FHx@Dt@?VHxF@PAF?P?@IjB?v@@vA@bC?B@X?H?T@hA?FG~AC|@ElAEdBAL?`A?J@LA^@|A@l@?VEv@?BC^AX?`@"
+  },
+  {
+   "dasher_id": "dasher-0038",
+   "order_id": "order-000037",
+   "kind": "pickup",
+   "start_time": 220.93738986262113,
+   "end_time": 415.1943900705221,
+   "distance_m": 1942.57000207901,
+   "polyline": "kjzeGdes`PU\\LRzC|EBD`AzApAvBbA~Af@v@LPhBvCR^NX@DHZR^R?vA?xA?R?R?xA@vACT?R?dA?RAXA~@?N?T?dAEl@Mj@[fAs@b@]JGr@m@PMb@[x@k@POd@e@FEZUFCh@c@HE\\SZW@A^_@@AXSVOXSzAeAlA_ARODJHX`@jAVQ^Y^YHITOZ?z@BP?b@@r@?p@?L@D?LB@?r@Rt@RD@b@B?Q@qB?E?E@C?E?CBG"
+  },
+  {
+   "dasher_id": "dasher-0038",
+   "order_id": "order-000036",
+   "kind": "pickup",
+   "start_time": 415.1943900705221,
+   "end_time": 1253.8442446828726,
+   "distance_m": 8386.498546123505,
+   "polyline": "yqweG`js`PCF?B?DAB?D?DApB?P?VApA?R?dB?VG?K?o@AcC?MA?\\?DCfF?tA@RM@I@aARQFE@u@RMBKD_A\\o@Za@TIDQJcAp@gA~@c@b@aAhAwAnBc@n@OPKLCBKJOP_@HM@?T?XCVMf@Sn@[bA[dACHIXUn@CF]dASt@Kv@ETMC_@KSAy@@O?G?c@?uB?K??N?bB?hCAB?BA@A?A?I???{C?kB@cC?S?@vA?f@?T?Z@lI?rCG~A?H@RAB?DEJSVUZ[^aAnAMNILu@~@s@~@KLKNu@`Aq@z@QTGHw@dAq@z@KNKLu@`As@~@?BCTEZIn@I@C@}@@G?W?A?M?]?I?O?I?e@?k@?a@?{@@@PBDDJVv@H`@D\\B\\@b@ArC?RAvDAj@?fAMLEF}AhBGLELAFAD?RM?E?O??RCjK?N?B?T?b@?PAT?hAAfGCv@AXAN?N?N?T?RAR@V?X@\\@^BZ?`D?T?HERAh@?JAT?PAPARHLNTd@n@LHf@v@bJ~Mz@rAhEnGZd@|AzBZb@RZ\\d@tBxC`@n@V`@h@r@NVFFzA|Bv@jAp@hAh@|@LXDLDTDb@?n@?X?vA?jA?N?lG?F?V@R?xD?zC?L?D?D?L@xE?pCAfB?XG^ElB?P?r@?V@TFhDG|JAtB?VAT?P?RCrC?jDAfB?\\?R?pA?RA|@?dB?R?j@AfC?P?N?t@CnD?P?j@?R?zD?dGAR?R?~CAT?\\AxJ?rA?vB@vF?P?VEh@E`E?tD?zH@vH@|@?vC?T?h@^EJAhAO|@M?T?B@pF?V?R?pA@j@Jh@NVl@bApAxBDJHPKNCFKRKTENENGXEVC\\?Z?X@XO@g@FT~B]N"
+  },
+  {
+   "dasher_id": "dasher-0038",
+   "order_id": "order-000037",
+   "kind": "dropoff",
+   "start_time": 1253.8442446828726,
+   "end_time": 1406.9707891941907,
+   "distance_m": 1531.265445113182,
+   "polyline": "}byeGzbcaP\\OU_Cf@GNAAY?Y?[B]DWFYDODOJUJSBGJODEFGDCPOJINGPGRETCJ?H?D@L@F@F@fAVpAZPBN@P@R?XCTCNEhA]RIDTNn@Rr@f@vAlAfDPO^UNOJOLS^_@NQF?@?DG@GBCJIT@f@?Z?H?h@dBBJ@AFDFCFGRCPAP??[?wAN?~I@H@DBFDrECJEJEPCPAV?N??V?xA?L?|@?X"
+  },
+  {
+   "dasher_id": "dasher-0038",
+   "order_id": "order-000036",
+   "kind": "dropoff",
+   "start_time": 1406.9707891941907,
+   "end_time": 1589.5886633396985,
+   "distance_m": 1826.1787414550781,
+   "polyline": "oeweGx`caP?Y?}@?M?yA?W?iA?eB?u@?kB@iAHQ?_B?S?g@?U?m@?]A_CAYIS?Q?O?yB?W?o@W?kBmDS_@wAiCOY[m@We@a@u@{BaEm@mAsByDq@mAWg@EGIQOYKSiDkGMUIQqB{DmA{BoAaCaAgBa@u@GOJMf@k@DQ@Q?_@?}F"
+  },
+  {
+   "dasher_id": "dasher-0035",
+   "order_id": "order-000038",
+   "kind": "pickup",
+   "start_time": 226.0263875409047,
+   "end_time": 854.6007900758664,
+   "distance_m": 6285.744025349617,
+   "polyline": "iuseGvjn`PM?oDGaCEa@Ec@KmBa@}@UOCBQ~@uJFYDQt@cCb@sAJ[DSBEHYFQFSJYfAmDFSfAmDTu@HYFa@Do@@cBAqFAkD?oA?MAiI?yCAsA?Mg@?mD?SEQGMIUM_@We@k@Q]U]OKUQEC{@_A_@_@u@LwBgCQ?aAcASS@cC@}@?_@@aAuEPe@@WBc@?O@c@?I?eB@w@Ak@Ig@C_@@O?c@DS@O?GAGAMCCIEGEEGAG?GBEBMBKDS?KCYGe@KQCQCqBKo@CGAc@AQAmBIa@CcCKYC_@Cm@Ay@Km@MiAe@eAy@eAkAw@mAm@{AKc@ESG[EW?AKq@IgAG_A?MAu@?cB@kI?yA?I?E?g@@Y?[?{AFwH@iB?A?[?a@BqH@cC@oE@gC?cA@q@?a@[?O?W@a@?Q?]AGCWM][OOMQWYIKUUSWKMGGsA_B_@e@WYQYKYES[}A_@{A[gAK_@I_@AEOe@Um@w@{BIWe@yAKYGOGMKMKGcA]_A]QGsAg@cFiBy@YwAg@gBq@KEO@UAA?c@?u@?qBCoC?iEAgDA@_D?eC_ADBqE?O?U@uB?SBeD@{B?W@mB?OAa@"
+  },
+  {
+   "dasher_id": "dasher-0035",
+   "order_id": "order-000038",
+   "kind": "dropoff",
+   "start_time": 854.6007900758664,
+   "end_time": 1547.2010037942807,
+   "distance_m": 6926.002137184143,
+   "polyline": "i|xeGnqe`P?E?w@Aa@?M?]]@s@B_AD]Bm@Bw@DUBS@cAF_@B{@DY@YBg@@mA@_@?U?mA@{IAS?]?U?kCAq@?u@?q@AgAAy@?i@AM?eAAY?Y?{B?s@?}@?a@?O?W?aA?C?W?UBa@?QAq@?M?WAa@Au@CM?{BAM?K?kDCU?U?}@A]?k@@gAJcC?u@Ai@AU?kAA[?K?c@C_@AWE_@Gc@K_@OmCuAu@a@iB_AQKi@YMEe@Wi@[KEOSGEGEWOWMOGGACAKEUIC?MCUCIAK?E?U@W?KBMDMHgALgANaAToBh@MBa@NUF[HgARQDA@e@NWHKFIDIDGJUFOFKDiA\\k@PKDqA^m@RKBE@cBh@WHUJOHYNID[PMHWV]ZGDGFsAjA_@`@KHKJ}CvCIHMLIFQTYZGJe@\\]f@Wb@KRKTS`@MK_@Uo@[IEKISOYUMMg@k@UYIMIKg@k@W[MMo@w@CMSSKOENGLAFk@xAMASEuGK{LSUAyCGuHGQ?AdCCXAR?JIh@EVS|@KZOXqA~C[|@GTW|@OJGNGX@PMh@IVKFSHGBC?GBC?I@_@UYGYEWOw@[YO}B}@[Qa@Sa@QICMEKE??MAG?yDEC?SAm@A{AE[?uACmCE}@A_@?QAM?}@AQAWMyB?Q?C?OJU?U?G?sAA?WByEBuF}FEB{FeHGO?S?gJIS?a@gBU{@ACEQ"
+  },
+  {
+   "dasher_id": "dasher-0023",
+   "order_id": "order-000039",
+   "kind": "pickup",
+   "start_time": 226.0263875409047,
+   "end_time": 334.68039945801894,
+   "distance_m": 1086.5401191711426,
+   "polyline": "m}seG`kx`P?TAD?R?N?DA|B?xDtC?b@?L@T?b@FZHD?XNDB^TDBBDB?XVz@z@b@ZIVOp@I`AAd@GbWg@[_@QICKCQCYA]@g@Jc@N[\\]f@m@tAZZ"
+  },
+  {
+   "dasher_id": "dasher-0023",
+   "order_id": "order-000039",
+   "kind": "dropoff",
+   "start_time": 334.68039945801894,
+   "end_time": 1442.2167221709171,
+   "distance_m": 11075.363227128983,
+   "polyline": "syseGf_z`P[[eBpD}@pBUj@[h@c@b@WTGDe@V_@D@p@?H?j@@pBu@?U?MAFhC@`@@h@TdJDnAHjDBvA?h@FlB?F?\\Cf@?LAT@n@FxB?NB^@TDp@B^JvAFv@Ll@@PDf@Bv@?N?ZQ?SAgAAU?S?M?CCCAC?C?A?E?W?G?C?E?C?C?A@IBmAAaD?]A[C[IWMg@Y]Wa@UYISAW@SDULYVKLMN[XOJQDQ@w@?oB@W?W@}A@_B?M?k@?U?K?yFB_AAcABO@K@UHOLMLW^S\\KLiA`BGH[b@KPgBnCMRKLGLO^K^Gb@Cd@A\\?r@@hC?R?Z@vDAxE?dD?F?TM?{@?UAS?_@F}ECgDAeDCsCAO?I?M@sDA_D?_D?K?eCAI?S?I?iDBsHCC?I?M?sF?_D?uA?[?[?e@?eD?_D?O?Q?{AAcI@kB?u@?w@?S?cB@uH?cE?wA@kA?Q?WAIj@?PAbAAVAJC\\K`AAFE^CJS`Ai@nB?@i@|BGXIEQIa@OYIUEc@?KAS?M@K@SDi@Jk@Va@\\eAjAKJg@l@cAhAsA~AMLKLOPWR]TMFEFCDCDEDGBSJGBE@C@CBCF?FAF@N@T?JB\\HlB@`@Bt@HpAW@eCLcBb@O@g@Dg@BaBJM@A?A@ABA?A@?BA@ADABAB?DAD?BAD?DAB?JCV?f@?R@L?N@ZBd@@d@Dz@Br@Bf@@p@@B?F@D?D@D@D@F@J?V?L?`@?VAX?L?J?J?LAP?L?JA\\ANAP?PALATAPAL?JATANAJALALALAJCRARCPANALCRETE\\ANCJE\\CLAJCLCPCJAHGVCJCDCJCDAFMd@EJCFAJCFEPCLENAJCHGRg@dBELKVGR[z@{@nBKRGLIPs@rAY`@OTq@`A]f@SXC@MNWXQRaBjBwAfBEDYZo@v@MNUVg@l@Y\\ORcAnAoAzAwA`BWXy@dAmB~BMPIJKNQV_@`@IJQRKLc@f@q@v@MP}@hAe@j@MPMNk@r@WXUZ}@hAEHEDGHe@r@_@j@_@h@eAfBs@pAwBlEOXqAbC}A|CQ^KRe@`AIPs@vA[n@Q^e@|@w@zAw@~AOXS`@_@l@q@jAMTKT]j@s@jAw@lACB?@A@?@?@A@?@?B@@?DOVCDSZSZ_@n@MPMRMPC@C?C???A@A??@U^s@hAk@|@_@j@QX[b@?BA@?BA@?BAB?D?Bi@z@U\\_@l@ILEBC@EBEBCDCB{@tAOVCBA@AB?@AB?BAB?@AB?FILq@dAk@|@QTCFGJODA@C@A@ABC@MTYf@w@nA]j@MP]h@_@j@KRGFAB?BA@AB?@?@AB?@AHGHQZsArBMHA?CBA@A@CBKRc@n@OTMSa@k@SYQSIKKGCCgAq@QKMGo@[q@_@MIUMw@a@_@KaBY_ASOCaCg@OC"
+  },
+  {
+   "dasher_id": "dasher-0021",
+   "order_id": "order-000040",
+   "kind": "pickup",
+   "start_time": 235.54807787269016,
+   "end_time": 818.7270144495335,
+   "distance_m": 5831.789365768433,
+   "polyline": "uixeGln|`P?H@xI?P?LD`AJp@Rd@T`@l@~@JLKN_@r@]z@IVELGRh@Fb@HNFJJXPf@h@\\v@HRHVHd@D`@BP?R@`@?F?NP?|A@p@?B?J?ArBAhBAX?d@APC`FAnFAvFCvFBbF?N?RArE?R?PAlFAlFA~MAP@P@nG?N?X?r@P^HNl@fAdCtEh@bArAbCf@`AzDjHJPHNfAnBb@x@LTBDV??V?xB?N?PGN?tB?b@?n@?B?\\?P?h@T?P?pDAd@?lE?j@?P?F?J?|D?NPFL?VCZUn@KVGVAPCR@\\BZHl@@L?H@J@nB?j@Bx@@H@R@h@?hB?hB?rB?f@?p@?R?T@n@AbD?v@@|G?~G?`@BnC?x@?N@vC?^?rA@hC?jC?z@?hC?xA?N?R@tC?lH@X?T@`F?R?R?b@?x@?rA?j@?P?r@@bF@xE?V?nB@hH@hI?j@@~B?dA?rB@nB?tA?\\Q?aBCgAA]@[Ak@?kA?"
+  },
+  {
+   "dasher_id": "dasher-0021",
+   "order_id": "order-000040",
+   "kind": "dropoff",
+   "start_time": 818.7270144495335,
+   "end_time": 1268.0675937685337,
+   "distance_m": 4493.405793190002,
+   "polyline": "iyveGxahaPY?MIsAAiBGeDGMAS?O?_BAe@?q@?mB?uAAi@A]AiEGeAA]AY?Y@y@CgCI]AiAE]?CYES?Si@AUOCSAw@U?K?AgBG}C?WGeA?cA?u@AgD?e@?[?I?w@AqB?g@?k@?e@?]@Y@UBQDQBSBKLYHQFK`AaBn@gABEFKJOd@w@d@w@Vg@FMJc@LkA?cA?O?[?[A{D?Y?[?SAS?W?qA?o@B_@?ED[J_@BKLYP]HGHOJKf@o@TSHMNQ\\e@TYNSJWHUJe@Da@@W?K?q@DS?U?cA?e@AUBy@@]BS@SBO@I@IBKUMKGk@Y[Oo@][U]]Y_@EGMQMUQ[Yy@Oa@Kc@SeAc@aAIa@g@kCSmAMs@Ig@Ca@Ca@?_@?_@BW@WDWHc@Lc@d@{AV}@Pm@H[Fa@Fk@@[?_@?i@Ec@Ge@G_@Qe@Sm@mAgDg@wASs@Oo@EUAKD[C{AA}AB{@Dm@PeABWJe@DWPyARkBFe@F_@F]LSDYR]R[T_@Xe@Te@JYH[F[F{@?E?w@Ci@M{@Qi@O_@U_@WYWSe@W_@GA?OCk@?gAHeAHc@DWBY@AY@{@?M?aBCIIEM??_Be@?a@?"
+  },
+  {
+   "dasher_id": "dasher-0030",
+   "order_id": "order-000042",
+   "kind": "pickup",
+   "start_time": 250.12124990795934,
+   "end_time": 316.0214015421757,
+   "distance_m": 659.0015163421631,
+   "polyline": "cpbfGnjk`PcC?iAAOHg@`@e@\\SHUHS@UAF{@@GFg@KGCGAI?M@YJcAS?M?M?m@?OAC@U?O?OCKMKHKHI@W?c@?c@?_@?c@?a@?c@A_@?c@?a@?c@?"
+  },
+  {
+   "dasher_id": "dasher-0030",
+   "order_id": "order-000041",
+   "kind": "pickup",
+   "start_time": 316.0214015421757,
+   "end_time": 1316.6125850138553,
+   "distance_m": 10005.911834716797,
+   "polyline": "_ncfGzek`Pb@?`@?b@?^?b@@`@?b@?^?b@?b@?V?HAJIJIJLNBN?T?BAN@l@?L?L?R?|@@D?tA@xA?H?D?lC@Z?jC@N@D?L?L?BgA@]NHt@`@p@l@x@t@vAfBfFnGt@z@NPDDl@p@TVd@b@j@\\`@Tf@R`A^j@JHBtB\\j@JrARdDj@n@JpEr@B?nB\\F@p@L\\Dv@NH@xDn@TDf@HbBVXD\\LTT`@h@l@|@~A~BBDBBT`@Vb@Zd@Zf@PVNXb@v@RZ@B@BDDJNBBJJjAzBxBjDt@lA`@t@|DjGNX`CfELVHNjApBHPHNTh@FTHXDXDn@?d@?|@@\\D\\F\\J^JR^v@HRHLbFfIHLJPbFdILLHN`@p@rArBLRFLV`@V`@Xb@NTHNJNt@lAdA~AhBtCHPJLp@fAxA|BtA~BJNJNb@n@RZV`@tCtEHNHPhBnCHNJNrAtBHLRZf@v@r@hAHLHLZh@\\f@P\\x@nALRpArBHPJLhAhBBDp@fAV`@LRHJn@dALRDFDFDHn@bAHNJNv@nAPXd@t@h@z@RZ@@BFFF\\l@HJHLJRr@jAJLLTBDBDBFFFLRLPhAfB\\j@HLHRV`@HN\\d@PTNV@@NVb@r@DDDHDFBF@DBJ@@@H@F@J?F?R?\\?^?XArB?x@Aj@?TAjCAhC?V?XChD?hBAR?RA`B?vC?JAZ?b@?hAAfA?z@AtA?J?RA`FAxAAV?RAdI?H?b@?l@AhB?D?pA?F?HAR?`FAh@?F?^?vBAr@Ab@AZEv@E`B?J?FAn@Ap@Cf@C`@E`@Gf@G\\K\\GVUv@Sz@Q|@G`@Gh@Gt@El@ARCz@?r@@v@HfKB~@@fADlBFvADpAFjBRjDNvBNxBZtDZdEZtEDh@Bn@BrEDnDBnD@fA?L@V?R@fA@pB@hAAx@Av@EjBItAIt@Gt@El@Al@c@vCKf@I\\Ij@YhBOfAOz@y@tEWnAG`@Ib@Ib@Gb@Mv@i@xDERc@vCEb@Gd@G`@Ed@Cd@Cd@Cb@A\\?RAV?\\?xE?vEAj@?f@CnEMAY?"
+  },
+  {
+   "dasher_id": "dasher-0030",
+   "order_id": "order-000042",
+   "kind": "dropoff",
+   "start_time": 1316.6125850138553,
+   "end_time": 1570.0661083397754,
+   "distance_m": 2534.535233259201,
+   "polyline": "_e|eGdv|`PX?L@AlA?tA?h@?b@Bd@@L@L@F@D@BBD@?B@@?VA@?N?@?TE??JGB?JE\\UBAPILCLAX?P?L?rAA|DA?T?PB\\F\\BHBNFLDJPVPPPHNFRDj@BN??T?F?PBj@B\\BXDTBPJd@FPNr@Hf@BRFz@@j@?j@AzB?dA?R@l@?N?V?T@fA@TBZ?^?R?VP@z@AV?d@AD?rA?P?n@?F?L?UhAMp@Ir@C\\Ab@?R?D?H?NA\\LAH?JATBZBd@J`@PNHFFRHFB^Pj@Rj@Pd@B`@@d@Ah@Gt@O?LT`EJAbESt@Cp@Ab@CV@f@L\\Nf@^v@r@XRTFTF\\@L??N?vABf@Fh@Ll@Pj@Xf@\\`@RNPJ^L`@FAPALIbBUbEK~BCX"
+  },
+  {
+   "dasher_id": "dasher-0030",
+   "order_id": "order-000041",
+   "kind": "dropoff",
+   "start_time": 1570.0661083397754,
+   "end_time": 1746.8599054512865,
+   "distance_m": 1767.9379711151123,
+   "polyline": "ywyeGtx_aPARa@xDCR_@pDE`@CVK`AMxAAl@AX@R@N@VXhD@JB`@XtDHvADfBJnHBxA?h@A`@Ej@I^Sx@IVeAbDADKVK`@GRCDu@~BMd@I^ET?JEVAXA^@TAPAVETCb@Al@?v@DfH?xDBp@Db@V|D@RO?uH?S?cD?"
+  },
+  {
+   "dasher_id": "dasher-0029",
+   "order_id": "order-000043",
+   "kind": "pickup",
+   "start_time": 250.12124990795934,
+   "end_time": 981.2206932363399,
+   "distance_m": 7310.994433283806,
+   "polyline": "sk|eGtmu`P@Y?Y@o@@c@@S@SBQDWFUFMFQN_@P_@JWHURFr@Rr@TLFRDN@V?\\?B?v@?~@?P?@?dB@FAHABDD?D?D?B?BAHGFIFKPQBGHIDEDCFGLEJCVCXApA?F?N?R?F?\\?D?bA@d@A`@?D?P??S@mG@K?W?U@}D?i@@k@?U?S?c@@U?I@wA@iB?G?U@a@?[?A@aC@oB?a@?U?UDmG?[?K?KBsG@W?Q?aB@}A?W@U?mA?ON?B?t@?`@AB?N?H?DADEDE~@qAJOJOn@}@DGpAiB@CR[TYBEr@aANW`AuAHKHOl@y@BGDGt@eAJMHMj@w@~@uALOJMBCr@gAPWHKXc@BCJSLWUYOQOQW]_@m@KYKUKYIUQo@Ou@Ii@A]@a@@U?G@E@GBGBGBCBEFAFAXDhBn@vAb@bAVdBX|@PzC`@dBPlALlA?xAOpA]bAe@jAw@fC{Bz@u@vLsK|CmCt@q@tAmABCXUxEmEpCyCZ]rBwBl@k@p@i@f@[z@g@hAe@~@_@d@QvA_@`@Q|@[XIhAe@t@Yn@]\\WxB}AtByAb@_@bBaBlAgBh@w@t@uAHMNWNYfAuBd@}@|@mBtBiEXg@r@sAz@w@XWl@[b@Op@Ol@I\\I`@M^Q\\_@Zi@Pm@Hw@@w@Gu@Oq@Wm@_@i@_@i@Ym@So@Ku@U{CGcDKqFUmKIyDCwA?[A[FyG@kDDoC^eIHaCB_ARgAJWLMzBDT@AV?DDLFF~@D@?pAD"
+  },
+  {
+   "dasher_id": "dasher-0029",
+   "order_id": "order-000043",
+   "kind": "dropoff",
+   "start_time": 981.2206932363399,
+   "end_time": 2268.839266043652,
+   "distance_m": 12876.18572807312,
+   "polyline": "iqueGjbk`PqAEA?_AEGGEM?E@Wn@?RBb@H^FVBVBX?j@?N@FBD@LDDJDDDDH?D?FCBCBCDG@K@KCKCIEGEEGAG?GBEBMBKDS?KCYGe@KQCQCqBKo@CGAc@AQAmBIa@CcCKYCEl@Gx@@`@HhBj@vKJbC^jK@nA@rAFtCFjCBlAFbDFzCN~GFjD?^HzEBbADx@HjADz@LnAL`AN~@N|@J`@ThAbAvDBNDLDRp@lCv@jDLv@dIr^v@fDrBhK~@fF~Fn]b@lCNx@R|@N~@^tBd@jCnCnP`@dCdBdKJf@Jn@j@hDj@pDTjBVpCLvADz@FfAFfB@lABdDA|Aa@hZMzH?D?FC~AEbCUbPQrOA~@?VGdFKpI?zAMtJCxACdB?b@CpCErB[tXCnCAdAGlGCjB@rB@hBDfCDbCD`B\\tNFbCPpGb@`RNdHHpDNxGBfA@d@ObEIrBGbAK`AIv@O~@Ot@WpA]tAMb@O^Yx@g@lAi@fAGJk@dAYdAKd@E`@Ah@APBf@Bh@@F@NBJLp@Ll@Nx@X^l@x@n@|@lB|Bn@v@HLNN^j@PVbAzAb@r@|@tAT^vBnDpAvBvCnEdAzAd@x@\\jAHf@?PANqAzB[t@GVGTIn@?R@bFCnGA|GAbBAtG?jI?NErR?R?V@jAA|O?R?^?PAdHCjF?V?d@?nA?D?l@Aj@AzL?P?nG?N?N@pE@bGBfI?V?b@DvJDvO?RM?o@@oBGM?K?O?E?e@?SCICMGMKg@s@KKKGMGSC{@?"
+  },
+  {
+   "dasher_id": "dasher-0019",
+   "order_id": "order-000044",
+   "kind": "pickup",
+   "start_time": 256.56173264679177,
+   "end_time": 956.0818029373572,
+   "distance_m": 6995.200702905655,
+   "polyline": "cfzeGdmy`PcDAcD?O?cCAC?M??HERAh@?JATCCEAMCMEM?O?I@M@sA?CEK?G?KD_AAY?U@Y?O?aA?cAAM?M?M?}B?I?M?M?e@AC?G?k@@SBSBo@Dq@DWBGKo@BSB@V?R@fA@pB@hAAx@Av@EjBItAIt@Gt@El@Al@c@vCKf@I\\Ij@YhBOfAOz@y@tEWnAG`@Ib@Ib@Gb@Mv@i@xDERc@vCEb@Gd@G`@Ed@Cd@Cd@Cb@A\\?RAV?\\?xE?vEAj@?f@CnEAlA?tA?h@?b@AzA?XCjGA`C?j@Ad@An@?b@AhAAj@ArC?FAT?X?^?J?d@AfC?V?N?L?v@?b@?D?F?F@dC@lB?L@|@?d@?p@FvH?j@@h@?v@@xA@dC@lD?f@?R@L?N@ZBd@@d@Dz@Br@Bf@@p@@B?F@D?D@D@D@F@J?V?L?`@?VAX?L?J?J?LAP?L?JA\\ANAP?PALATAPAL?JATANAJALALALAJCRARCPANALCRETE\\ANCJE\\CLAJCLCPCJAHGVCJCDCJCDAFMd@EJCFAJCFEPCLENAJCHGRg@dBELKVGR[z@{@nBKRGLIPs@rAY`@OTq@`A]f@SXC@MNWXQRaBjBwAfBEDYZo@v@MNUVg@l@Y\\ORcAnAoAzAwA`BWXy@dAmB~BMPIJKNQV_@`@IJQRKLc@f@q@v@MP}@hAe@j@MPMNk@r@WXUZ}@hAEHEDGHe@r@_@j@_@h@eAfBs@pAwBlEOXqAbC}A|CQ^KRe@`AIPs@vA[n@Q^e@|@w@zAw@~AOXS`@_@l@q@jAMTKT]j@s@jAw@lACB?@A@?@?@A@?@?B@@?DOVCDSZSZ_@n@MPMRMPC@C?C???A@A??@U^s@hAk@|@_@j@QXLPLP@B@@@D?@@BADCFi@v@ABAF?JF~@AHCJBBHJBN?JAV@t@?d@BZDj@Rv@DRDR^fBXhADP"
+  },
+  {
+   "dasher_id": "dasher-0019",
+   "order_id": "order-000044",
+   "kind": "dropoff",
+   "start_time": 956.0818029373572,
+   "end_time": 2720.4713227718757,
+   "distance_m": 17643.895198345184,
+   "polyline": "ej_fGvdfaPEQYiA_@gBESESSw@Ek@C[?e@Au@@W?KCOIKCCBK@IG_A?K@G@Ch@w@BG@EAC?AAEAAACMQPYLU~@wAT]LS`@q@@A?A?A@??C?A?MLQLSLQ^o@R[R[BENWB@@?@?@?@A@?@A@???@A@CR[LS|@wAj@_AJSLQ\\i@p@mAt@}Ad@y@Te@`@u@f@cA^u@Zo@b@eALYzA{C`AoBLWr@yA`AkBrAiCx@{Ap@iA\\k@\\k@l@y@RYfAwAV[TYNSVY`@i@\\a@v@_AlAyAj@m@RWDEFGvAeBZ_@j@u@PSDIx@aAnA}AbC{Cx@aAJOBAX]p@w@JMLOHGLQd@m@`BkBt@}@JMNSTWHILQJMFGNSHIJMX_@@AZc@FKFGRY^m@h@}@Ti@HSXm@LWPg@^aAFO@EDMHWFQRq@FSH[FWDMBOBMDMBMBODQ@KBI@K?IBI@M@K@QFW@IBKBQBM@KBMD]BK@OD]DUBS@M@OBQ@SBS@K@M@M@M@K@O@U?K@M@Q@U@M?Q@Q@O@]?K?M@Q?M?K?K?M@Y?W?a@?M?W@U?I?K@I?I?I?OAYCgDGgGC_E?_AAeBAY?k@?SEaE?a@?a@Ac@?c@?y@?s@?G?k@?O?c@@eA?O?g@?I?O@_B?S@cA?oB@}@?K?]?S@G?S?i@@}C?iA?o@?wB?aC?Y?Y?W@kA?[?a@?S?a@?Y@kE?w@BuC@cC?{@?_@Ay@?yA@qD?eB?O@S?U?K@O?O@O@O@O@S@OBUBYBYBSBSF_@Fg@Ji@PmABWHo@TuAFg@NaAHq@Ns@ToAJk@Lo@^kBBO@GV_BHo@Jm@d@iCH_@Lg@ZoBDWRo@VsAP}@TuAFWHi@@EDW?E?C?CACDWDQ?ARgALo@DYF]b@_C@KNu@@KAWRCj@AF?B?d@@L?L?H?|B?L?L?L?bA@`A?N?X??W@eE?y@?U?Q@wD?S?Q?s@?Q?S?aB?Q?SBsD?E?S?Q?E?oB@aA?U?S?oA@aD?G?S?S?E@U?oD?w@?a@JOBIDMN_@J]JUJMLOPK\\IN?L??SBoDL?l@?V?T?X?BAL?N?@eD?]LJ|@A\\?z@A`@?j@?d@?H?N?H?\\?L?@?V?F?|@ABAHAHo@D[BU?Cr@_At@aAJMJOp@{@v@eAFIPUp@{@t@aAJOJMr@_At@_AHMLO`AoAZ_@T[RWHE@C@A@G@C@G?G?K?QEmA?sCAmI?[?U?g@AwA?mE?i@?MT?rDAL??M@wO?E?W?S?E?}C?gB?GAU@U?E?aBAcD?C?SR?dA?RAXA~@?N?T?dAEl@Mj@[fAs@b@]JGr@m@PMb@[x@k@POd@e@FEZUFCh@c@HE\\SZW@A^_@@AXSVOXSzAeAlA_AROt@m@`@[FELIp@m@h@c@Ig@?CAI?I?A?K?I?y@?O@mA?Y@QB{F@aE@aC?Q?SBmGDM@aA?Q@U?o@?O?K@mB@qB@qBDwAB}@@S@UBUBQH}@J{@VsBDYXeBr@{DBQBQVuA\\sBRoAH_@^{BBGXeBDYDUNw@\\kARm@HUFOFMR[jAqBLWJYDMFOFQFYFS@IDGDIDGFKFEHIFEHCNKHKHKhAe@t@Yn@]\\WxB}AtByAb@_@bBaBlAgBh@w@t@uAHMNWNYfAuBd@}@|@mBtBiEXg@r@sAz@w@XWl@[b@Op@Ol@I\\I`@M^Q\\_@Zi@Pm@Hw@@w@Gu@Oq@Wm@_@i@_@i@Ym@So@Ku@U{CGcDKqFUmKIyDCwA?[A[FyG@kDDoC^eIHaCB_AHsBAm@a@CcCKYC_@Cm@Ay@Km@MiAe@eAy@eAkAw@mAm@{AKc@ESG[EW?AKq@IgAG_A?MAu@?cB@kI?yA?I?E?g@@Y?[?{AFwH@iB?A?[?a@BqH@cC@oE@gC?cA@q@?a@?o@@K?_E@{@?{B?E?{@Ag@Au@Cw@Au@AmBA_DC_ACkAG{CA[OkGM_GA[CaBA]?YKuDI_EI_DQiGGmCC[A]A_@ImCAg@EoAMyF?[AWG{BMyFAa@E_BA_@[?WBmBH?ZBdH"
+  },
+  {
+   "dasher_id": "dasher-0001",
+   "order_id": "order-000045",
+   "kind": "pickup",
+   "start_time": 256.56173264679177,
+   "end_time": 774.3528136938498,
+   "distance_m": 5177.910810470581,
+   "polyline": "spffGty``PQXEHQZU\\UZSZOTGHILGHKJ[TULZlA@DHVTb@h@|@DFHLOVOTKPKPKRm@fAQXMNKb@V`@pDxFjCfEFHJPDH~AlCl@bAvBnDPXXb@vKbQjB|CPXRZfC`Ez@tArCrEl@`Ap@bARZNVn@fAh@z@rA|BpEtH`A~AR\\NX|@bBHNj@dAd@d@\\f@t@jAVb@b@x@~@dBLXBDDHFDD@F@L@LKf@k@v@s@`B_BPQjBoBj@m@fHaIzBeCrAwAhAmANSZa@NQf@o@jAuALMPQd@e@LMlByAl@c@LIv@e@j@[jAa@hA[l@Md@Gl@Gx@CbB@Z?fD@d@@nA@v@?|AAbCRd@DjCT`@BhAFt@@fA?h@@p@@~B@nCC`CMbDW`AODALA^IAsB?YAS?e@I}D?c@a@B?\\IKGCU?K?}@A]Au@?As@Ak@AyA"
+  },
+  {
+   "dasher_id": "dasher-0001",
+   "order_id": "order-000045",
+   "kind": "dropoff",
+   "start_time": 774.3528136938498,
+   "end_time": 1060.516628989546,
+   "distance_m": 2861.6381529569626,
+   "polyline": "wz`fGnac`P@xA@j@@r@FbCj@AT?NGLEVCLBBD^AV?B|B@D?\\DjC?b@@lA?p@?F?hB@zCAtA?ZB~B?D@tA?XBfD?XDjCFxBBX@RBvG?b@?dA@lC?X?rB?X@|@?t@?P?fAAdCCXAR?JIh@EVS|@KZOXqA~C[|@GTW|@OJGNGX@PMh@IVKFI^@TCLERCR?JANAT?TCvA?BAV?VEfHCrD?RE|D?V?\\AZ?x@OAE?gCG?PC`DAF?@ADCDKHkBl@KDIDe@PSNOJMJe@f@sBxBuA|Ae@f@KHCBCBC@C@Q?Q@?^?J?^?V?`@IHQHc@TIBUNQJMH[d@T\\HJJTQPKHA@"
+  },
+  {
+   "dasher_id": "dasher-0022",
+   "order_id": "order-000088",
+   "kind": "pickup",
+   "start_time": 563.4627013153416,
+   "end_time": 715.5532969660146,
+   "distance_m": 1520.9059565067291,
+   "polyline": "us{eGxcx`PAE]eFSkCASASGm@ASIcASaDCQASAECa@@O?MQcCGMCKAS?[?I?M?G?Y?g@HS?gA?{A?S?Q?i@?e@@s@?S?K@U@U?q@?k@@eA?Q?K?gABaCBqB@m@BsABc@@MDOH]`@gBZqA@IH[O?G?aA?E?Q??vBAr@Ab@AZS?mAA]?W?WAW?Q?I??K?yA?IMAM?kAABSBQ?_B?i@?C?ECECCII"
+  },
+  {
+   "dasher_id": "dasher-0022",
+   "order_id": "order-000088",
+   "kind": "dropoff",
+   "start_time": 715.5532969660146,
+   "end_time": 1903.6051627225263,
+   "distance_m": 11880.518657565117,
+   "polyline": "mb|eGlru`P@sD?q@?G@kE?Y\\?B?v@?~@?P?@?dB@FAHABDD?D?D?B?BAHGFIFKPQBGHIDEDCFGLEJCVCXApA?F?N?R?F?\\?D?bA@d@A`@?D?P??S@mG@K?W?U@}D?i@@k@?U?S?c@@U?I@wA@iB?G?U@a@?[?A@aC@oB?a@?U?UDmG?[?K?KBsG@W?Q?aB@}A?W@U?mA?ON?B?t@?`@AB?N?H?DADEDE~@qAJOJOn@}@DGpAiB@CR[TYBEr@aANW`AuAHKHOl@y@BGDGt@eAJMHMj@w@~@uALOJMBCr@gAPWHKXc@BCJSLWUYOQOQW]_@m@KYKUKYIUQo@Ou@Ii@A]@a@@U?G@E@GBGBGBCBEFAFAXDhBn@vAb@bAVdBX|@PzC`@dBPlALlA?xAOpA]bAe@jAw@fC{Bz@u@vLsK|CmCt@q@tAmABCXUxEmEpCyCZ]rBwBl@k@p@i@f@[z@g@hAe@~@_@d@QvA_@`@Q|@[XIhAe@t@Yn@]\\WxB}AtByAb@_@bBaBlAgBh@w@t@uAHMNWNYfAuBd@}@|@mBtBiEXg@r@sAz@w@XWl@[b@Op@Ol@I\\I`@M^Q\\_@Zi@Pm@Hw@@w@Gu@Oq@Wm@_@i@_@i@Ym@So@Ku@U{CGcDKqFUmKIyDCwA?[A[FyG@kDDoC^eIHaCB_AHsBAm@a@CcCKYC_@Cm@Ay@Km@MiAe@eAy@eAkAw@mAm@{AKc@ESG[EW?AKq@IgAG_A?MAu@?cB@kI?yA?I?E?g@@Y?[?{AFwH@iB?A?[?a@BqH@cC@oE@gC?cA@q@?a@[?O?W@a@?Q?]AGCWM][OOMQWYIKUUSWKMGGsA_B_@e@WYQYKYES[}A_@{A[gAK_@I_@AEOe@Um@w@{BIWe@yAKYGOGMKMKGcA]_A]QGsAg@cFiBy@YwAg@gBq@KEO@UAA?c@?u@?qBCoC??kC@}A?s@?I?e@Ag@@q@?[@e@?K?MA]?ECWCMCSKg@M]Uw@EUAKAI?C?K?W?y@A[?S?a@?M@eA?I?o@?W?K?SO?mAHWAa@BCmBA@?M?QCYgADWB?MEeBAk@?IAw@?QAy@?eACaC?SCwECmFEuE?WM@C?gCHC?M@O?E?yFPM?M?oFPO@?Y?_@CqDAmA]?kA?sCBEIiDB?g@?k@Am@?k@Ak@"
+  }
+ ],
+ "travel_model": {
+  "kind": "road",
+  "speed_m_per_s": 10.0,
+  "note": "Travel is shortest-path distance over the city's OpenStreetMap road network, at a constant speed. One-way streets are honoured; there is no traffic model and no per-road speed limit. Routes drawn on the map are the routes the engine charged for. Map data (c) OpenStreetMap contributors, ODbL."
+ },
+ "compute": {
+  "wall_seconds": 0.5852079170290381,
+  "solve_seconds": 3.42510174959898e-05,
+  "note": "Wall-clock compute time. Machine-dependent; not part of run output."
+ }
+}

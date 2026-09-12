@@ -45,10 +45,12 @@ from dispatch_sim.dashers import DasherPool, spawn_dashers
 from dispatch_sim.generator import OrderGenerator
 from dispatch_sim.geo import GeoIndex
 from dispatch_sim.geo.h3_index import H3GeoIndex
+from dispatch_sim.geo.polyline import encode as encode_polyline
 from dispatch_sim.matching import MatchingStrategy, build_strategy
 from dispatch_sim.metrics.collector import MetricsCollector
 from dispatch_sim.models import (
     Assignment,
+    Location,
     Order,
     OrderStatus,
     RouteStop,
@@ -105,6 +107,11 @@ class RunResult:
     #: Per-assignment H3 search traces, populated only when tracing was switched on (it is
     #: off for the CLI and every benchmark). Excluded from ``to_dict`` for the same reason.
     geo_traces: list[dict[str, Any]] = field(default_factory=list)
+    #: One entry per travelled leg, carrying the encoded road polyline. Populated only
+    #: under a travel model whose routes are not straight lines. Excluded from
+    #: ``to_dict`` for the same reason as the traces: it is a presentation artifact
+    #: derived from the run, not part of what determinism is asserted over.
+    route_legs: list[dict[str, Any]] = field(default_factory=list)
     #: Solver wall time, for display only. Excluded from ``to_dict`` on purpose: it varies
     #: between machines and would break the byte-identical output contract.
     _solve_seconds: float | None = None
@@ -140,6 +147,10 @@ class RunResult:
         # Its own file rather than a key in final_state.json, so nothing that already reads
         # these artifacts — or byte-compares them — changes shape.
         (out / "initial_state.json").write_text(_dumps({"dashers": self.initial_dashers}) + "\n")
+        if self.route_legs:
+            (out / "route_geometry.json").write_text(
+                json.dumps({"legs": self.route_legs}, separators=(",", ":")) + "\n"
+            )
         (out / "final_state.json").write_text(
             _dumps({"orders": self.orders, "dashers": self.dashers}) + "\n"
         )
@@ -205,6 +216,11 @@ class SimulationEngine:
         # Captured before anything runs: dashers move, and their records will hold final
         # positions by the time the run ends. Replay needs the starting ones.
         self._initial_dashers: list[dict[str, Any]] = [d.to_record() for d in pool]
+        #: Record the shape of each leg only when the travel model has a shape to record.
+        #: Under straight-line travel the polyline is its two endpoints, which the viewer
+        #: already derives from the stops — storing it would be pure payload.
+        self.record_geometry = record_events and self.travel.has_routes
+        self._route_legs: list[dict[str, Any]] = []
         self.orders: dict[str, Order] = {}
         #: Orders that have arrived but have no dasher yet, in arrival order. Batch
         #: strategies read the whole list each window, so an order the solver could not
@@ -231,6 +247,35 @@ class SimulationEngine:
             EventKind.BATCH_WINDOW_CLOSED: self._on_batch_window_closed,
             EventKind.SIMULATION_ENDED: self._on_simulation_ended,
         }
+
+    def _record_leg_geometry(
+        self,
+        dasher_id: str,
+        stop: RouteStop,
+        origin: Location,
+        started_at: float,
+        arrives_at: float,
+        metres: float,
+    ) -> None:
+        """Store the polyline the dasher actually drives along this leg.
+
+        Replay interpolates a dasher's position along this, by cumulative distance, instead of
+        lerping between the two stops. Without it the viewer would draw a straight line for a
+        journey the engine costed as a road route — a picture of something the simulation
+        never computed, and one that crosses Madison's lakes.
+        """
+        path = list(self.travel.path(origin, stop.location))
+        self._route_legs.append(
+            {
+                "dasher_id": dasher_id,
+                "order_id": stop.order_id,
+                "kind": stop.kind.value,
+                "start_time": started_at,
+                "end_time": arrives_at,
+                "distance_m": metres,
+                "polyline": encode_polyline(path),
+            }
+        )
 
     # -- construction helpers -----------------------------------------------------------
 
@@ -501,6 +546,7 @@ class SimulationEngine:
             summary=summary,
             initial_dashers=list(self._initial_dashers),
             geo_traces=list(self.geo.search_traces) if isinstance(self.geo, H3GeoIndex) else [],
+            route_legs=list(self._route_legs),
         )
 
     # -- handlers -----------------------------------------------------------------------
@@ -701,8 +747,11 @@ class SimulationEngine:
         dropoffs_left = len(stops) - pickups_left
         for stop in stops:
             leg = self.travel.distance(here, stop.location)
+            started_at = at
             at += self.travel.duration_for_distance(leg)
             driven += leg
+            if self.record_geometry:
+                self._record_leg_geometry(dasher_id, stop, here, started_at, at, leg)
             here = stop.location
             if stop.kind is StopKind.PICKUP:
                 pickups_left -= 1

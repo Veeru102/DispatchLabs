@@ -75,6 +75,8 @@ export interface MapSelection {
 interface Props {
   city: CityPreset | null
   dashers: DasherState[]
+  /** Simulated time the dasher states describe; routes are cut at it. */
+  time: number
   orders: OrderState[]
   selectedTrip: Trip | null
   selectedOrder: OrderState | null
@@ -102,6 +104,7 @@ const SOURCES = {
 export function SimulationMap({
   city,
   dashers,
+  time,
   orders,
   selectedTrip,
   selectedOrder,
@@ -371,8 +374,8 @@ export function SimulationMap({
   useEffect(() => {
     if (!ready.current) return
     setData(SOURCES.dashers, dasherPoints(dashers))
-    setData(SOURCES.routes, activeRoutes(dashers))
-  }, [dashers, setData])
+    setData(SOURCES.routes, activeRoutes(dashers, time))
+  }, [dashers, time, setData])
 
   useEffect(() => {
     if (!ready.current) return

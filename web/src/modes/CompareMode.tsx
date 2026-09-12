@@ -248,6 +248,7 @@ function ComparePane({
       <SimulationMap
         city={bundle.city}
         dashers={state.dashers}
+        time={state.time}
         orders={state.orders}
         selectedTrip={null}
         selectedOrder={null}

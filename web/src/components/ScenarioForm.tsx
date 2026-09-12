@@ -8,7 +8,14 @@
 
 import { useMemo } from 'react'
 
-import type { CityPreset, LoadPreset, SimulationRequest, StrategyInfo, StrategyName } from '../api/types'
+import type {
+  CityPreset,
+  LoadPreset,
+  SimulationRequest,
+  StrategyInfo,
+  StrategyName,
+  TravelModelName,
+} from '../api/types'
 
 export const LIMITS = {
   dashers: { min: 0, max: 10000, step: 50 },
@@ -39,6 +46,7 @@ export function ScenarioForm({
   onRun,
   showStrategy = true,
 }: Props): React.JSX.Element {
+  const roadAvailable = cities.find((c) => c.id === value.city)?.has_road_graph ?? false
   const strategy = useMemo(
     () => strategies.find((s) => s.name === value.strategy),
     [strategies, value.strategy],
@@ -58,7 +66,20 @@ export function ScenarioForm({
 
       <label className="field">
         <span>City</span>
-        <select value={value.city} onChange={(e) => set('city', e.target.value)}>
+        <select
+          value={value.city}
+          onChange={(e) => {
+            const city = e.target.value
+            const canRoad = cities.find((c) => c.id === city)?.has_road_graph ?? false
+            // A city with no built graph cannot run road mode; fall back rather than let the
+            // request fail after the user has already pressed Run.
+            onChange(
+              canRoad || value.travel_model !== 'road'
+                ? { ...value, city }
+                : { ...value, city, travel_model: 'haversine', world: 'uniform_box' },
+            )
+          }}
+        >
           {cities.map((city) => (
             <option key={city.id} value={city.id}>
               {city.name}
@@ -83,6 +104,29 @@ export function ScenarioForm({
         </label>
       )}
       {showStrategy && strategy && <p className="hint">{strategy.description}</p>}
+
+      <label className="field">
+        <span>Travel</span>
+        <select
+          value={value.travel_model ?? 'haversine'}
+          onChange={(e) => {
+            const travel = e.target.value as TravelModelName
+            // Road travel needs road geography: placing entities uniformly in the box would
+            // put a fifth of them in the lakes. Straight-line travel can use either.
+            onChange({ ...value, travel_model: travel, world: travel === 'road' ? 'road' : value.world })
+          }}
+        >
+          <option value="haversine">Straight-line (haversine)</option>
+          <option value="road" disabled={!roadAvailable}>
+            Road network{roadAvailable ? '' : ' — not built for this city'}
+          </option>
+        </select>
+      </label>
+      <p className="hint">
+        {value.travel_model === 'road'
+          ? 'Shortest paths over the OpenStreetMap road network. One-way streets are honoured; routes on the map are the ones driven.'
+          : 'Great-circle distance at a constant speed. Dashers and orders are placed uniformly in the city box.'}
+      </p>
 
       <div className="preset-row">
         {loads.map((load) => (

@@ -107,6 +107,7 @@ class CompletedRun:
             initial_dashers=self.result.initial_dashers,
             events=self.result.events,
             geo_traces=self.result.geo_traces,
+            route_legs=self.result.route_legs,
             city=self.city,
             wall_seconds=self.wall_seconds,
             created_at=self.created_at,
@@ -170,6 +171,10 @@ def run_config(
             )
             + "\n"
         )
+        if result.route_legs:
+            (out / "route_geometry.json").write_text(
+                json.dumps({"legs": result.route_legs}, separators=(",", ":")) + "\n"
+            )
         if result.geo_traces:
             (out / "geo_traces.json").write_text(
                 json.dumps({"traces": result.geo_traces}, separators=(",", ":")) + "\n"
@@ -211,6 +216,7 @@ def _bundle(
     initial_dashers: list[dict[str, Any]],
     events: list[dict[str, Any]],
     geo_traces: list[dict[str, Any]],
+    route_legs: list[dict[str, Any]],
     city: CityPreset | None,
     wall_seconds: float | None,
     created_at: str,
@@ -243,6 +249,9 @@ def _bundle(
         "initial_dashers": initial_dashers,
         "events": events,
         "geo_traces": geo_traces,
+        # Encoded road polylines, one per travelled leg. Empty under straight-line
+        # travel, where the route is the two stops the viewer already has.
+        "route_legs": route_legs,
         "travel_model": travel_model.model_dump(),
         # Wall-clock, explicitly separated from everything simulated above so a reader
         # cannot mistake compute time for simulated time.
@@ -347,6 +356,9 @@ def load_run(run_id: str, runs_dir: Path | None = DEFAULT_RUNS_DIR) -> dict[str,
         with events_path.open() as fh:
             events = [json.loads(line) for line in fh if line.strip()]
 
+    route_legs: list[dict[str, Any]] = []
+    if (path / "route_geometry.json").is_file():
+        route_legs = json.loads((path / "route_geometry.json").read_text()).get("legs", [])
     geo_traces: list[dict[str, Any]] = []
     if (path / "geo_traces.json").is_file():
         geo_traces = _read_json(path / "geo_traces.json").get("traces", [])
@@ -362,6 +374,7 @@ def load_run(run_id: str, runs_dir: Path | None = DEFAULT_RUNS_DIR) -> dict[str,
         initial_dashers=initial_dashers,
         events=events,
         geo_traces=geo_traces,
+        route_legs=route_legs,
         city=get_city(city_id) if city_id else None,
         wall_seconds=meta.get("wall_seconds"),
         created_at=meta.get("created_at")

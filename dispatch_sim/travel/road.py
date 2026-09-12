@@ -39,6 +39,7 @@ class RoadNetworkTravelModel(TravelModel):
     """
 
     name = "road"
+    has_routes = True
 
     def __init__(
         self,

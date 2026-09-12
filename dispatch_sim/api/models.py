@@ -9,12 +9,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from dispatch_sim.api.presets import CITY_PRESETS, DEFAULT_CITY, get_city
-from dispatch_sim.config import ScenarioConfig, StrategyName, TravelModelName
+from dispatch_sim.config import ScenarioConfig, StrategyName, TravelModelName, WorldName
 from dispatch_sim.travel import DEFAULT_TRAVEL_MODEL
 from dispatch_sim.travel.haversine import DEFAULT_SPEED_MS
+from dispatch_sim.world import DEFAULT_WORLD
 
 #: Bounds on what the web layer will accept. The engine itself is happy with far more, but
 #: a browser has to hold the resulting event log in memory and draw it, so the API refuses
@@ -44,10 +45,33 @@ class SimulationRequest(BaseModel):
     duration_minutes: float = Field(default=20.0, gt=0, le=MAX_DURATION_MINUTES)
     batch_window_seconds: float = Field(default=5.0, ge=0, le=120.0)
     travel_model: TravelModelName = DEFAULT_TRAVEL_MODEL
+    #: Where dashers and orders may be placed. Independent of ``travel_model`` on purpose:
+    #: a straight-line run on road-network geography is the baseline that makes the
+    #: road-vs-straight comparison paired rather than also a different-orders comparison.
+    world: WorldName = DEFAULT_WORLD
     dasher_speed_ms: float = Field(default=DEFAULT_SPEED_MS, gt=0, le=MAX_SPEED_MS)
     #: Record how the H3 ring search behaved, for the h3_greedy overlay. Off by default: it
     #: costs allocation per query and is only useful when something is going to draw it.
     trace_geo: bool = False
+
+    @model_validator(mode="after")
+    def _road_mode_needs_a_built_graph(self) -> SimulationRequest:
+        """Turn a missing graph into a 422 instead of a 500 from deep inside the engine.
+
+        ``ScenarioConfig`` already insists on a city name in road mode; this goes one step
+        further and checks the artifact actually exists, since the request is about to
+        block on loading it.
+        """
+        if "road" in (self.travel_model, self.world):
+            from dispatch_sim.geo.road import RoadGraph
+
+            built = RoadGraph.available()
+            if self.city not in built:
+                raise ValueError(
+                    f"road mode needs a built graph for {self.city!r}; available: "
+                    f"{', '.join(built) or 'none'} (python scripts/build_road_graph.py)"
+                )
+        return self
 
     @field_validator("city")
     @classmethod
@@ -73,6 +97,8 @@ class SimulationRequest(BaseModel):
             strategy=self.strategy,
             batch_window_seconds=self.batch_window_seconds,
             travel_model=self.travel_model,
+            world=self.world,
+            city=self.city,
             dasher_speed_ms=self.dasher_speed_ms,
         )
 
@@ -116,6 +142,12 @@ TRAVEL_MODEL_NOTES: dict[str, str] = {
     "haversine": (
         "Travel is straight-line (haversine) great-circle distance at a constant speed. "
         "No road network, routing, or traffic model is used."
+    ),
+    "road": (
+        "Travel is shortest-path distance over the city's OpenStreetMap road network, "
+        "at a constant speed. One-way streets are honoured; there is no traffic model and "
+        "no per-road speed limit. Routes drawn on the map are the routes the engine charged "
+        "for. Map data (c) OpenStreetMap contributors, ODbL."
     ),
 }
 

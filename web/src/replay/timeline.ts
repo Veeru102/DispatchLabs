@@ -16,7 +16,15 @@
  * which is what makes scrubbing a 10,000-dasher run feel immediate.
  */
 
-import type { DasherRecord, LatLon, OrderRecord, RunBundle, SimEvent } from '../api/types'
+import type {
+  DasherRecord,
+  LatLon,
+  OrderRecord,
+  RouteLeg,
+  RunBundle,
+  SimEvent,
+} from '../api/types'
+import { cumulativeDistances, decodePolyline } from './polyline'
 
 /** One straight-line segment of a trip, with the times the dasher enters and leaves it. */
 export interface Leg {
@@ -25,6 +33,14 @@ export interface Leg {
   startTime: number
   endTime: number
   distanceM: number
+  /**
+   * The road actually driven, when the run was routed. Absent under straight-line travel,
+   * where the leg *is* the segment from `from` to `to`. When present, `distanceM` is the road
+   * distance the engine charged for and `cumulative[i]` is metres along `path` at vertex `i`,
+   * so a position at time `t` is found by distance travelled rather than by lerping the ends.
+   */
+  path?: LatLon[]
+  cumulative?: number[]
 }
 
 export type StopKind = 'pickup' | 'dropoff'
@@ -68,7 +84,14 @@ export interface Trip {
    * their first pickup: without this they would appear frozen on the spot, and their
    * deadhead would go uncounted even though the run charged it at dispatch.
    */
-  plannedFirstStop: { location: LatLon; at: number } | null
+  plannedFirstStop: {
+    location: LatLon
+    at: number
+    /** The road to it, when the run was routed. The engine computed this at dispatch, so
+     * it is known even when the arrival itself falls past the horizon. */
+    path?: LatLon[]
+    cumulative?: number[]
+  } | null
 }
 
 /** Per-order lifecycle timestamps, gathered from the record and the event log together. */
@@ -235,6 +258,16 @@ export function buildTimeline(bundle: RunBundle): Timeline {
   }
 
   const speed = bundle.travel_model?.speed_m_per_s || 10
+  // Road geometry, keyed by the arrival that ends each leg. The event log carries the
+  // arrival; the bundle's route_legs carry what was driven to get there.
+  const routed = new Map<string, RouteLeg>()
+  const firstLegFrom = new Map<string, RouteLeg>()
+  for (const leg of bundle.route_legs ?? []) {
+    routed.set(`${leg.dasher_id}@${leg.order_id}@${leg.kind}@${leg.end_time}`, leg)
+    // The deadhead is the leg that starts at the dispatch instant. Kept separately so it
+    // can be charged at dispatch, as the engine charges it, rather than on arrival.
+    firstLegFrom.set(`${leg.dasher_id}@${leg.start_time}`, leg)
+  }
 
   for (const event of bundle.events) {
     const t = event.time
@@ -255,7 +288,9 @@ export function buildTimeline(bundle: RunBundle): Timeline {
         // rejects any route that does not begin by collecting it. So the deadhead is known
         // here, at the same moment the engine charges it, rather than on arrival.
         const leadPickup = ordersById.get(event.order_id)?.order.pickup_location ?? null
-        const deadhead = leadPickup === null ? 0 : haversine(origin, leadPickup)
+        const roadLeg = firstLegFrom.get(`${dasherId}@${t}`)
+        const deadhead =
+          leadPickup === null ? 0 : roadLeg ? roadLeg.distance_m : haversine(origin, leadPickup)
         const trip: Trip = {
           id: `${dasherId}@${t}`,
           dasherId,
@@ -268,8 +303,21 @@ export function buildTimeline(bundle: RunBundle): Timeline {
           deadheadM: deadhead,
           distanceM: 0,
           isBatched: orderIds.length > 1,
-          plannedFirstStop:
-            leadPickup === null ? null : { location: leadPickup, at: t + deadhead / speed },
+          plannedFirstStop: null,
+        }
+        if (leadPickup !== null) {
+          const planned: NonNullable<Trip['plannedFirstStop']> = {
+            location: leadPickup,
+            at: t + deadhead / speed,
+          }
+          if (roadLeg) {
+            const path = decodePolyline(roadLeg.polyline)
+            if (path.length >= 2) {
+              planned.path = path
+              planned.cumulative = cumulativeDistances(path, haversine)
+            }
+          }
+          trip.plannedFirstStop = planned
         }
         deadheadM += deadhead
         trips.push(trip)
@@ -310,8 +358,27 @@ export function buildTimeline(bundle: RunBundle): Timeline {
         const trip = openTrip.get(dasherId)
         if (trip) {
           const from = position.get(dasherId) ?? trip.origin
-          const distance = haversine(from, location)
-          trip.legs.push({ from, to: location, startTime: trip.stops.at(-1)?.at ?? trip.dispatchedAt, endTime: t, distanceM: distance })
+          const kind: StopKind = isPickup ? 'pickup' : 'dropoff'
+          const road = routed.get(`${dasherId}@${orderId}@${kind}@${t}`)
+          // Under a routed model the distance charged is the road distance, and it must be
+          // the one the viewer accumulates too, or the metrics shown at the horizon stop
+          // agreeing with summary.json.
+          const distance = road ? road.distance_m : haversine(from, location)
+          const leg: Leg = {
+            from,
+            to: location,
+            startTime: trip.stops.at(-1)?.at ?? trip.dispatchedAt,
+            endTime: t,
+            distanceM: distance,
+          }
+          if (road) {
+            const path = decodePolyline(road.polyline)
+            if (path.length >= 2) {
+              leg.path = path
+              leg.cumulative = cumulativeDistances(path, haversine)
+            }
+          }
+          trip.legs.push(leg)
           trip.stops.push({
             kind: isPickup ? 'pickup' : 'dropoff',
             orderId,

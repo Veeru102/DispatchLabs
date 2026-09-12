@@ -397,3 +397,64 @@ def test_web_ui_is_mounted_only_when_a_build_exists(tmp_path: Path) -> None:
     assert served.get("/").text == "<title>dispatch-lab</title>"
     # API routes registered before the mount still win over the static files.
     assert served.get("/api/health").json() == {"status": "ok"}
+
+
+# -- road mode over HTTP --------------------------------------------------------------------
+
+
+def _road_graph_built() -> bool:
+    from dispatch_sim.geo.road import RoadGraph
+
+    return "madison" in RoadGraph.available()
+
+
+@pytest.mark.skipif(not _road_graph_built(), reason="madison road graph not built")
+def test_road_mode_runs_and_returns_route_geometry(client: TestClient, isolated_runs: Path) -> None:
+    payload = {**SMALL, "travel_model": "road", "world": "road", "city": "madison"}
+    bundle = client.post("/api/simulate", json=payload).json()
+
+    assert bundle["config"]["travel_model"] == "road"
+    assert bundle["config"]["world"] == "road"
+    assert bundle["travel_model"]["kind"] == "road"
+    assert "OpenStreetMap" in bundle["travel_model"]["note"]
+    assert bundle["route_legs"], "road mode must ship the polylines it drove"
+
+    leg = bundle["route_legs"][0]
+    assert set(leg) >= {
+        "dasher_id",
+        "order_id",
+        "kind",
+        "start_time",
+        "end_time",
+        "distance_m",
+        "polyline",
+    }
+    assert leg["end_time"] > leg["start_time"]
+    assert leg["distance_m"] > 0
+
+
+@pytest.mark.skipif(not _road_graph_built(), reason="madison road graph not built")
+def test_road_geometry_survives_a_round_trip_through_disk(
+    client: TestClient, isolated_runs: Path
+) -> None:
+    payload = {**SMALL, "travel_model": "road", "world": "road", "city": "madison"}
+    live = client.post("/api/simulate", json=payload).json()
+    reloaded = client.get(f"/api/runs/{live['run_id']}").json()
+    assert reloaded["route_legs"] == live["route_legs"]
+
+
+def test_straight_line_runs_carry_no_route_geometry(
+    client: TestClient, isolated_runs: Path
+) -> None:
+    """The viewer derives straight legs from the stops; shipping them again would be payload
+    with nothing in it."""
+    bundle = client.post("/api/simulate", json=SMALL).json()
+    assert bundle["route_legs"] == []
+
+
+def test_road_mode_without_a_built_graph_is_a_422(client: TestClient) -> None:
+    response = client.post(
+        "/api/simulate", json={**SMALL, "travel_model": "road", "city": "chicago"}
+    )
+    assert response.status_code == 422
+    assert "build_road_graph" in response.text

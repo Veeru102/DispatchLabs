@@ -142,6 +142,7 @@ export function SimulateMode({
             <SimulationMap
               city={bundle.city}
               dashers={state.dashers}
+              time={state.time}
               orders={state.orders}
               selectedTrip={selectedTrip}
               selectedOrder={selectedOrder}

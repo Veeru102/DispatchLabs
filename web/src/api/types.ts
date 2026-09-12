@@ -118,6 +118,8 @@ export interface GeoTrace {
 export interface CityPreset {
   id: string
   name: string
+  /** Whether a road graph is built for this city, so road mode can be offered. */
+  has_road_graph: boolean
   bounds: { min_lat: number; max_lat: number; min_lon: number; max_lon: number }
   center: { lon: number; lat: number }
   zoom: number
@@ -132,7 +134,8 @@ export interface LoadPreset {
 }
 
 /** Names match the API's registry, so `kind` equals `config.travel_model`. */
-export type TravelModelName = 'haversine'
+export type TravelModelName = 'haversine' | 'road'
+export type WorldName = 'uniform_box' | 'road'
 
 export interface TravelModel {
   kind: TravelModelName
@@ -149,7 +152,24 @@ export interface ScenarioConfigRecord {
   strategy: StrategyName
   batch_window_seconds: number
   travel_model: TravelModelName
+  world: WorldName
+  city: string | null
   dasher_speed_ms: number
+}
+
+/**
+ * One travelled leg under a routed travel model, with the polyline the engine charged for.
+ * Absent (empty list) under straight-line travel, where the route is the two stops.
+ */
+export interface RouteLeg {
+  dasher_id: string
+  order_id: string
+  kind: 'pickup' | 'dropoff'
+  start_time: number
+  end_time: number
+  distance_m: number
+  /** Google encoded polyline, 5 decimals. */
+  polyline: string
 }
 
 /** Everything needed to replay one run. */
@@ -168,6 +188,7 @@ export interface RunBundle {
   initial_dashers: DasherRecord[]
   events: SimEvent[]
   geo_traces: GeoTrace[]
+  route_legs: RouteLeg[]
   travel_model: TravelModel
   compute: { wall_seconds: number | null; solve_seconds: number | null; note: string }
 }
@@ -207,6 +228,7 @@ export interface SimulationRequest {
   duration_minutes: number
   batch_window_seconds: number
   travel_model?: TravelModelName
+  world?: WorldName
   dasher_speed_ms?: number
   trace_geo?: boolean
 }

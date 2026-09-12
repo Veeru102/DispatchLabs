@@ -9,6 +9,7 @@
 
 import type { DasherStatus, LatLon, OrderStatus } from '../api/types'
 import type { Checkpoint, Stop, Timeline, Trip } from './timeline'
+import { pointAlong } from './polyline'
 import { checkpointIndexAt, interpolate } from './timeline'
 
 export interface DasherState {
@@ -107,8 +108,15 @@ function dasherAt(
       // A zero-length leg — a dasher already standing on the pickup — has no fraction to
       // take; it is at the far end the moment it begins.
       const f = span > 0 ? (t - leg.startTime) / span : 1
+      // Constant speed along the road, so the fraction of the leg's *time* elapsed is the
+      // fraction of its *distance* covered. Along a polyline that is a walk by metres; on a
+      // straight leg the two coincide and the lerp is exact.
+      const location =
+        leg.path && leg.cumulative
+          ? pointAlong(leg.path, leg.cumulative, f * (leg.cumulative.at(-1) ?? 0))
+          : interpolate(leg.from, leg.to, f)
       return {
-        location: interpolate(leg.from, leg.to, f),
+        location,
         // Heading to a pickup until the last pickup is collected; delivering thereafter.
         status: stop.kind === 'pickup' ? 'en_route_pickup' : 'en_route_dropoff',
         nextStop: stop,
@@ -125,8 +133,15 @@ function dasherAt(
     if (planned) {
       const span = planned.at - trip.dispatchedAt
       const f = span > 0 ? (t - trip.dispatchedAt) / span : 1
+      // Along the road when there is one. This is the case that put a dasher in the
+      // middle of Lake Mendota: a leg too long to finish before the horizon has no arrival
+      // event, so nothing else ever attaches its geometry.
+      const location =
+        planned.path && planned.cumulative
+          ? pointAlong(planned.path, planned.cumulative, f * (planned.cumulative.at(-1) ?? 0))
+          : interpolate(trip.origin, planned.location, f)
       return {
-        location: interpolate(trip.origin, planned.location, f),
+        location,
         status: 'en_route_pickup',
         nextStop: { kind: 'pickup', orderId: trip.orderIds[0] ?? '', location: planned.location, at: planned.at, final: trip.orderIds.length === 1 },
       }

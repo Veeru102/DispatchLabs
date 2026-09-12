@@ -93,20 +93,57 @@ export function deliveredPoints(orders: OrderState[]): PointCollection {
 }
 
 /**
- * The remaining route of every dasher currently on a trip.
+ * The road ahead of a dasher on its current leg, from where it stands to the leg's end.
  *
- * Straight segments, because straight segments are the model: the engine measures
- * great-circle distance and moves at a constant speed along it. Drawing a road-shaped path
- * would be a picture of something the simulation never computed.
+ * Under a routed model this is the tail of the leg's polyline; under straight-line travel
+ * it is the segment from the dasher to the stop, which is the model. Either way it is what
+ * the engine charged for — never a prettier path it did not compute.
  */
-export function activeRoutes(dashers: DasherState[]): LineCollection {
+function remainingLegPath(
+  dasher: DasherState,
+  legIndex: number,
+  t: number,
+): Array<[number, number]> {
+  const trip = dasher.trip
+  // A trip whose first arrival is past the horizon has no recorded legs, but the engine
+  // routed its deadhead at dispatch; draw that rather than a chord.
+  const leg =
+    trip?.legs[legIndex] ??
+    (trip?.legs.length === 0 && trip.plannedFirstStop
+      ? {
+          path: trip.plannedFirstStop.path,
+          cumulative: trip.plannedFirstStop.cumulative,
+          startTime: trip.dispatchedAt,
+          endTime: trip.plannedFirstStop.at,
+        }
+      : undefined)
+  if (!leg?.path || !leg.cumulative) return [toLngLat(dasher.location)]
+  const total = leg.cumulative.at(-1) ?? 0
+  const span = leg.endTime - leg.startTime
+  const travelled = span > 0 ? Math.max(0, Math.min(1, (t - leg.startTime) / span)) * total : total
+  // First vertex at or past the dasher's position, then the rest of the road.
+  let start = leg.cumulative.findIndex((d) => d > travelled)
+  if (start < 0) start = leg.path.length
+  return [toLngLat(dasher.location), ...leg.path.slice(start).map(toLngLat)]
+}
+
+export function activeRoutes(dashers: DasherState[], t: number): LineCollection {
   const features: LineCollection['features'] = []
   for (const dasher of dashers) {
     if (!dasher.trip || !dasher.nextStop) continue
-    const remaining = dasher.trip.stops.filter((stop) => stop.at >= dasher.nextStop!.at)
-    const coordinates: Array<[number, number]> = [toLngLat(dasher.location)]
+    const stops = dasher.trip.stops
+    const legIndex = stops.findIndex((stop) => stop.at >= dasher.nextStop!.at)
+    const coordinates = remainingLegPath(dasher, legIndex, t)
+    const remaining = stops.filter((stop) => stop.at >= dasher.nextStop!.at)
     if (remaining.length === 0) coordinates.push(toLngLat(dasher.nextStop.location))
-    else for (const stop of remaining) coordinates.push(toLngLat(stop.location))
+    else {
+      // Legs after the current one are drawn in full, road or straight as the run was.
+      remaining.forEach((stop, i) => {
+        const later = dasher.trip!.legs[legIndex + i]
+        if (i > 0 && later?.path) coordinates.push(...later.path.slice(1).map(toLngLat))
+        else coordinates.push(toLngLat(stop.location))
+      })
+    }
     if (coordinates.length < 2) continue
     features.push({
       type: 'Feature',
@@ -124,9 +161,16 @@ export function activeRoutes(dashers: DasherState[]): LineCollection {
 /** The full route of one selected trip, from where the dasher set off to its last stop. */
 export function tripRoute(trip: Trip): LineCollection {
   const coordinates: Array<[number, number]> = [toLngLat(trip.origin)]
-  for (const stop of trip.stops) coordinates.push(toLngLat(stop.location))
+  trip.legs.forEach((leg, i) => {
+    // A routed leg contributes its whole polyline; a straight one just its endpoint. The
+    // first vertex of a polyline is the previous stop, already present.
+    if (leg.path) coordinates.push(...leg.path.slice(1).map(toLngLat))
+    else coordinates.push(toLngLat(trip.stops[i]?.location ?? leg.to))
+  })
   if (trip.stops.length === 0 && trip.plannedFirstStop) {
-    coordinates.push(toLngLat(trip.plannedFirstStop.location))
+    const planned = trip.plannedFirstStop
+    if (planned.path) coordinates.push(...planned.path.slice(1).map(toLngLat))
+    else coordinates.push(toLngLat(planned.location))
   }
   if (coordinates.length < 2) return EMPTY_LINES
   return {

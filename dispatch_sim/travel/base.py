@@ -30,6 +30,10 @@ class TravelModel(ABC):
 
     #: Registry key, and what a scenario config names.
     name: str = "base"
+    #: Whether :meth:`path` returns more than the two endpoints. A straight-line model's
+    #: route *is* its endpoints, which replay already derives from the stops, so storing
+    #: it would be payload with no information in it.
+    has_routes: bool = False
 
     def __init__(self, *, speed_ms: float) -> None:
         if speed_ms <= 0:

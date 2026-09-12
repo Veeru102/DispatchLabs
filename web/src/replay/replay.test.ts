@@ -12,21 +12,25 @@
 import { describe, expect, it } from 'vitest'
 
 import type { RunBundle } from '../api/types'
+import { activeRoutes } from '../components/geojson'
 import { percentile, stateAt } from './state'
 import { buildTimeline, haversine } from './timeline'
 
 import batchedFixture from './__fixtures__/batched.json'
 import h3Fixture from './__fixtures__/h3.json'
 import naiveFixture from './__fixtures__/naive.json'
+import roadFixture from './__fixtures__/road.json'
 
 const naive = naiveFixture as unknown as RunBundle
 const batched = batchedFixture as unknown as RunBundle
 const h3 = h3Fixture as unknown as RunBundle
+const road = roadFixture as unknown as RunBundle
 
 const FIXTURES: ReadonlyArray<readonly [string, RunBundle]> = [
   ['naive', naive],
   ['batched', batched],
   ['h3_greedy', h3],
+  ['road (batched)', road],
 ]
 
 /** Metres of slack when comparing reconstructed distances to recorded ones. */
@@ -410,5 +414,122 @@ describe('batch windows', () => {
 
   it('a greedy run has no batch windows', () => {
     expect(buildTimeline(naive).batchWindows.length).toBe(0)
+  })
+})
+
+describe('road-mode replay follows the road, not the crow', () => {
+  it('every travelled leg carries the polyline the engine charged for', () => {
+    const timeline = buildTimeline(road)
+    const legs = timeline.trips.flatMap((t) => t.legs)
+    expect(legs.length).toBeGreaterThan(0)
+    for (const leg of legs) {
+      expect(leg.path).toBeDefined()
+      expect(leg.cumulative).toBeDefined()
+      expect(leg.path!.length).toBeGreaterThanOrEqual(2)
+    }
+  })
+
+  it('a polyline starts and ends at the stops it connects', () => {
+    const timeline = buildTimeline(road)
+    for (const trip of timeline.trips) {
+      for (const leg of trip.legs) {
+        if (!leg.path) continue
+        // Five-decimal encoding, so allow ~2 m at each end.
+        expect(haversine(leg.path[0]!, leg.from)).toBeLessThan(2)
+        expect(haversine(leg.path.at(-1)!, leg.to)).toBeLessThan(2)
+      }
+    }
+  })
+
+  it('the polyline length is the road distance, not the straight line', () => {
+    const timeline = buildTimeline(road)
+    let curved = 0
+    for (const trip of timeline.trips) {
+      for (const leg of trip.legs) {
+        if (!leg.cumulative) continue
+        const walked = leg.cumulative.at(-1)!
+        // What is drawn must be what was charged for (float32 shape points, encoded to 5 dp).
+        expect(walked).toBeCloseTo(leg.distanceM, -1)
+        if (walked > haversine(leg.from, leg.to) * 1.05) curved += 1
+      }
+    }
+    // Roads are not straight lines. If none of them curved, the geometry is not being used.
+    expect(curved).toBeGreaterThan(0)
+  })
+
+  it('a dasher partway along a road leg is on the road', () => {
+    const timeline = buildTimeline(road)
+    const trip = timeline.trips.find((t) => {
+      const leg = t.legs[0]
+      return leg?.path && leg.distanceM > haversine(leg.from, leg.to) * 1.2
+    })
+    expect(trip).toBeDefined()
+    const leg = trip!.legs[0]!
+    const midpoint = (leg.startTime + leg.endTime) / 2
+    const dasher = stateAt(timeline, midpoint).dashers.find((d) => d.id === trip!.dasherId)!
+
+    // On the road means collinear with one of its segments: for that segment the two
+    // partial distances sum to the whole. Nearest-vertex would be the wrong test — the dasher
+    // is interpolated *between* vertices and can sit half a segment from any of them.
+    const path = leg.path!
+    let onRoad = false
+    for (let i = 1; i < path.length; i += 1) {
+      const a = path[i - 1]!
+      const b = path[i]!
+      const detour = haversine(a, dasher.location) + haversine(dasher.location, b) - haversine(a, b)
+      if (detour < 0.5) {
+        onRoad = true
+        break
+      }
+    }
+    expect(onRoad).toBe(true)
+    // And off the straight chord between the stops, which is the whole point.
+    const chord = leg.from
+    const chordDetour =
+      haversine(chord, dasher.location) + haversine(dasher.location, leg.to) - haversine(chord, leg.to)
+    expect(chordDetour).toBeGreaterThan(10)
+  })
+
+  it('straight-line fixtures carry no road geometry', () => {
+    for (const bundle of [naive, batched, h3]) {
+      const timeline = buildTimeline(bundle)
+      for (const trip of timeline.trips) {
+        for (const leg of trip.legs) expect(leg.path).toBeUndefined()
+      }
+    }
+  })
+})
+
+describe('a trip cut off before its first pickup still follows the road', () => {
+  it('draws and moves along the routed deadhead, not a chord', () => {
+    // Deliberately short horizon, so some deadheads outlive the run. The engine routed them
+    // at dispatch; nothing else — no arrival event — will ever attach that geometry. Without
+    // this, those dashers crossed Lake Mendota in a straight line.
+    const cut: RunBundle = { ...road, horizon_seconds: 90, events: road.events.filter((e) => e.time <= 90) }
+    const timeline = buildTimeline(cut)
+    const unfinished = timeline.trips.filter((t) => t.stops.length === 0 && t.plannedFirstStop)
+    expect(unfinished.length).toBeGreaterThan(0)
+
+    let routed = 0
+    for (const trip of unfinished) {
+      const planned = trip.plannedFirstStop!
+      if (!planned.path) continue
+      routed += 1
+      const mid = (trip.dispatchedAt + planned.at) / 2
+      const dasher = stateAt(timeline, mid).dashers.find((d) => d.id === trip.dasherId)!
+      // Collinear with some segment of the road it was given.
+      const onRoad = planned.path.some((_, i) => {
+        if (i === 0) return false
+        const a = planned.path![i - 1]!
+        const b = planned.path![i]!
+        return haversine(a, dasher.location) + haversine(dasher.location, b) - haversine(a, b) < 0.5
+      })
+      expect(onRoad).toBe(true)
+      // And the drawn route is the polyline, not two points.
+      const feature = activeRoutes([dasher], mid).features[0]
+      expect(feature).toBeDefined()
+      expect(feature!.geometry.coordinates.length).toBeGreaterThan(2)
+    }
+    expect(routed).toBeGreaterThan(0)
   })
 })

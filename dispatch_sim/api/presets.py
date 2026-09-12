@@ -133,8 +133,13 @@ LOAD_PRESETS: tuple[LoadPreset, ...] = (
 
 
 def presets_payload() -> dict[str, Any]:
+    from dispatch_sim.geo.road import RoadGraph
+
+    # Which cities can run in road mode is a fact about files on disk, checked here so the
+    # form can grey the option out instead of letting a request fail with a 422.
+    built = set(RoadGraph.available())
     return {
-        "cities": [c.to_record() for c in CITY_PRESETS],
+        "cities": [{**c.to_record(), "has_road_graph": c.id in built} for c in CITY_PRESETS],
         "default_city": DEFAULT_CITY,
         "loads": [p.to_record() for p in LOAD_PRESETS],
     }

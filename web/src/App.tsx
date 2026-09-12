@@ -24,6 +24,17 @@ const MODES: Array<{ id: Mode; label: string }> = [
   { id: 'history', label: 'Runs' },
 ]
 
+/** Shown in the top bar. Kept short; the full note from the API is the tooltip. */
+const TRAVEL_LABELS: Record<string, string> = {
+  haversine: 'straight-line travel — no road routing',
+  road: 'road-network travel — OpenStreetMap',
+}
+const TRAVEL_HINTS: Record<string, string> = {
+  haversine:
+    'The simulation measures great-circle distance and moves at a constant speed. No road network, routing, or traffic model.',
+  road: "Shortest-path distance over the city's OpenStreetMap road network at a constant speed. One-way streets honoured; no traffic model.",
+}
+
 const DEFAULT_REQUEST: SimulationRequest = {
   city: 'madison',
   strategy: 'h3_greedy',
@@ -32,6 +43,8 @@ const DEFAULT_REQUEST: SimulationRequest = {
   arrival_rate_per_min: 25,
   duration_minutes: 20,
   batch_window_seconds: 5,
+  travel_model: 'haversine',
+  world: 'uniform_box',
   trace_geo: true,
 }
 
@@ -109,11 +122,8 @@ export function App(): React.JSX.Element {
             </button>
           ))}
         </nav>
-        <span
-          className="travel-note"
-          title="The simulation measures great-circle distance and moves at a constant speed. There is no road network, routing, or traffic model."
-        >
-          straight-line travel model — no road routing
+        <span className="travel-note" title={bundle?.travel_model.note ?? TRAVEL_HINTS[request.travel_model ?? 'haversine']}>
+          {TRAVEL_LABELS[bundle?.travel_model.kind ?? request.travel_model ?? 'haversine']}
         </span>
       </header>
 
