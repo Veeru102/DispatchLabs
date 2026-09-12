@@ -278,3 +278,15 @@ def test_the_cap_does_not_bind_on_an_ordinary_batch() -> None:
     strategy = HungarianBatchStrategy()
     strategy.assign(orders, pool, index, now=0.0)
     assert strategy.solver_rows == 12
+
+
+def test_construction_rejects_a_nonsensical_solve_cap() -> None:
+    with pytest.raises(ValueError, match="max_orders_per_solve must be positive"):
+        HungarianBatchStrategy(max_orders_per_solve=0)
+    with pytest.raises(ValueError, match="max_orders_per_solve must be positive"):
+        HungarianBatchStrategy(max_orders_per_solve=-5)
+
+
+def test_a_strategy_reprs_itself_usefully() -> None:
+    """Test failures and debugger sessions show these; a bare object address helps nobody."""
+    assert repr(HungarianBatchStrategy()) == "HungarianBatchStrategy(name='hungarian_batch')"

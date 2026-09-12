@@ -1,11 +1,116 @@
 # dispatch-sim
 
-A single-process discrete-event simulation of a DoorDash-style order dispatch and
-matching engine. See `PROJECT_SPEC.md` for the full design and `PROGRESS.md` for status.
+A single-process discrete-event simulation of DoorDash-style order dispatch, built to
+produce **reproducible benchmark numbers** comparing order-to-dasher matching strategies.
+
+The interesting part is not any one algorithm — it is that indexing, assignment and batching
+interact, and the tradeoffs between them can be measured rather than asserted. Every number
+below comes from `python scripts/run_benchmark.py`, which regenerates
+[`docs/benchmark_results.md`](docs/benchmark_results.md) and its plots from scratch.
+
+## Results
+
+Ten seeds per configuration, mean ± spread, strategies compared on **identical** seeds so the
+same orders arrive at the same times and places in every arm.
+
+**Spatial indexing makes lookup cost independent of fleet size.** At 10,000 dashers the full
+scan compares against all 10,000; the index compares against ~11 and provably still picks the
+nearest. That is **~250× less wall-clock time per decision** (3.5 ms → 14 µs on this machine;
+the exact multiple is hardware-dependent, the candidate counts behind it are not).
+
+![lookup cost](docs/plots/lookup_scaling.png)
+
+**Optimal batch assignment pays off under load, and not otherwise.** With demand outrunning
+supply it cuts deadhead (dasher-to-pickup distance) by **60%**, consistently across all ten
+seeds. When supply is comfortable, a batching window holds ~2 orders, the optimum over a
+batch of one *is* what greedy already picked, and the measured benefit is **0%** — the
+project asserts that absence in a test so the headline cannot be quoted as universal.
+
+**Batching trades a little distance for a lot of delay.** Pairing compatible orders onto one
+trip cut metres per delivered order by 5% and, by freeing dashers sooner, cut p95 assignment
+delay from 145 s to 48 s under load.
+
+| strategy | deadhead/order | km per delivered order | orders/trip | p95 assign delay |
+|---|---:|---:|---:|---:|
+| `naive` (O(n) scan) | 2,662 m | 5.73 | 1.000 | 182 s |
+| `h3_greedy` | 2,662 m | 5.73 | 1.000 | 182 s |
+| `hungarian_batch` | 1,057 m | 5.62 | 1.000 | 145 s |
+| `batched` | 1,011 m | 5.32 | 1.270 | 48 s |
+
+*Loaded scenario: 400 dashers, 40 orders/min, 20 simulated minutes, 10 seeds.* `naive` and
+`h3_greedy` are byte-identical by construction — indexing changes how the nearest dasher is
+found, never which one. [Full results, method and caveats.](docs/benchmark_results.md)
+
+## The four strategies
+
+| name | how it picks | cost |
+|---|---|---|
+| `naive` | scans every idle dasher | O(n) per order |
+| `h3_greedy` | expanding H3 ring search, provably exact | ~constant per order |
+| `hungarian_batch` | buffers a window, solves the whole assignment with `scipy` | one solve per window |
+| `batched` | pairs compatible orders first, then solves over trips | plus O(k²) pairing |
+
+## Built on H3
+
+The geospatial index is [**`h3-py`**](https://github.com/uber/h3-py) — the hexagonal grid
+library **DoorDash uses in production** and helped popularise for exactly this problem.
+Dashers are indexed by cell and found by expanding ring search.
+
+Ring order is not distance order, so a search that stopped at the first candidate it found
+would sometimes return a farther dasher. `H3GeoIndex.min_distance_outside_disk` bounds how
+close anything outside the searched disk can be, so expansion stops only once the best
+candidate is *provably* nearest. A 300-configuration test asserts the result matches a
+brute-force scan every time. The idealised hexagon bound turned out to be violated by real H3
+cells — measured up to 27% — so it carries an empirically calibrated safety factor.
+
+## Running it
+
+```bash
+uv venv && source .venv/bin/activate
+uv pip install -e ".[dev,bench]"
+
+pytest                                          # 430 tests
+python scripts/run_scenario.py                  # one scenario
+python scripts/run_scenario.py --strategy batched --trace order-000001
+python scripts/run_benchmark.py                 # regenerate the full comparison (~25s)
+python scripts/run_benchmark.py --profile quick # same shape, ~2s
+```
+
+## Design notes
+
+**Determinism is foundational.** The event queue is a min-heap keyed by `(time, sequence)`;
+the same seed produces byte-identical serialized output, verified across separate processes
+with different `PYTHONHASHSEED` values. Random draws come from named streams derived from the
+root seed, so changing the dasher count does not perturb the order stream. Anything
+wall-clock — solver timings especially — is reported but never serialized.
+
+**Assignments apply synchronously.** A strategy's result mutates the pool inside the handler
+that triggered matching; only genuinely future events are queued. Deferring the dispatch by
+even zero simulated seconds leaves the dasher visibly idle to other events at the same
+timestamp, which double-assigns it.
+
+**Measurement choices that changed the answer.** Comparing *totals* rather than per-order
+figures inflated the assignment result from 60% to 80–92%, because the strategies serve
+different numbers of orders. A fixed horizon leaves longer trips disproportionately
+unfinished, so dividing all metres driven by deliveries made showed batching 7% *worse* when
+counting only completed trips shows it 5% better. Both are documented in the report.
+
+## Layout
 
 ```
-uv venv && source .venv/bin/activate
-uv pip install -e ".[dev]"
-pytest
-python scripts/run_scenario.py --config configs/default.yaml
+dispatch_sim/
+  clock.py        event queue, simulation clock
+  engine.py       the orchestrator
+  dashers.py      pool and state machine
+  geo/            haversine, H3 index
+  matching/       the four strategies
+  batching/       batch window, pairing heuristic
+  metrics/        collectors and summaries
+  benchmark/      harness, suites, report generation
+scripts/          run_scenario.py, run_benchmark.py
+tests/            unit, integration, e2e
+docs/             benchmark_results.md and plots
 ```
+
+See [`PROJECT_SPEC.md`](PROJECT_SPEC.md) for the full design and [`PROGRESS.md`](PROGRESS.md)
+for milestone status.

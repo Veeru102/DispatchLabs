@@ -160,10 +160,6 @@ class EventQueue:
         self._pushed += 1
         return seq
 
-    def push_many(self, events: list[Event]) -> None:
-        for event in events:
-            self.push(event)
-
     def pop(self) -> Event:
         if not self._heap:
             raise EmptyQueueError("pop from empty EventQueue")

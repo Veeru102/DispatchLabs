@@ -243,10 +243,6 @@ class SimulationEngine:
     def now(self) -> float:
         return self.clock.now
 
-    @property
-    def events_processed(self) -> int:
-        return self._state.events_processed
-
     def subscribe(self, observer: EventObserver) -> None:
         """Register a callback invoked after every processed event (metrics, tracing, ...)."""
         self._observers.append(observer)
@@ -596,6 +592,10 @@ class SimulationEngine:
                 f"assignment for {assignment.order_id!r} is stamped "
                 f"t={assignment.assigned_at}, but it is being applied at t={self.now}"
             )
+        # Existence first: is_idle() is False for a dasher that was never registered, so
+        # checking idleness alone would report an invented id as "not idle" and send anyone
+        # debugging it looking for a phantom trip.
+        self.pool.get(assignment.dasher_id)
         if not self.pool.is_idle(assignment.dasher_id):
             raise ValueError(
                 f"{self.strategy.name if self.strategy else '?'}: dasher "

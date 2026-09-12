@@ -136,11 +136,7 @@ def main(argv: list[str] | None = None) -> int:
         arrival_rate_per_min=args.arrival_rate_per_min,
         strategy=args.strategy,
     )
-    try:
-        engine = SimulationEngine.from_config(config)
-    except NotImplementedError as exc:
-        print(f"dispatch-sim: {exc}", file=sys.stderr)
-        return 2
+    engine = SimulationEngine.from_config(config)
     if args.trace:
         engine.subscribe(_make_tracer(args.trace))
 

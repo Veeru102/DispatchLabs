@@ -65,6 +65,27 @@ interview project, not a production logistics platform.
   need 5–10 seeds with spread (spec §10.4), and the no-win case stays covered by a test.
 - Anything wall-clock (solver timings especially) may be *reported* but must never enter
   `RunResult.to_json()`.
+- **`docs/benchmark_results.md` is generated, never edited by hand.** Change the numbers by
+  changing the code and re-running `python scripts/run_benchmark.py`; a test asserts the
+  committed document still matches what the harness produces.
+- **Benchmark timings run serially; only simulated-metric runs parallelise.** A wall-clock
+  figure measured under core contention is not comparable to one measured idle.
+- **A paired comparison needs paired error bars.** Scenario-to-scenario variation here is
+  several times the effect size, so an unpaired spread will hide a result that is consistent
+  on every seed.
+- **Reject non-finite config values.** `gt`/`ge` bounds reject NaN but accept infinity, and
+  an infinite horizon or arrival rate hangs the run rather than failing. Every float field
+  carries `allow_inf_nan=False`.
+- **`orders_on_completed_trips` is not `total_delivered`.** A batched trip can deliver its
+  first order and be cut off by the horizon before its second. Efficiency metrics restrict
+  *both* halves of the ratio to finished trips; the difference is reported as
+  `orders_delivered_on_unfinished_trips`.
+- **New invariants belong in `tests/integration/test_invariants.py`**, which sweeps generated
+  configurations and replays the event log independently. Behaviour a person thought to check
+  goes in the other suites; this is for what must never be true anywhere.
+- When an invariant test fails, **suspect the assertion first** — several plausible-sounding
+  ones here turned out to be false (p95 can be below the mean when most orders are assigned
+  instantly).
 - Keep the repository layout from spec §9 (`dispatch_sim/`, `scripts/`, `configs/`, `runs/`,
   `tests/{unit,integration,e2e}`, `docs/`).
 

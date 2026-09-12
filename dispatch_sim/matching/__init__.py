@@ -16,9 +16,6 @@ _REGISTRY: dict[str, type[MatchingStrategy]] = {
     BatchedStrategy.name: BatchedStrategy,
 }
 
-#: Names the config schema accepts but that are not implemented yet, with their milestone.
-_PLANNED: dict[str, str] = {}
-
 
 def available_strategies() -> list[str]:
     """Names that :func:`build_strategy` can currently construct."""
@@ -34,13 +31,9 @@ def build_strategy(name: str) -> MatchingStrategy:
     try:
         return _REGISTRY[name]()
     except KeyError:
-        pass
-    if name in _PLANNED:
-        raise NotImplementedError(
-            f"strategy {name!r} arrives in {_PLANNED[name]}; "
-            f"available now: {', '.join(available_strategies())}"
-        )
-    raise ValueError(f"unknown strategy {name!r}; available: {', '.join(available_strategies())}")
+        raise ValueError(
+            f"unknown strategy {name!r}; available: {', '.join(available_strategies())}"
+        ) from None
 
 
 __all__ = [

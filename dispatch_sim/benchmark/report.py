@@ -1,0 +1,608 @@
+"""Turning benchmark results into the write-up and its plots (spec M7).
+
+Every number in the generated document comes from a record in the same run, so the report
+cannot drift from the data that produced it. Where a claim is only true under particular
+conditions — and the headline assignment result is exactly that — the condition is stated
+next to the number rather than left to a footnote.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from dispatch_sim.benchmark.harness import RunRecord, aggregate, paired_comparison
+from dispatch_sim.benchmark.suites import ALL_STRATEGIES, BenchmarkResults, LookupMeasurement
+
+PLOT_FILES = ("lookup_scaling.png", "strategy_comparison.png", "load_curve.png")
+
+
+def _cell(records: Sequence[RunRecord], strategy: str, group: str, metric: str) -> list[float]:
+    return [
+        r.metrics[metric] for r in records if r.spec.strategy == strategy and r.spec.group == group
+    ]
+
+
+def _significant(value: float) -> str:
+    """Enough decimals to be readable whether the metric is metres or trips-per-order."""
+    return f"{value:,.3f}" if abs(value) < 10 else f"{value:,.1f}"
+
+
+def _table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
+    line = "| " + " | ".join(headers) + " |"
+    rule = "|" + "|".join("---:" if i else "---" for i in range(len(headers))) + "|"
+    body = "\n".join("| " + " | ".join(row) + " |" for row in rows)
+    return f"{line}\n{rule}\n{body}"
+
+
+# -- sections ----------------------------------------------------------------------------------
+
+
+def lookup_section(measurements: Sequence[LookupMeasurement]) -> tuple[str, dict[str, Any]]:
+    by_size: dict[int, dict[str, LookupMeasurement]] = {}
+    for m in measurements:
+        by_size.setdefault(m.num_dashers, {})[m.strategy] = m
+
+    rows, speedups = [], {}
+    for size in sorted(by_size):
+        naive, h3 = by_size[size].get("naive"), by_size[size].get("h3_greedy")
+        if naive is None or h3 is None:
+            continue
+        speedup = naive.microseconds.mean / h3.microseconds.mean
+        speedups[size] = speedup
+        rows.append(
+            [
+                f"{size:,}",
+                naive.microseconds.format(1),
+                h3.microseconds.format(1),
+                f"{speedup:.1f}x",
+                f"{naive.candidates_per_query:,.0f}",
+                f"{h3.candidates_per_query:.1f}",
+            ]
+        )
+
+    largest = max(speedups) if speedups else 0
+    text = f"""### Dasher lookup cost
+
+One matching decision, timed against an all-idle pool — the worst case for the scan and the
+case where neither approach gets to skip anyone. Times are microseconds per decision, mean ±
+sd over repeated trials on fresh layouts.
+
+{
+        _table(
+            [
+                "dashers",
+                "naive (us)",
+                "h3_greedy (us)",
+                "speedup",
+                "naive candidates",
+                "h3 candidates",
+            ],
+            rows,
+        )
+    }
+
+The scan compares against every idle dasher, so its cost tracks the pool exactly. The index
+compares against a roughly constant handful however large the pool gets, which is the whole
+point of the milestone — and the two still choose the *same* dasher every time, asserted
+separately in the test suite.
+"""
+    return text, {
+        "speedup_by_size": speedups,
+        "largest_pool": largest,
+        "largest_speedup": speedups.get(largest, 0.0),
+    }
+
+
+def scaling_section(records: Sequence[RunRecord]) -> tuple[str, dict[str, Any]]:
+    groups = sorted({r.spec.group for r in records}, key=int)
+    rows, ratios = [], {}
+    for group in groups:
+        naive = aggregate(_cell(records, "naive", group, "wall_seconds"))
+        h3 = aggregate(_cell(records, "h3_greedy", group, "wall_seconds"))
+        if not naive.n or not h3.n:
+            continue
+        ratios[int(group)] = naive.mean / h3.mean
+        rows.append(
+            [
+                f"{int(group):,}",
+                naive.format(2),
+                h3.format(2),
+                f"{naive.mean / h3.mean:.1f}x",
+            ]
+        )
+    text = f"""### Whole-run cost at scale
+
+The same comparison end to end, so the microbenchmark's result can be checked against
+something that includes the event loop and everything else a run does. Seconds of wall time
+for one simulation, mean ± sd.
+
+{_table(["dashers", "naive (s)", "h3_greedy (s)", "speedup"], rows)}
+"""
+    return text, {"wall_ratio_by_size": ratios}
+
+
+def strategy_section(records: Sequence[RunRecord]) -> tuple[str, dict[str, Any]]:
+    sections, findings = [], {}
+    for group, blurb in (
+        ("light", "Supply comfortably ahead of demand: a dasher is almost always free."),
+        ("loaded", "Demand outruns supply, so which dasher takes which order matters."),
+    ):
+        rows = []
+        for strategy in ALL_STRATEGIES:
+            deadhead = aggregate(_cell(records, strategy, group, "deadhead_per_order"))
+            distance = aggregate(_cell(records, strategy, group, "distance_per_completed_order"))
+            trips = aggregate(_cell(records, strategy, group, "orders_per_trip"))
+            p95 = aggregate(_cell(records, strategy, group, "p95_assignment_latency_s"))
+            util = aggregate(_cell(records, strategy, group, "utilization"))
+            if not deadhead.n:
+                continue
+            rows.append(
+                [
+                    f"`{strategy}`",
+                    deadhead.format(0),
+                    distance.format(2, scale=0.001),
+                    f"{trips.mean:.3f}",
+                    p95.format(1),
+                    f"{util.mean * 100:.1f}%",
+                ]
+            )
+        if not rows:
+            continue
+        seeds = sorted({r.spec.seed for r in records if r.spec.group == group})
+        heading = "Light load" if group == "light" else "Under load"
+        sections.append(
+            f"""#### {heading}
+
+{blurb} {len(seeds)} seeds, mean ± sd.
+
+{
+                _table(
+                    [
+                        "strategy",
+                        "deadhead/order (m)",
+                        "km per delivered order",
+                        "orders/trip",
+                        "p95 assign delay (s)",
+                        "utilisation",
+                    ],
+                    rows,
+                )
+            }
+"""
+        )
+
+        comparisons = {
+            "optimal_vs_greedy_deadhead": ("deadhead_per_order", "h3_greedy", "hungarian_batch"),
+            "batching_vs_optimal_distance": (
+                "distance_per_completed_order",
+                "hungarian_batch",
+                "batched",
+            ),
+            "batching_vs_optimal_trips": ("trips_per_order", "hungarian_batch", "batched"),
+            "batching_vs_optimal_p95": (
+                "p95_assignment_latency_s",
+                "hungarian_batch",
+                "batched",
+            ),
+        }
+        group_records = [r for r in records if r.spec.group == group]
+        findings[group] = {
+            name: paired_comparison(group_records, metric, base, cand)
+            for name, (metric, base, cand) in comparisons.items()
+        }
+
+    body = "### Strategy comparison\n\n" + "\n".join(sections)
+    body += _paired_summary(findings)
+    return body, findings
+
+
+def _paired_summary(findings: dict[str, Any]) -> str:
+    if not findings:
+        return ""
+    rows = []
+    for group, comparisons in findings.items():
+        for name, pc in comparisons.items():
+            rows.append(
+                [
+                    group,
+                    name.replace("_", " "),
+                    _significant(pc.baseline_mean),
+                    _significant(pc.candidate_mean),
+                    f"{pc.improvement_percent:+.1f}%",
+                    f"{pc.wins}/{len(pc.seeds)}",
+                ]
+            )
+    return f"""
+#### Paired, seed by seed
+
+Each strategy pair is differenced *within* a seed before averaging. Scenario-to-scenario
+variation is much larger than the effects being measured, and pairing cancels it. The last
+column is how many seeds improved: anything short of all of them means the headline average
+is hiding disagreement.
+
+{
+        _table(
+            ["load", "comparison", "baseline", "candidate", "improvement", "seeds improved"],
+            rows,
+        )
+    }
+"""
+
+
+def load_section(records: Sequence[RunRecord]) -> tuple[str, dict[str, Any]]:
+    groups = sorted({r.spec.group for r in records}, key=float)
+    rows = []
+    saturation: dict[str, float | None] = {}
+    for strategy in ALL_STRATEGIES:
+        best_sustained: float | None = None
+        for group in groups:
+            throughput = aggregate(_cell(records, strategy, group, "throughput_per_min"))
+            p95 = aggregate(_cell(records, strategy, group, "p95_assignment_latency_s"))
+            fulfilled = aggregate(_cell(records, strategy, group, "fulfillment_rate"))
+            if not throughput.n:
+                continue
+            rows.append(
+                [
+                    f"`{strategy}`",
+                    group,
+                    throughput.format(1),
+                    p95.format(1),
+                    f"{fulfilled.mean * 100:.1f}%",
+                ]
+            )
+            # "Sustained" means essentially everything still gets assigned and the queue is
+            # not running away: a 60s p95 is already a minute of waiting before dispatch.
+            if fulfilled.mean >= 0.99 and p95.mean <= 60.0:
+                best_sustained = float(group)
+        saturation[strategy] = best_sustained
+
+    text = f"""### Throughput and delay under increasing load
+
+Arrival rate swept upward against a fixed fleet. "p95 assign delay" is the simulated wait
+between an order arriving and a dasher being committed to it — not compute time, which is
+reported separately below.
+
+{
+        _table(
+            ["strategy", "orders/min offered", "delivered/min", "p95 assign delay (s)", "assigned"],
+            rows,
+        )
+    }
+
+Highest offered rate each strategy sustains while still assigning ≥99% of orders within a
+60-second p95: {
+        ", ".join(f"`{s}` {'—' if v is None else f'{v:g}/min'}" for s, v in saturation.items())
+    }.
+"""
+    return text, {"sustained_rate": saturation}
+
+
+def compute_cost_section(records: Sequence[RunRecord]) -> str:
+    rows = []
+    for strategy in ALL_STRATEGIES:
+        cells = [r for r in records if r.spec.strategy == strategy]
+        if not cells:
+            continue
+        assigned = sum(r.metrics["total_assigned"] for r in cells)
+        solve = sum(r.metrics["solve_seconds"] for r in cells)
+        wall = aggregate([r.metrics["wall_seconds"] for r in cells])
+        candidates = aggregate([r.metrics["candidates_per_assignment"] for r in cells])
+        rows.append(
+            [
+                f"`{strategy}`",
+                f"{candidates.mean:.1f}",
+                f"{1e6 * solve / assigned:.1f}" if assigned else "—",
+                wall.format(2),
+            ]
+        )
+    return f"""### Compute cost per decision
+
+Solver time is wall-clock and therefore machine-dependent; it is reported here but is
+deliberately absent from the simulation's serialized output, which has to stay
+byte-reproducible.
+
+{
+        _table(
+            ["strategy", "candidates examined/order", "solver us/order", "run wall time (s)"],
+            rows,
+        )
+    }
+"""
+
+
+def claims_section(lookup: dict[str, Any], strategies: dict[str, Any], load: dict[str, Any]) -> str:
+    """Spec §16's table, filled in from this run — or marked unsupported."""
+    rows = []
+
+    largest, speedup = lookup.get("largest_pool", 0), lookup.get("largest_speedup", 0.0)
+    if largest:
+        rows.append(
+            [
+                f"Made dasher lookup {speedup:.0f}x faster at {largest:,} dashers with H3 "
+                f"indexing ({1 - 1 / speedup:.1%} less time per decision)",
+                f"{speedup:.0f}x faster per decision, identical dasher chosen",
+                "lookup sweep above; equivalence in `tests/e2e/test_strategy_comparison.py`",
+            ]
+        )
+
+    loaded = strategies.get("loaded", {})
+    if loaded:
+        deadhead = loaded["optimal_vs_greedy_deadhead"]
+        rows.append(
+            [
+                f"Cut deadhead distance {deadhead.improvement_percent:.0f}% with optimal batch "
+                "assignment vs greedy, **under load**",
+                f"{deadhead.baseline_mean:,.0f} m to {deadhead.candidate_mean:,.0f} m per order, "
+                f"{deadhead.wins}/{len(deadhead.seeds)} seeds",
+                "strategy comparison, paired over seeds",
+            ]
+        )
+        trips = loaded["batching_vs_optimal_trips"]
+        p95 = loaded["batching_vs_optimal_p95"]
+        rows.append(
+            [
+                f"Order batching cut trips per order {trips.improvement_percent:.0f}% while "
+                f"*reducing* p95 assignment delay {p95.improvement_percent:.0f}%",
+                f"{trips.baseline_mean:.3f} to {trips.candidate_mean:.3f} trips/order; "
+                f"p95 {p95.baseline_mean:.0f}s to {p95.candidate_mean:.0f}s",
+                "strategy comparison, paired over seeds",
+            ]
+        )
+
+    light = strategies.get("light", {})
+    if light:
+        quiet = light["optimal_vs_greedy_deadhead"]
+        rows.append(
+            [
+                "**Not claimed:** optimal assignment helps at low load",
+                f"{quiet.improvement_percent:+.1f}% — indistinguishable from greedy when a "
+                "window holds ~2 orders",
+                "same comparison at light load; covered by a test asserting the *absence* of a win",
+            ]
+        )
+
+    sustained = {s: v for s, v in load.get("sustained_rate", {}).items() if v}
+    if sustained:
+        best_rate = max(sustained.values())
+        # Every strategy that clears the bar, in a fixed order — picking one of several ties
+        # by dictionary order would make the claim an artefact of iteration.
+        achievers = [s for s in ALL_STRATEGIES if sustained.get(s) == best_rate]
+        rows.append(
+            [
+                f"Sustained {best_rate:g} orders/min with ≥99% of orders assigned at a p95 "
+                f"delay under 60s",
+                "achieved by " + ", ".join(f"`{s}`" for s in achievers),
+                "load sweep above; p95 from the per-order distribution, not the mean",
+            ]
+        )
+
+    rows.append(
+        [
+            "Built on DoorDash's open-sourced H3 library",
+            "`h3-py` is the index; ring search is exact against brute force",
+            "`dispatch_sim/geo/h3_index.py`, `tests/unit/test_h3_greedy.py`",
+        ]
+    )
+
+    return f"""## Claims this run supports
+
+Spec §16 asks that every resume-style claim name the evidence behind it. These are generated
+from the run above, so they cannot drift from it. Conditions are part of the claim: the
+assignment result is real under load and genuinely absent when idle, and saying so is what
+makes the rest believable.
+
+{_table(["claim", "measured", "evidence"], rows)}
+"""
+
+
+# -- assembly -----------------------------------------------------------------------------------
+
+
+def build_markdown(results: BenchmarkResults, *, plots_written: bool) -> tuple[str, dict[str, Any]]:
+    lookup_text, lookup_facts = lookup_section(results.lookup)
+    scaling_text, scaling_facts = scaling_section(results.scaling)
+    strategy_text, strategy_facts = strategy_section(results.strategies)
+    load_text, load_facts = load_section(results.load)
+
+    plots = ""
+    if plots_written:
+        plots = "\n".join(f"![{name.removesuffix('.png')}](plots/{name})" for name in PLOT_FILES)
+        plots = f"\n## Plots\n\n{plots}\n"
+
+    generated = datetime.now(UTC).strftime("%Y-%m-%d")
+    seeds = sorted({r.spec.seed for r in results.strategies})
+    document = f"""# Benchmark results
+
+Generated by `python scripts/run_benchmark.py` ({results.profile} profile) on {generated}.
+{results.total_runs} simulation runs in {results.wall_seconds:.0f}s.
+
+Every figure below is a mean over {len(seeds)} seeds with its standard deviation. Strategies
+are compared on *identical* seeds, so the same orders arrive at the same times and places in
+every arm — a difference between two rows is the strategy and nothing else.
+
+## Method
+
+- **Area** a ~13x14 km box; **speed** a flat 10 m/s over straight-line distance. Absolute
+  times are therefore not meaningful; comparisons between strategies are, because every arm
+  runs under identical assumptions.
+- **Deadhead** is dasher-to-pickup distance — the part of a trip the assignment choice
+  controls. The pickup-to-dropoff leg is the same whoever takes the order.
+- **Distance per delivered order** counts only trips that *finished*. A fixed horizon leaves
+  longer trips disproportionately unfinished, so dividing all metres driven by deliveries
+  made would penalise batching for an artefact of the cutoff.
+- **Everything is per order**, never a total: strategies serve different numbers of orders,
+  and a total lets one look better by doing less work.
+- Timed measurements run serially; only runs whose outputs are timing-independent are
+  parallelised.
+
+{lookup_text}
+{scaling_text}
+{strategy_text}
+{load_text}
+{compute_cost_section(results.strategies)}{plots}
+{claims_section(lookup_facts, strategy_facts, load_facts)}
+## Reproducing
+
+```bash
+uv pip install -e ".[dev,bench]"
+python scripts/run_benchmark.py            # regenerates this document and the plots
+python scripts/run_benchmark.py --profile quick   # same shape, ~seconds
+```
+
+Raw per-run records are written alongside as `results.json`.
+"""
+    facts = {
+        "lookup": lookup_facts,
+        "scaling": scaling_facts,
+        "load": load_facts,
+        "strategies": strategy_facts,
+    }
+    return document, facts
+
+
+def write_plots(results: BenchmarkResults, out_dir: Path) -> bool:
+    """Render the three charts. Returns False when matplotlib is not installed."""
+    try:
+        import matplotlib
+
+        matplotlib.use("Agg")  # no display in CI, and none needed
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return False
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Lookup cost against pool size, the "why indexing matters" chart.
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    for strategy, marker in (("naive", "o"), ("h3_greedy", "s")):
+        points = sorted(
+            (m.num_dashers, m.microseconds.mean, m.microseconds.stdev)
+            for m in results.lookup
+            if m.strategy == strategy
+        )
+        if points:
+            xs, ys, errs = zip(*points, strict=True)
+            ax.errorbar(xs, ys, yerr=errs, marker=marker, capsize=3, label=strategy)
+    ax.set(
+        xscale="log",
+        yscale="log",
+        xlabel="idle dashers",
+        ylabel="microseconds per decision",
+        title="Lookup cost: full scan vs H3 index",
+    )
+    ax.grid(True, which="both", alpha=0.3)
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(out_dir / "lookup_scaling.png", dpi=140)
+    plt.close(fig)
+
+    # 2. Strategy comparison at both loads.
+    #
+    # Left panel is absolute and zero-based, which is honest for bars and fine because the
+    # deadhead differences are large. The right panel shows *relative* change instead: the
+    # distance-per-order differences are a few percent, which a zero-based axis renders
+    # invisible and a truncated axis would exaggerate. Plotting the ratio dodges both.
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.8))
+    width = 0.35
+    for offset, group in ((-width / 2, "light"), (width / 2, "loaded")):
+        values, errors, positions = [], [], []
+        for i, strategy in enumerate(ALL_STRATEGIES):
+            agg = aggregate(_cell(results.strategies, strategy, group, "deadhead_per_order"))
+            if agg.n:
+                values.append(agg.mean)
+                errors.append(agg.stdev)
+                positions.append(i + offset)
+        axes[0].bar(positions, values, width, yerr=errors, capsize=3, label=group)
+    axes[0].set(ylabel="metres", title="Deadhead per order (lower is better)")
+    axes[0].set_xticks(range(len(ALL_STRATEGIES)))
+    axes[0].set_xticklabels(ALL_STRATEGIES, rotation=20, ha="right")
+    axes[0].grid(True, axis="y", alpha=0.3)
+    axes[0].legend(title="load", loc="upper right")
+
+    for offset, group in ((-width / 2, "light"), (width / 2, "loaded")):
+        group_records = [r for r in results.strategies if r.spec.group == group]
+        if not group_records:
+            continue
+        values, errors, positions = [], [], []
+        for i, strategy in enumerate(ALL_STRATEGIES):
+            if strategy == "naive":
+                values.append(0.0)  # the baseline is zero by definition
+                errors.append(0.0)
+                positions.append(i + offset)
+                continue
+            # Paired spread, not the spread across seeds. Scenario-to-scenario variation is
+            # several times larger than the effect, so an unpaired error bar would swamp a
+            # difference that is in fact consistent on every single seed.
+            pc = paired_comparison(group_records, "distance_per_completed_order", "naive", strategy)
+            values.append(pc.percent_change.mean)
+            errors.append(pc.percent_change.stdev)
+            positions.append(i + offset)
+        axes[1].bar(positions, values, width, yerr=errors, capsize=3, label=group)
+    axes[1].axhline(0, color="black", linewidth=0.8)
+    axes[1].set(
+        ylabel="% change vs naive (paired by seed)",
+        title="Distance per delivered order (lower is better)",
+    )
+    axes[1].set_xticks(range(len(ALL_STRATEGIES)))
+    axes[1].set_xticklabels(ALL_STRATEGIES, rotation=20, ha="right")
+    axes[1].grid(True, axis="y", alpha=0.3)
+    axes[1].legend(title="load", loc="lower left")
+    fig.tight_layout()
+    fig.savefig(out_dir / "strategy_comparison.png", dpi=140)
+    plt.close(fig)
+
+    # 3. Delay against offered load.
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    for strategy in ALL_STRATEGIES:
+        curve: list[tuple[float, float, float]] = []
+        for group in sorted({r.spec.group for r in results.load}, key=float):
+            agg = aggregate(_cell(results.load, strategy, group, "p95_assignment_latency_s"))
+            if agg.n:
+                curve.append((float(group), agg.mean, agg.stdev))
+        if curve:
+            rates, delays, spread = zip(*curve, strict=True)
+            # naive and h3_greedy produce identical runs, so one is dashed to keep both
+            # visible — the overlap is the point, not an artefact.
+            ax.errorbar(
+                rates,
+                delays,
+                yerr=spread,
+                marker="o",
+                capsize=3,
+                label=strategy,
+                linestyle="--" if strategy == "naive" else "-",
+                linewidth=2.5 if strategy == "naive" else 1.5,
+                alpha=0.9,
+            )
+    ax.set(
+        xlabel="orders offered per minute",
+        ylabel="p95 assignment delay (simulated s)",
+        title="Delay under increasing load (400 dashers)",
+    )
+    ax.grid(True, alpha=0.3)
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(out_dir / "load_curve.png", dpi=140)
+    plt.close(fig)
+    return True
+
+
+def write_report(
+    results: BenchmarkResults, *, docs_path: Path, runs_dir: Path, plots: bool = True
+) -> dict[str, Any]:
+    """Write the markdown, the plots, and the raw records. Returns the extracted facts."""
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    plots_written = write_plots(results, docs_path.parent / "plots") if plots else False
+    document, facts = build_markdown(results, plots_written=plots_written)
+
+    docs_path.parent.mkdir(parents=True, exist_ok=True)
+    docs_path.write_text(document)
+    (runs_dir / "results.json").write_text(
+        json.dumps(results.to_record(), indent=2, sort_keys=True) + "\n"
+    )
+    (runs_dir / "report.md").write_text(document)
+    return facts

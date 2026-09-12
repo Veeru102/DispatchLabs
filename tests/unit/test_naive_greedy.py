@@ -184,3 +184,21 @@ def test_registry() -> None:
     assert build_strategy("naive").batch_mode is False
     with pytest.raises(ValueError, match="unknown strategy"):
         build_strategy("teleport")
+
+
+def test_the_second_order_skips_a_dasher_the_first_already_claimed() -> None:
+    """Within one call the pool has not changed yet, so the strategy tracks claims itself.
+
+    Both orders are nearest to the same dasher. The first takes it; the second must move on
+    to the runner-up rather than claiming it again — the engine would reject the duplicate,
+    but by then the batch is already wrong.
+    """
+    contested = _dasher("contested", 37.7500)
+    runner_up = _dasher("runner-up", 37.7600)
+    pool = DasherPool([contested, runner_up])
+    orders = [_order("first"), _order("second")]
+
+    assignments = NaiveGreedyStrategy().assign(orders, pool, None, now=0.0)
+
+    assert [a.dasher_id for a in assignments] == ["contested", "runner-up"]
+    assert len({a.dasher_id for a in assignments}) == 2

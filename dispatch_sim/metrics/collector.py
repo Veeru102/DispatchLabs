@@ -189,6 +189,12 @@ class MetricsCollector:
             "completed_trips": self.completed_trips,
             "completed_trip_distance": self.completed_trip_distance,
             "orders_on_completed_trips": self.orders_on_completed_trips,
+            # A batched trip can deliver its first order and then be cut off by the horizon
+            # before the second. That order is genuinely delivered but its trip never
+            # finished, so it is excluded from the completed-trip figures above. Reporting
+            # the count makes the gap explicit instead of an unexplained discrepancy.
+            "orders_delivered_on_unfinished_trips": self.total_delivered
+            - self.orders_on_completed_trips,
             # The unbiased efficiency figure: metres driven per order delivered, counting
             # only trips that actually finished.
             "distance_per_completed_order": (

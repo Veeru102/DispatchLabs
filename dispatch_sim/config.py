@@ -37,13 +37,17 @@ class AreaBounds(BaseModel):
 class ScenarioConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    # allow_inf_nan=False on every float: NaN already fails the bounds comparisons, but
+    # infinity passes them and then hangs the run rather than failing. An infinite horizon
+    # never reaches its end, and an infinite arrival rate draws a zero inter-arrival gap
+    # forever — both loop until killed, which is a far worse failure than a rejected config.
     seed: int = Field(ge=0)
-    duration_minutes: float = Field(gt=0)
+    duration_minutes: float = Field(gt=0, allow_inf_nan=False)
     area_bounds: AreaBounds
     num_dashers: int = Field(ge=0)
-    arrival_rate_per_min: float = Field(ge=0)
+    arrival_rate_per_min: float = Field(ge=0, allow_inf_nan=False)
     strategy: StrategyName = "naive"
-    batch_window_seconds: float = Field(default=5.0, ge=0)
+    batch_window_seconds: float = Field(default=5.0, ge=0, allow_inf_nan=False)
 
     @property
     def duration_seconds(self) -> float:

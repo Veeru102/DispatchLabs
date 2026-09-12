@@ -130,11 +130,73 @@ Decisions worth remembering:
 - Both batch strategies cap work per window (`max_orders_per_solve`, `max_orders_to_pair`),
   oldest-first — which also gives the queue the fairness a pure distance objective lacks.
 
-## Milestone 5 — Benchmark harness + results write-up (spec M7)
-- [ ] not started
+## Milestone 5 — Benchmark harness + results write-up (spec M7) — DONE 2026-09-12
+- [x] `benchmark/harness.py` — run specs, parallel execution, aggregation, paired comparison
+- [x] `benchmark/suites.py` — four sweeps, one per claim in spec §16, with `full`/`quick` profiles
+- [x] `benchmark/report.py` — generates `docs/benchmark_results.md`, three plots, claims table
+- [x] `scripts/run_benchmark.py` — one command reproduces everything (~25s for 198 runs)
+- [x] README rewritten: headline results, h3-py/DoorDash attribution (spec §16's last claim)
+- [x] Tests: aggregation, pairing, report structure, serial==parallel, README stays current
+- [x] `ruff` + `mypy` clean; 303 tests passing
 
-## Milestone 6 — Hardening pass (spec Day 6)
-- [ ] not started
+Headline results (10 seeds, 400 dashers, 20 min, mean ± sd):
+
+| | light (15/min) | loaded (40/min) |
+|---|---|---|
+| lookup at 10,000 dashers | 3,502 us scan vs 14 us indexed — **250x** | — |
+| optimal vs greedy deadhead | **+0.2%** (no benefit, 6/10 seeds) | **-60.0%** (10/10 seeds) |
+| batching vs optimal, distance | -0.9% | **-5.3%** (10/10) |
+| batching vs optimal, trips/order | -9.5% | **-21.2%** (10/10) |
+| batching vs optimal, p95 delay | 0% | **145s -> 48s** (10/10) |
+
+Decisions worth remembering:
+- **Wall-clock suites run serially, simulated-metric suites parallelise.** A timing taken
+  while every other core is busy is not comparable to one taken on an idle machine.
+- **Error bars on a paired comparison must be the paired spread.** Scenario variation is
+  ~4x the effect; an unpaired error bar made a result consistent on 10/10 seeds look like
+  noise. The first version of the comparison plot had exactly that bug.
+- **The report is generated, never hand-written**, so it cannot drift from the data. A test
+  checks the committed document still matches what the code produces.
+- The claims table states conditions as part of the claim, and includes a **"not claimed"**
+  row for the low-load case where the solver genuinely does nothing.
+
+## Milestone 6 — Hardening pass (spec Day 6) — DONE 2026-09-12
+- [x] Coverage 97% -> 99%; `config`, `models`, `h3_index`, `dashers`, `collector`,
+      `pairing`, `batch_window`, `base`, `suites` all at 100%
+- [x] `tests/integration/test_invariants.py` — universal invariants across a generated
+      config sweep, plus an independent event-log replay that must agree with the engine
+- [x] `tests/integration/test_contract_guards.py` — every guard provoked deliberately,
+      using strategies that each violate one clause of the `MatchingStrategy` contract
+- [x] `tests/unit/test_route_validation.py`, `test_config_validation.py` — validation paths
+- [x] Dead code removed: `_PLANNED` registry branch, its CLI handler, `push_many`,
+      `SimulationEngine.events_processed`
+- [x] 303 -> 430 tests, and the suite got *faster* (35s -> 29s)
+
+Bugs found and fixed:
+- **Infinite config values hung the simulator.** `gt`/`ge` reject NaN but accept infinity,
+  so `duration_minutes=inf` and `arrival_rate_per_min=inf` both looped until killed.
+  Now rejected at construction via `allow_inf_nan=False`.
+- **A batched trip cut off between its two dropoffs** left `orders_on_completed_trips` below
+  `total_delivered`. The metric was right; the invariant assumed of it was wrong. The gap is
+  now reported explicitly as `orders_delivered_on_unfinished_trips` and tested.
+- **An unknown dasher id was reported as "not idle"**, sending a debugger hunting for a
+  phantom trip. Existence is now checked first.
+- **The benchmark parallelised tiny workloads**, spending ~6s on pool startup for ~1s of
+  work — 7.2s against 1.3s serial. Profiles now declare their own size.
+- **A tautological assertion** (`x == total - (total - x)`) in the batch consistency test
+  asserted nothing.
+
+Decisions worth remembering:
+- **Sweep, do not enumerate.** The batched-trip bug was in a configuration nobody had
+  thought to write a test for; a generated grid found it immediately.
+- **Replay is the strongest available check.** Rebuilding state and metrics from the event
+  log with code that shares nothing with the engine catches accounting slips that any
+  single-sided assertion would miss.
+- **Predictable beats clever for the parallelism decision.** An adaptive version that timed
+  the first spec guessed badly — both suites list their cheapest cells first — and made the
+  full benchmark 9x slower with no sign anything was wrong.
+- Three of my own assertions were false (p95 >= mean, completed == delivered, and the
+  tautology). A hardening pass is as much about auditing the tests as the code.
 
 ## Milestone 7 — Replay visualization (spec M8, stretch/simplifiable)
 - [ ] not started

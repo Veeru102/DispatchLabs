@@ -216,3 +216,15 @@ def test_reset_stats_clears_the_counter() -> None:
     assert strategy.candidates_scanned > 0
     strategy.reset_stats()
     assert strategy.candidates_scanned == 0
+
+
+def test_the_second_order_skips_a_dasher_the_first_already_claimed() -> None:
+    """The index still holds the first pick — the engine only removes it afterwards — so the
+    strategy must exclude its own claims when searching for the next order."""
+    dashers = [_dasher("contested", 37.7500), _dasher("runner-up", 37.7600)]
+    pool = DasherPool(dashers)
+    assignments = H3GreedyStrategy().assign(
+        [_order("first"), _order("second")], pool, _indexed(dashers), now=0.0
+    )
+    assert [a.dasher_id for a in assignments] == ["contested", "runner-up"]
+    assert len({a.dasher_id for a in assignments}) == 2

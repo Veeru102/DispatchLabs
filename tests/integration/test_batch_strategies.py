@@ -267,14 +267,19 @@ def test_metrics_are_internally_consistent(strategy: str, bounds: AreaBounds) ->
     assert result.summary.unassigned_count == counts["unfulfilled"] + counts["pending"]
     assert metrics["total_delivered"] == counts["delivered"]
     assert 0.0 <= result.summary.avg_dasher_utilization <= 1.0
-    assert (
-        metrics["total_trips"]
-        == result.stats["trips"]
-        == result.summary.total_assigned - (result.summary.total_assigned - metrics["total_trips"])
-    )
+    assert metrics["total_trips"] == result.stats["trips"]
     assert metrics["total_trips"] <= result.summary.total_assigned
     assert metrics["avg_orders_per_trip"] >= 1.0
     assert result.stats["batching"]["windows_closed"] > 0
+
+    # Completed-trip figures are a subset of all deliveries, never equal to them in general:
+    # a batched trip can deliver its first order and then be cut off before its second.
+    assert metrics["completed_trips"] <= metrics["total_trips"]
+    assert metrics["orders_on_completed_trips"] <= metrics["total_delivered"]
+    assert metrics["orders_delivered_on_unfinished_trips"] == (
+        metrics["total_delivered"] - metrics["orders_on_completed_trips"]
+    )
+    assert metrics["orders_delivered_on_unfinished_trips"] >= 0
 
 
 @pytest.mark.parametrize("strategy", ["hungarian_batch", "batched"])
@@ -349,3 +354,44 @@ def test_a_zero_length_window_adds_no_delay_of_its_own(bounds: AreaBounds) -> No
     assert result.summary.p95_assignment_latency == 0.0
     assert result.stats["order_status_counts"]["pending"] == 0
     assert result.stats["order_status_counts"]["unfulfilled"] == 0
+
+
+def test_a_batched_trip_cut_off_mid_delivery_is_accounted_for(bounds: AreaBounds) -> None:
+    """The horizon can land between a batched trip's two dropoffs.
+
+    That order is genuinely delivered, but its trip never completed, so it must be counted
+    as a delivery and excluded from the completed-trip figures — otherwise
+    ``distance_per_completed_order`` would divide a completed trip's distance by orders from
+    trips that never finished. Found by a wide configuration sweep; the earlier consistency
+    test happened to use a scenario where no trip straddled the cutoff.
+    """
+    config = _config(bounds, strategy="batched", num_dashers=50, arrival_rate_per_min=45.0)
+    engine = SimulationEngine.from_config(config)
+    result = engine.run()
+    metrics = result.stats["metrics"]
+
+    straddling = metrics["orders_delivered_on_unfinished_trips"]
+    assert straddling > 0, "this scenario is chosen to produce mid-delivery cutoffs"
+    assert metrics["orders_on_completed_trips"] == metrics["total_delivered"] - straddling
+
+    # Every straddling order is on a dasher still carrying its companion at the cutoff.
+    still_delivering = [
+        d for d in engine.pool if d.status is DasherStatus.EN_ROUTE_DROPOFF and d.current_order_ids
+    ]
+    assert still_delivering
+    # The efficiency figure divides completed distance by completed orders — both restricted
+    # to finished trips, so the straddlers cannot skew it in either direction.
+    assert metrics["distance_per_completed_order"] == pytest.approx(
+        metrics["completed_trip_distance"] / metrics["orders_on_completed_trips"]
+    )
+
+
+def test_unbatched_strategies_never_strand_a_delivery(bounds: AreaBounds) -> None:
+    """Only a multi-order trip can be cut off between deliveries; a solo trip cannot."""
+    for strategy in ("naive", "h3_greedy", "hungarian_batch"):
+        result = SimulationEngine.from_config(
+            _config(bounds, strategy=strategy, num_dashers=50, arrival_rate_per_min=45.0)
+        ).run()
+        metrics = result.stats["metrics"]
+        assert metrics["orders_delivered_on_unfinished_trips"] == 0, strategy
+        assert metrics["orders_on_completed_trips"] == metrics["total_delivered"], strategy

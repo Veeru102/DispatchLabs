@@ -367,3 +367,56 @@ def test_k_nearest_honours_exclusions() -> None:
     here = Location(37.7500, -122.45)
     assert [d for d, _ in ix.k_nearest(here, 3)] == ["d0", "d1", "d2"]
     assert [d for d, _ in ix.k_nearest(here, 3, exclude=frozenset({"d0"}))] == ["d1", "d2"]
+
+
+def test_k_nearest_records_a_truncated_query() -> None:
+    """Hitting the ring cap with candidates in hand must be counted, not silently accepted.
+
+    Truncation is a specific situation: candidates were found, others exist beyond the cap,
+    and the bound was never satisfied — so these are probably but not provably the nearest.
+    Finding *every* indexed dasher is not truncation, however few rings it took.
+    """
+    here = Location(37.7500, -122.4500)
+    ix = H3GeoIndex(resolution=10, max_ring=2)
+    assert ix.min_distance_outside_disk(2) < 200.0, "the pair below must sit beyond the bound"
+    # Two dashers inside the ring cap but past the provable radius...
+    ix.index_dasher(_dasher("near0", here.lat + 0.0015, here.lon))
+    ix.index_dasher(_dasher("near1", here.lat + 0.0018, here.lon))
+    # ...and two far outside it, so the search cannot simply exhaust the index.
+    ix.index_dasher(_dasher("far0", here.lat + 0.05, here.lon))
+    ix.index_dasher(_dasher("far1", here.lat + 0.051, here.lon))
+    assert ix.truncated_queries == 0
+
+    assert [did for did, _ in ix.k_nearest(here, 2)] == ["near0", "near1"]
+    assert ix.truncated_queries == 1, "the cap stopped us proving these are the nearest"
+
+
+def test_exhausting_the_index_is_not_truncation() -> None:
+    """Finding everyone there is counts as proof, however tight the ring cap."""
+    ix = H3GeoIndex(resolution=10, max_ring=1)
+    here = Location(37.7500, -122.4500)
+    for i in range(3):
+        ix.index_dasher(_dasher(f"d{i}", here.lat + i * 0.0002, here.lon))
+    assert len(ix.k_nearest(here, 3)) == 3
+    assert ix.truncated_queries == 0
+
+
+def test_index_all_is_equivalent_to_indexing_each() -> None:
+    dashers = spawn_dashers(25, BOUNDS, random.Random(15))
+    one_by_one = H3GeoIndex.for_scenario(BOUNDS, 25)
+    for dasher in dashers:
+        one_by_one.index_dasher(dasher)
+    in_bulk = H3GeoIndex.for_scenario(BOUNDS, 25)
+    in_bulk.index_all(dashers)
+
+    assert in_bulk.indexed_ids() == one_by_one.indexed_ids()
+    assert in_bulk.occupied_cells == one_by_one.occupied_cells
+    assert list(in_bulk) == list(one_by_one), "iteration order must match too"
+
+
+def test_iterating_the_index_yields_every_dasher_once() -> None:
+    ix = H3GeoIndex.for_scenario(BOUNDS, 8)
+    ix.index_all(spawn_dashers(8, BOUNDS, random.Random(16)))
+    listed = list(ix)
+    assert len(listed) == len(set(listed)) == len(ix)
+    assert set(listed) == ix.indexed_ids()

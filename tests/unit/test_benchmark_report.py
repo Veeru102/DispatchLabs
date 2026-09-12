@@ -1,0 +1,213 @@
+"""The generated write-up: that it is well formed, and that it says what the data says."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from dispatch_sim.benchmark.harness import Aggregate, paired_comparison
+from dispatch_sim.benchmark.report import (
+    PLOT_FILES,
+    build_markdown,
+    lookup_section,
+    strategy_section,
+    write_report,
+)
+from dispatch_sim.benchmark.suites import QUICK, BenchmarkResults, LookupMeasurement, run_all
+
+
+@pytest.fixture(scope="module")
+def results() -> BenchmarkResults:
+    """One quick benchmark, shared: it is the same shape as the real thing, just smaller."""
+    return run_all(QUICK, parallel=False)
+
+
+def _rows(markdown: str, header_fragment: str) -> list[list[str]]:
+    """Pull the rows of the first table whose header contains ``header_fragment``."""
+    rows: list[list[str]] = []
+    collecting = False
+    for line in markdown.splitlines():
+        if line.startswith("|") and header_fragment in line:
+            collecting = True
+            continue
+        if collecting:
+            if not line.startswith("|"):
+                break
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            if set("".join(cells)) <= set("-: "):
+                continue
+            rows.append(cells)
+    return rows
+
+
+# -- structure ---------------------------------------------------------------------------
+
+
+def test_every_section_is_present(results: BenchmarkResults) -> None:
+    markdown, _ = build_markdown(results, plots_written=False)
+    for heading in (
+        "# Benchmark results",
+        "## Method",
+        "### Dasher lookup cost",
+        "### Whole-run cost at scale",
+        "### Strategy comparison",
+        "#### Paired, seed by seed",
+        "### Throughput and delay under increasing load",
+        "### Compute cost per decision",
+        "## Claims this run supports",
+        "## Reproducing",
+    ):
+        assert heading in markdown, heading
+
+
+def test_tables_are_rectangular(results: BenchmarkResults) -> None:
+    """A ragged markdown table renders as garbage, and is easy to produce by accident."""
+    markdown, _ = build_markdown(results, plots_written=False)
+    block: list[str] = []
+    for line in [*markdown.splitlines(), ""]:
+        if line.startswith("|"):
+            block.append(line)
+            continue
+        if block:
+            widths = {line.count("|") for line in block}
+            assert len(widths) == 1, "ragged table:\n" + "\n".join(block)
+            assert len(block) >= 3, "a table needs a header, a rule and a row"
+            block = []
+
+
+def test_plots_are_only_linked_when_written(results: BenchmarkResults) -> None:
+    without, _ = build_markdown(results, plots_written=False)
+    assert "## Plots" not in without
+    with_plots, _ = build_markdown(results, plots_written=True)
+    for name in PLOT_FILES:
+        assert f"plots/{name}" in with_plots
+
+
+# -- the numbers match the data ------------------------------------------------------------
+
+
+def test_lookup_table_matches_the_measurements() -> None:
+    """The report must restate the data, not recompute it differently."""
+    measurements = [
+        LookupMeasurement(
+            strategy="naive",
+            num_dashers=1000,
+            microseconds=Aggregate(n=3, mean=400.0, stdev=10.0, minimum=390.0, maximum=410.0),
+            candidates_per_query=1000.0,
+        ),
+        LookupMeasurement(
+            strategy="h3_greedy",
+            num_dashers=1000,
+            microseconds=Aggregate(n=3, mean=20.0, stdev=1.0, minimum=19.0, maximum=21.0),
+            candidates_per_query=12.0,
+        ),
+    ]
+    text, facts = lookup_section(measurements)
+    assert facts["largest_speedup"] == pytest.approx(20.0)
+    assert facts["largest_pool"] == 1000
+    (row,) = _rows(text, "dashers")
+    assert row == ["1,000", "400.0 ± 10.0", "20.0 ± 1.0", "20.0x", "1,000", "12.0"]
+
+
+def test_paired_rows_match_a_recomputed_comparison(results: BenchmarkResults) -> None:
+    _, findings = strategy_section(results.strategies)
+    for group, comparisons in findings.items():
+        group_records = [r for r in results.strategies if r.spec.group == group]
+        recomputed = paired_comparison(
+            group_records, "deadhead_per_order", "h3_greedy", "hungarian_batch"
+        )
+        reported = comparisons["optimal_vs_greedy_deadhead"]
+        assert reported.baseline_mean == pytest.approx(recomputed.baseline_mean)
+        assert reported.candidate_mean == pytest.approx(recomputed.candidate_mean)
+        assert reported.wins == recomputed.wins
+
+
+def test_the_claims_table_never_states_a_100_percent_reduction() -> None:
+    """A 100% reduction would mean zero time; it can only come from rounding.
+
+    Guarded because the first version of this report did exactly that, turning a genuine
+    239x speed-up into an impossible claim.
+    """
+    measurements = [
+        LookupMeasurement(
+            strategy="naive",
+            num_dashers=10_000,
+            microseconds=Aggregate(n=3, mean=3500.0, stdev=50.0, minimum=0.0, maximum=0.0),
+            candidates_per_query=10_000.0,
+        ),
+        LookupMeasurement(
+            strategy="h3_greedy",
+            num_dashers=10_000,
+            microseconds=Aggregate(n=3, mean=14.0, stdev=1.0, minimum=0.0, maximum=0.0),
+            candidates_per_query=11.0,
+        ),
+    ]
+    _, facts = lookup_section(measurements)
+    from dispatch_sim.benchmark.report import claims_section
+
+    text = claims_section(facts, {}, {})
+    assert "100%" not in text
+    assert "250x faster" in text
+    assert "99.6% less time" in text
+
+
+def test_the_report_states_the_condition_on_the_assignment_result(
+    results: BenchmarkResults,
+) -> None:
+    """The solver's win is load-dependent, and the write-up has to say so unprompted."""
+    markdown, _ = build_markdown(results, plots_written=False)
+    assert "**Not claimed:**" in markdown
+    assert "under load" in markdown.lower()
+
+
+def test_report_quotes_a_spread_everywhere_it_quotes_a_mean(results: BenchmarkResults) -> None:
+    markdown, _ = build_markdown(results, plots_written=False)
+    seeds = len({r.spec.seed for r in results.strategies})
+    assert f"mean over {seeds} seeds" in markdown
+    # Every strategy-comparison row carries ± on its measured columns.
+    for row in _rows(markdown, "deadhead/order"):
+        assert "±" in row[1], row
+
+
+# -- writing to disk -----------------------------------------------------------------------
+
+
+def test_write_report_produces_document_records_and_plots(
+    results: BenchmarkResults, tmp_path: Path
+) -> None:
+    docs = tmp_path / "docs" / "benchmark_results.md"
+    runs = tmp_path / "runs"
+    facts = write_report(results, docs_path=docs, runs_dir=runs, plots=True)
+
+    assert docs.exists() and docs.read_text().startswith("# Benchmark results")
+    assert (runs / "report.md").read_text() == docs.read_text()
+
+    raw = json.loads((runs / "results.json").read_text())
+    assert raw["profile"] == "quick"
+    assert len(raw["strategies"]) == len(results.strategies)
+    assert raw["lookup"] and raw["load"]
+
+    for name in PLOT_FILES:
+        plot = docs.parent / "plots" / name
+        assert plot.exists() and plot.stat().st_size > 1000, name
+
+    assert facts["lookup"]["largest_speedup"] > 1.0
+    assert set(facts["strategies"]) == {"light", "loaded"}
+
+
+def test_plots_can_be_skipped(results: BenchmarkResults, tmp_path: Path) -> None:
+    docs = tmp_path / "docs" / "report.md"
+    write_report(results, docs_path=docs, runs_dir=tmp_path / "runs", plots=False)
+    assert not (docs.parent / "plots").exists()
+    assert "## Plots" not in docs.read_text()
+
+
+def test_no_placeholder_text_survives_into_the_document(results: BenchmarkResults) -> None:
+    markdown, _ = build_markdown(results, plots_written=True)
+    for bad in ("TODO", "FIXME", "XXX", "nan", "None", "{}"):
+        assert bad not in markdown, bad
+    # Formatting slots must all have been filled.
+    assert not re.search(r"\{[a-z_]+\}", markdown)
