@@ -90,7 +90,21 @@ python scripts/run_scenario.py                  # one scenario
 python scripts/run_scenario.py --strategy batched --trace order-000001
 python scripts/run_benchmark.py                 # regenerate the full comparison (~25s)
 python scripts/run_benchmark.py --profile quick # same shape, ~2s
+python scripts/profile_engine.py                # regenerate docs/profiling.md
 ```
+
+### Where the time actually goes
+
+[`docs/profiling.md`](docs/profiling.md) is generated the same way the benchmark write-up is,
+and exists to make optimisation decisions with measurements instead of instinct. At 10,000
+dashers the naive scan spends **86% of the run computing distances** and examines 9,640
+candidates per order; the indexed run examines 12 and has no single dominant cost.
+
+It also records an optimisation deliberately **not** built. The obvious next move was a sparse
+cost matrix for the Hungarian solver — except the matrix is already pruned to the 12 nearest
+dashers per order, averages 4×51, and the solver plus its cost construction is **1.7% of the
+run**. Replacing it would trade a working infeasibility path for `scipy`'s sparse matcher,
+which raises on an infeasible graph, in exchange for nothing measurable.
 
 ### Interactive replay
 

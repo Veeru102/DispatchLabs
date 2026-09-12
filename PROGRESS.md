@@ -284,3 +284,67 @@ Decisions worth remembering:
   city-sized boxes, so it is more conservative here than it needs to be. Left as is: the cost
   is an occasional extra ring, and a bound calibrated to the current cities would silently
   become wrong the moment someone adds a city near a pole.
+
+## Milestone 9 — TravelModel + World seams, and a profiler (plan phase 1) — DONE 2026-09-12
+- [x] `dispatch_sim/travel/` — `TravelModel` ABC + `HaversineTravelModel` + registry.
+      `distance`, `duration_for_distance`, `lower_bound`, `path`, `snap`
+- [x] `dispatch_sim/world.py` — `World` ABC + `UniformBoxWorld` + registry; owns every
+      coordinate the simulation invents
+- [x] Threaded through the engine, all four strategies, `pairing`, and `H3GeoIndex`;
+      `from_config` hands one model instance to engine, strategy and index alike
+- [x] `ScenarioConfig` gains `travel_model`, `world`, `dasher_speed_ms`; CLI and API expose
+      them. Speed was previously reachable only by constructing an engine directly
+- [x] `dispatch_sim/benchmark/profiling.py` + `profile_report.py` + `scripts/profile_engine.py`
+      → generated `docs/profiling.md`
+- [x] 470 -> 516 tests; `ruff` + `mypy` clean
+
+**The refactor is byte-identical.** 20 scenarios (4 strategies x 5 configurations, including
+zero dashers and zero orders) produced the same `to_json()` digest before and after the
+`TravelModel` change. For the `World` change the config schema legitimately grew, so the
+comparison was narrowed to events + orders + dashers + initial positions — also identical.
+
+Measured (`docs/profiling.md`, 10-minute runs):
+
+| scenario | wall | dominant cost | candidates/order |
+|---|---:|---|---:|
+| 10,000 dashers, `naive` | 2.776s | distance **86.3%** | 9,639.5 |
+| 10,000 dashers, `h3_greedy` | 0.028s | h3 lookup 21%, events 21%, distance 19% | 12.1 |
+| 1,000 dashers, `hungarian_batch` | 0.029s | distance 50% | 11.9 |
+
+Decisions worth remembering:
+- **The sparse-assignment optimisation was measured and not built.** The cost matrix is
+  already H3-pruned to 12 candidates per order, averages 4.4x51.1, and solver + cost
+  construction is **1.7%** of the run. A sparse formulation would also trade a working
+  infeasibility path (sentinel cells discarded) for `min_weight_full_bipartite_matching`,
+  which raises instead. Recorded in `docs/profiling.md` so the decision has evidence.
+  This does *not* settle the road case, where each cell costs a shortest-path search and the
+  expense moves into cost construction — the lever there is candidate count, not the solver.
+- **`lower_bound` is the load-bearing method on `TravelModel`.** H3's stopping rule is a proof
+  *given* an admissible lower bound. Road distance is never shorter than the great-circle
+  line, so a road model can keep the index exact by leaving `lower_bound` as haversine while
+  `distance` gets expensive. Weaken it and the ring search silently returns second-best.
+- **Where a point may be is a property of the `World`; how far apart two points are is a
+  property of the `TravelModel`.** Keeping them separate is what will let road and haversine
+  runs share identical geography, so the comparison between them is paired rather than also
+  being a different-set-of-orders comparison.
+- **`duration_for_distance` exists so the engine does not compute a leg twice.** Free under
+  haversine; a second shortest-path search under a road model.
+- **A speed that contradicts the travel model now raises.** Silently preferring one would let
+  event timings and metrics come from different worlds while the run still looked fine.
+- **Profile buckets use `tottime` and route C builtins to their caller.** `math.*` to
+  distance, `_heapq.*` to event processing — otherwise a fifth of the run lands in "other".
+  That is an attribution choice, sound only because each builtin has one real caller here,
+  and it is stated in the report rather than hidden.
+- Each scenario is run twice, unprofiled then profiled, so the quoted wall time is not the
+  inflated one. `cProfile` roughly doubles the small scenarios.
+
+Bugs found and fixed:
+- **`from_config` ignored an explicit `dasher_speed_ms`.** It built the travel model from the
+  config and then the constructor found two disagreeing speeds. Caught by an existing test
+  asserting that halving the speed doubles trip times.
+- **`world.py` and `config.py` imported each other.** Only visible at runtime — mypy is happy
+  to typecheck a cycle. Broken with a `TYPE_CHECKING` import.
+- **A new invariant test was tautological on its first draft** (`assert promised >= 0`), the
+  same failure mode Milestone 6 found. `trip_distance_so_far` is deliberately unserialized,
+  so the real comparison needs an event observer, not the event log. Verified by breaking the
+  projection 7% on purpose and watching it fail.
