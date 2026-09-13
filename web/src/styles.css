@@ -611,6 +611,9 @@ input[type='range'] {
 .dot-batched {
   background: #ec4899;
 }
+.dot-assigned {
+  background: #a855f7;
+}
 .dot-waiting {
   background: #ef4444;
 }

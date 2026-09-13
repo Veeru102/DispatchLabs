@@ -261,6 +261,9 @@ function Legend({ hasTraces, hasHotspots, isRoad, selectionOnly }: LegendProps):
         <i className="dot dot-batched" /> shared trip
       </span>
       <span className="legend-item">
+        <i className="dot dot-assigned" /> assigned order
+      </span>
+      <span className="legend-item">
         <i className="dot dot-waiting" /> waiting order
       </span>
       {hasTraces && (
