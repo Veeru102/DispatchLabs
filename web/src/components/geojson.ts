@@ -9,7 +9,7 @@
  * here and nowhere else.
  */
 
-import type { LatLon } from '../api/types'
+import type { HotspotRecord, LatLon } from '../api/types'
 import type { DasherState, OrderState } from '../replay/state'
 import type { Trip } from '../replay/timeline'
 
@@ -243,5 +243,44 @@ export function cellPolygons(
       },
       properties: { cell, ring },
     })),
+  }
+}
+
+
+const M_PER_DEG_LAT = 111_320
+
+/**
+ * A hotspot's one-sigma disk as a polygon, so clustered demand is visible on the map as the
+ * soft region it was drawn from rather than as a marker. `kind` colours pickups and dropoffs
+ * differently; `weight` scales the fill.
+ */
+export function hotspotDisks(
+  hotspots: HotspotRecord[],
+  kind: 'pickup' | 'dropoff',
+  segments = 36,
+): {
+  type: 'FeatureCollection'
+  features: Array<{
+    type: 'Feature'
+    geometry: { type: 'Polygon'; coordinates: Array<Array<[number, number]>> }
+    properties: { kind: 'pickup' | 'dropoff'; weight: number; sigma_m: number }
+  }>
+} {
+  return {
+    type: 'FeatureCollection',
+    features: hotspots.map((h) => {
+      const dLat = h.sigma_m / M_PER_DEG_LAT
+      const dLon = h.sigma_m / (M_PER_DEG_LAT * Math.cos((h.lat * Math.PI) / 180))
+      const ring: Array<[number, number]> = []
+      for (let i = 0; i <= segments; i += 1) {
+        const a = (2 * Math.PI * i) / segments
+        ring.push([h.lon + dLon * Math.cos(a), h.lat + dLat * Math.sin(a)])
+      }
+      return {
+        type: 'Feature' as const,
+        geometry: { type: 'Polygon' as const, coordinates: [ring] },
+        properties: { kind, weight: h.weight, sigma_m: h.sigma_m },
+      }
+    }),
   }
 }

@@ -17,7 +17,7 @@ import {
   type MapLayerMouseEvent,
   type MapMouseEvent,
 } from 'maplibre-gl'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 
@@ -29,7 +29,7 @@ import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 // problem is handled in vite.config.ts.
 setWorkerUrl(mapWorkerUrl)
 
-import type { CityPreset } from '../api/types'
+import type { CityPreset, DemandRecord } from '../api/types'
 import type { DasherState, OrderState } from '../replay/state'
 import type { Trip } from '../replay/timeline'
 import {
@@ -39,6 +39,7 @@ import {
   cellPolygons,
   dasherPoints,
   deliveredPoints,
+  hotspotDisks,
   orderEndpoints,
   orderPoints,
   tripRoute,
@@ -82,6 +83,14 @@ interface Props {
   selectedOrder: OrderState | null
   h3Overlay: H3Overlay | null
   showDelivered: boolean
+  /**
+   * `selected` draws only the selected trip's route, which is the default: every active
+   * route at once is unreadable past a few hundred dashers and says nothing the dasher
+   * markers do not. `all` is the old behaviour, behind a toggle.
+   */
+  routeMode?: 'selected' | 'all'
+  /** Seeded demand hotspots, drawn as one-sigma disks for clustered runs. */
+  demand?: DemandRecord | null
   onSelect: (selection: MapSelection | null) => void
   /** Fires on every user-driven camera move, for the synchronized comparison maps. */
   onCameraMove?: (camera: { center: [number, number]; zoom: number }) => void
@@ -99,6 +108,7 @@ const SOURCES = {
   selectedStops: 'selected-stops',
   selectedOrder: 'selected-order',
   h3: 'h3-cells',
+  hotspots: 'hotspots',
 } as const
 
 export function SimulationMap({
@@ -110,6 +120,8 @@ export function SimulationMap({
   selectedOrder,
   h3Overlay,
   showDelivered,
+  routeMode = 'selected',
+  demand = null,
   onSelect,
   onCameraMove,
   camera,
@@ -118,6 +130,10 @@ export function SimulationMap({
   const container = useRef<HTMLDivElement | null>(null)
   const map = useRef<MapLibreMap | null>(null)
   const ready = useRef(false)
+  // Mirrors `ready` as state so the data effects re-run once the style has loaded: a prop
+  // that never changes after mount (demand hotspots, say) would otherwise be set once
+  // before the sources exist and never again.
+  const [loaded, setLoaded] = useState(false)
   // Set while a camera update from outside is being applied, so the resulting `move` event
   // is not echoed back as a user gesture — which would make two synced maps fight.
   const applyingCamera = useRef(false)
@@ -154,6 +170,28 @@ export function SimulationMap({
           data: id === SOURCES.routes || id === SOURCES.selectedRoute ? EMPTY_LINES : EMPTY_POINTS,
         })
       }
+
+      // Under everything else: demand is context, not an entity.
+      instance.addLayer({
+        id: 'hotspot-fill',
+        type: 'fill',
+        source: SOURCES.hotspots,
+        paint: {
+          'fill-color': ['case', ['==', ['get', 'kind'], 'pickup'], COLORS.waiting, COLORS.enRouteDropoff],
+          'fill-opacity': ['interpolate', ['linear'], ['get', 'weight'], 0, 0.04, 0.4, 0.3],
+        },
+      })
+      instance.addLayer({
+        id: 'hotspot-outline',
+        type: 'line',
+        source: SOURCES.hotspots,
+        paint: {
+          'line-color': ['case', ['==', ['get', 'kind'], 'pickup'], COLORS.waiting, COLORS.enRouteDropoff],
+          'line-width': 1,
+          'line-opacity': 0.5,
+          'line-dasharray': [2, 2],
+        },
+      })
 
       instance.addLayer({
         id: 'h3-fill',
@@ -295,6 +333,7 @@ export function SimulationMap({
       })
 
       ready.current = true
+      setLoaded(true)
       instance.getCanvas().style.cursor = ''
     })
 
@@ -328,6 +367,7 @@ export function SimulationMap({
 
     return () => {
       ready.current = false
+      setLoaded(false)
       instance.remove()
       map.current = null
     }
@@ -374,14 +414,28 @@ export function SimulationMap({
   useEffect(() => {
     if (!ready.current) return
     setData(SOURCES.dashers, dasherPoints(dashers))
-    setData(SOURCES.routes, activeRoutes(dashers, time))
-  }, [dashers, time, setData])
+    setData(SOURCES.routes, routeMode === 'all' ? activeRoutes(dashers, time) : EMPTY_LINES)
+  }, [dashers, time, routeMode, setData, loaded])
+
+  useEffect(() => {
+    if (!ready.current) return
+    const disks = demand
+      ? {
+          type: 'FeatureCollection' as const,
+          features: [
+            ...hotspotDisks(demand.pickup_hotspots, 'pickup').features,
+            ...hotspotDisks(demand.dropoff_clusters, 'dropoff').features,
+          ],
+        }
+      : EMPTY_POINTS
+    setData(SOURCES.hotspots, disks)
+  }, [demand, setData, loaded])
 
   useEffect(() => {
     if (!ready.current) return
     setData(SOURCES.orders, orderPoints(orders))
     setData(SOURCES.delivered, showDelivered ? deliveredPoints(orders) : EMPTY_POINTS)
-  }, [orders, showDelivered, setData])
+  }, [orders, showDelivered, setData, loaded])
 
   useEffect(() => {
     if (!ready.current) return
@@ -390,17 +444,17 @@ export function SimulationMap({
       SOURCES.selectedStops,
       selectedTrip && selectedTrip.isBatched ? tripStops(selectedTrip) : EMPTY_POINTS,
     )
-  }, [selectedTrip, setData])
+  }, [selectedTrip, setData, loaded])
 
   useEffect(() => {
     if (!ready.current) return
     setData(SOURCES.selectedOrder, selectedOrder ? orderEndpoints(selectedOrder) : EMPTY_POINTS)
-  }, [selectedOrder, setData])
+  }, [selectedOrder, setData, loaded])
 
   useEffect(() => {
     if (!ready.current) return
     setData(SOURCES.h3, h3Overlay ? cellPolygons(h3Overlay.cells) : EMPTY_POINTS)
-  }, [h3Overlay, setData])
+  }, [h3Overlay, setData, loaded])
 
   return <div ref={container} className="map-canvas" />
 }

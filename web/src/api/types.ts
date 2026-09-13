@@ -101,6 +101,8 @@ export interface RunStats {
   metrics?: Record<string, number>
   batching?: BatchingStats
   geo?: GeoStats
+  /** Present only for clustered-demand runs. */
+  demand?: DemandRecord
 }
 
 /** One recorded H3 ring search. Only present when the run was made with tracing on. */
@@ -129,6 +131,8 @@ export interface LoadPreset {
   id: string
   name: string
   description: string
+  /** The measured behaviour that defines the preset (see docs/presets.md). */
+  regime: string
   num_dashers: number
   arrival_rate_per_min: number
 }
@@ -136,6 +140,21 @@ export interface LoadPreset {
 /** Names match the API's registry, so `kind` equals `config.travel_model`. */
 export type TravelModelName = 'haversine' | 'road'
 export type WorldName = 'uniform_box' | 'road'
+export type DemandName = 'uniform' | 'clustered'
+
+/** One seeded hotspot, as recorded in `stats.demand` for a clustered run. */
+export interface HotspotRecord {
+  lat: number
+  lon: number
+  sigma_m: number
+  weight: number
+}
+
+export interface DemandRecord {
+  profile: Record<string, number>
+  pickup_hotspots: HotspotRecord[]
+  dropoff_clusters: HotspotRecord[]
+}
 
 export interface TravelModel {
   kind: TravelModelName
@@ -153,6 +172,7 @@ export interface ScenarioConfigRecord {
   batch_window_seconds: number
   travel_model: TravelModelName
   world: WorldName
+  demand?: DemandName
   city: string | null
   dasher_speed_ms: number
 }
@@ -229,6 +249,7 @@ export interface SimulationRequest {
   batch_window_seconds: number
   travel_model?: TravelModelName
   world?: WorldName
+  demand?: DemandName
   dasher_speed_ms?: number
   trace_geo?: boolean
 }

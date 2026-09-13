@@ -10,6 +10,7 @@ import { useMemo } from 'react'
 
 import type {
   CityPreset,
+  DemandName,
   LoadPreset,
   SimulationRequest,
   StrategyInfo,
@@ -128,13 +129,29 @@ export function ScenarioForm({
           : 'Great-circle distance at a constant speed. Dashers and orders are placed uniformly in the city box.'}
       </p>
 
+      <label className="field">
+        <span>Demand</span>
+        <select
+          value={value.demand ?? 'uniform'}
+          onChange={(e) => set('demand', e.target.value as DemandName)}
+        >
+          <option value="uniform">Uniform</option>
+          <option value="clustered">Clustered hotspots</option>
+        </select>
+      </label>
+      <p className="hint">
+        {value.demand === 'clustered'
+          ? 'Pickups around a few tight hotspots, dropoffs around broader clusters, both seeded. Dashers still spawn uniformly.'
+          : 'Every point in the city equally likely — the baseline every benchmark figure was measured on.'}
+      </p>
+
       <div className="preset-row">
         {loads.map((load) => (
           <button
             key={load.id}
             type="button"
             className={`chip ${activeLoad?.id === load.id ? 'chip-active' : ''}`}
-            title={load.description}
+            title={`${load.description} Measured: ${load.regime}.`}
             onClick={() =>
               onChange({
                 ...value,
@@ -146,7 +163,20 @@ export function ScenarioForm({
             {load.name}
           </button>
         ))}
+        {!activeLoad && (
+          <span className="chip chip-active chip-static" title="Dashers or rate differ from every preset">
+            Custom
+          </span>
+        )}
       </div>
+      <p className="hint">
+        {activeLoad
+          ? `${activeLoad.num_dashers} dashers, ${activeLoad.arrival_rate_per_min} orders/min — ${activeLoad.description}`
+          : `${value.num_dashers} dashers, ${value.arrival_rate_per_min} orders/min.`}
+      </p>
+
+      <details className="advanced">
+        <summary>Advanced</summary>
 
       <NumberField
         label="Dashers"
@@ -209,6 +239,7 @@ export function ScenarioForm({
           </span>
         </label>
       )}
+      </details>
 
       <button type="button" className="run-button" onClick={onRun} disabled={running}>
         {running ? 'Running simulation…' : 'Run simulation'}

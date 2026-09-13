@@ -457,3 +457,28 @@ Decisions worth remembering:
 - **The regime, not the rate, is what the test holds.** A future change to speed or trip
   length that moves 35/min out of the knee fails `test_presets.py` rather than leaving a
   UI chip that says "at capacity" over a scenario that is not.
+
+## Milestone 13 — Focused UI pass (phase 3) — DONE 2026-09-12
+- [x] **Selected routes only by default.** `SimulationMap` gains `routeMode`; the all-routes
+      layer is behind an "All routes" toggle. The selected trip is always drawn
+- [x] **Advanced collapsed.** `ScenarioForm` keeps City / Strategy / Travel / Demand / load
+      chips / Run visible; dashers, rate, duration, window, seed and tracing sit in a
+      `<details>`. A "Custom" chip appears when the numbers match no preset; chips carry the
+      measured regime in their tooltip. New Demand selector (uniform / clustered)
+- [x] **Contextual overlays.** H3 toggle and legend entry only when the run recorded
+      searches; hotspot one-sigma disks (pickup red, dropoff blue) only for clustered runs,
+      with their own toggle; a legend note when routes follow the road network
+- [x] **Results-first Benchmarks.** `replay/reportSections.ts` lifts the generated claims
+      table and plot list out of the report verbatim; the page shows claim cards (with the
+      "not claimed" row styled as such), then plots, then the full report folded
+- [x] Compare, minimal: the three suggested pairs are the documented claims, each applying
+      the load preset it is claimed under and a one-line "what to look for"
+- [x] Default form opens on the Loaded preset instead of an unnamed 25/min
+- [x] vitest 42 -> 67 (report splitting incl. the committed doc via `?raw`, hotspot
+      geometry); `tsc -b`, production build, API tests green
+
+Bugs found and fixed:
+- **Map data set before the style loaded was lost.** Effects guarded on `ready.current`
+  returned early and never re-ran for props that do not change afterwards — the hotspot
+  layer was invisible on first render for exactly that reason. `SimulationMap` now mirrors
+  readiness as state and every data effect depends on it.

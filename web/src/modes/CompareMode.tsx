@@ -115,20 +115,33 @@ export function CompareMode({
             onChange={(b) => setPair((p) => ({ ...p, b }))}
           />
           <div className="preset-row">
-            {SUGGESTED.map(([a, b]) => (
+            {SUGGESTED.map(({ a, b, load }) => (
               <button
                 key={`${a}-${b}`}
                 type="button"
                 className={`chip ${pair.a === a && pair.b === b ? 'chip-active' : ''}`}
-                onClick={() => setPair({ a, b })}
+                title={SUGGESTED.find((c) => c.a === a && c.b === b)?.lookFor}
+                onClick={() => {
+                  setPair({ a, b })
+                  // Each documented claim holds under a particular load; open on that one
+                  // so the comparison shows what the report shows.
+                  const preset = loads.find((l) => l.id === load)
+                  if (preset) {
+                    onRequestChange({
+                      ...request,
+                      num_dashers: preset.num_dashers,
+                      arrival_rate_per_min: preset.arrival_rate_per_min,
+                    })
+                  }
+                }}
               >
                 {SHORT[a]} vs {SHORT[b]}
               </button>
             ))}
           </div>
           <p className="hint">
-            Both runs use the same city, seed, fleet and order stream — only the matching
-            strategy differs.
+            {SUGGESTED.find((c) => c.a === pair.a && c.b === pair.b)?.lookFor ??
+              'Both runs use the same city, seed, fleet and order stream — only the matching strategy differs.'}
           </p>
         </div>
 
@@ -183,10 +196,26 @@ export function CompareMode({
   )
 }
 
-const SUGGESTED: Array<[StrategyName, StrategyName]> = [
-  ['naive', 'h3_greedy'],
-  ['naive', 'hungarian_batch'],
-  ['hungarian_batch', 'batched'],
+/** The three documented claims, each with the load it is claimed under. */
+const SUGGESTED: Array<{ a: StrategyName; b: StrategyName; load: string; lookFor: string }> = [
+  {
+    a: 'naive',
+    b: 'h3_greedy',
+    load: 'loaded',
+    lookFor: 'Identical assignments — the index changes how the nearest dasher is found, never which one. Look for "Assignments: identical" and the candidates-scanned row.',
+  },
+  {
+    a: 'h3_greedy',
+    b: 'hungarian_batch',
+    load: 'loaded',
+    lookFor: 'Optimal assignment cuts deadhead per order at capacity. Switch to the Light preset to see the benefit vanish.',
+  },
+  {
+    a: 'hungarian_batch',
+    b: 'batched',
+    load: 'loaded',
+    lookFor: 'Batching lowers trips per order and p95 assignment wait, for a little more distance per trip.',
+  },
 ]
 
 const SHORT: Record<StrategyName, string> = {

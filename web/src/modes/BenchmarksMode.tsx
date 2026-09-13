@@ -8,9 +8,10 @@
  * does not offer one.
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { api, ApiError, type BenchmarkResponse } from '../api/client'
+import { splitReport } from '../replay/reportSections'
 
 export function BenchmarksMode(): React.JSX.Element {
   const [data, setData] = useState<BenchmarkResponse | null>(null)
@@ -41,13 +42,64 @@ export function BenchmarksMode(): React.JSX.Element {
     )
   }
 
+  return <Report markdown={data.report_markdown} command={data.source.command} />
+}
+
+/**
+ * Results first: the generated claims table as cards, then the plots, then the full report
+ * folded away. Every card is lifted verbatim from the document below it, so the summary can
+ * never say something the report does not.
+ */
+function Report({ markdown, command }: { markdown: string; command: string }): React.JSX.Element {
+  const parts = useMemo(() => splitReport(markdown), [markdown])
+  const supported = parts.claims.filter((c) => !c.notClaimed)
+  const withheld = parts.claims.filter((c) => c.notClaimed)
+
   return (
     <div className="benchmarks">
-      <div className="benchmark-note">
-        <strong>Generated artifact.</strong> Produced by <code>{data.source.command}</code> —
-        every figure is a mean over multiple shared seeds with its spread, not a single run.
+      <header className="benchmark-head">
+        <h2>What the benchmark supports</h2>
+        <p className="hint">
+          {parts.generated} Every figure is a mean over shared seeds with its spread — produced
+          by <code>{command}</code>, never a single run.
+        </p>
+      </header>
+
+      <div className="claim-grid">
+        {supported.map((claim) => (
+          <div key={claim.claim} className="claim-card">
+            <div className="claim-measured">{inline(claim.measured)}</div>
+            <div className="claim-text">{inline(claim.claim)}</div>
+            <div className="claim-evidence">{inline(claim.evidence)}</div>
+          </div>
+        ))}
+        {withheld.map((claim) => (
+          <div key={claim.claim} className="claim-card claim-withheld">
+            <div className="claim-measured">Not claimed</div>
+            <div className="claim-text">{inline(claim.claim)}</div>
+            <div className="claim-evidence">{inline(claim.measured)}</div>
+          </div>
+        ))}
       </div>
-      <article className="markdown">{renderMarkdown(data.report_markdown)}</article>
+
+      {parts.plots.length > 0 && (
+        <div className="plot-row">
+          {parts.plots.map((src) => (
+            <img
+              key={src}
+              className="benchmark-plot"
+              src={`/api/docs/${src.replace(/^\.?\//, '').replace(/^docs\//, '')}`}
+              alt={src}
+              loading="lazy"
+            />
+          ))}
+        </div>
+      )}
+
+      <details className="report-details">
+        <summary>Full report — method, every sweep, and the road-network comparison</summary>
+        <article className="markdown">{renderMarkdown(parts.body)}</article>
+      </details>
     </div>
   )
 }

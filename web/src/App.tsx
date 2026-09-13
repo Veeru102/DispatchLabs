@@ -39,12 +39,14 @@ const DEFAULT_REQUEST: SimulationRequest = {
   city: 'madison',
   strategy: 'h3_greedy',
   seed: 42,
+  // The Loaded preset: the measured knee, where strategy choice starts to matter.
   num_dashers: 400,
-  arrival_rate_per_min: 25,
+  arrival_rate_per_min: 35,
   duration_minutes: 20,
   batch_window_seconds: 5,
   travel_model: 'haversine',
   world: 'uniform_box',
+  demand: 'uniform',
   trace_geo: true,
 }
 

@@ -38,7 +38,9 @@ export function SimulateMode({
   const [error, setError] = useState<string | null>(null)
   const [selection, setSelection] = useState<MapSelection | null>(null)
   const [showDelivered, setShowDelivered] = useState(false)
+  const [showAllRoutes, setShowAllRoutes] = useState(false)
   const [showH3, setShowH3] = useState(true)
+  const [showHotspots, setShowHotspots] = useState(true)
 
   const timeline = useMemo(() => (bundle ? buildTimeline(bundle) : null), [bundle])
   const playback = usePlayback(timeline?.horizon ?? 0)
@@ -89,6 +91,13 @@ export function SimulateMode({
     if (!showH3 || !selectedTrace) return null
     return overlayForTrace(selectedTrace)
   }, [showH3, selectedTrace])
+
+  // Context the overlays depend on. The H3 toggle only exists when the run recorded
+  // searches — which only an index-backed strategy can — and hotspots only when the demand
+  // was clustered; neither is offered as an empty control.
+  const hasTraces = (bundle?.geo_traces.length ?? 0) > 0
+  const demand = bundle?.stats.demand ?? null
+  const isRoad = bundle?.travel_model.kind === 'road'
 
   return (
     <div className="layout">
@@ -148,6 +157,8 @@ export function SimulateMode({
               selectedOrder={selectedOrder}
               h3Overlay={h3Overlay}
               showDelivered={showDelivered}
+              routeMode={showAllRoutes ? 'all' : 'selected'}
+              demand={showHotspots ? demand : null}
               onSelect={setSelection}
             />
             <PlaybackBar playback={playback} horizon={timeline.horizon}>
@@ -159,7 +170,25 @@ export function SimulateMode({
                 />
                 <span>Delivered</span>
               </label>
-              {bundle.geo_traces.length > 0 && (
+              <label className="checkbox inline" title="Every active route at once; the selected trip is always drawn">
+                <input
+                  type="checkbox"
+                  checked={showAllRoutes}
+                  onChange={(e) => setShowAllRoutes(e.target.checked)}
+                />
+                <span>All routes</span>
+              </label>
+              {demand && (
+                <label className="checkbox inline" title="One-sigma disks of the seeded demand hotspots">
+                  <input
+                    type="checkbox"
+                    checked={showHotspots}
+                    onChange={(e) => setShowHotspots(e.target.checked)}
+                  />
+                  <span>Hotspots</span>
+                </label>
+              )}
+              {hasTraces && (
                 <label className="checkbox inline">
                   <input
                     type="checkbox"
@@ -181,7 +210,12 @@ export function SimulateMode({
               onSelectDasher={(id) => setSelection({ kind: 'dasher', id })}
               onClear={() => setSelection(null)}
             />
-            <Legend hasTraces={bundle.geo_traces.length > 0} />
+            <Legend
+              hasTraces={hasTraces && showH3}
+              hasHotspots={demand !== null && showHotspots}
+              isRoad={isRoad}
+              selectionOnly={!showAllRoutes}
+            />
           </>
         ) : (
           <EmptyStage running={running} />
@@ -204,7 +238,14 @@ function EmptyStage({ running }: { running: boolean }): React.JSX.Element {
   )
 }
 
-function Legend({ hasTraces }: { hasTraces: boolean }): React.JSX.Element {
+interface LegendProps {
+  hasTraces: boolean
+  hasHotspots: boolean
+  isRoad: boolean
+  selectionOnly: boolean
+}
+
+function Legend({ hasTraces, hasHotspots, isRoad, selectionOnly }: LegendProps): React.JSX.Element {
   return (
     <div className="legend">
       <span className="legend-item">
@@ -224,8 +265,17 @@ function Legend({ hasTraces }: { hasTraces: boolean }): React.JSX.Element {
       </span>
       {hasTraces && (
         <span className="legend-item">
-          <i className="dot dot-cell" /> searched H3 cells
+          <i className="dot dot-cell" /> searched H3 cells (select an order)
         </span>
+      )}
+      {hasHotspots && (
+        <span className="legend-item">
+          <i className="dot dot-hotspot" /> demand hotspots
+        </span>
+      )}
+      {isRoad && <span className="legend-item legend-note">routes follow the road network</span>}
+      {selectionOnly && (
+        <span className="legend-item legend-note">click a dasher or order to see its route</span>
       )}
     </div>
   )
