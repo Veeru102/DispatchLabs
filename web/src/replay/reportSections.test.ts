@@ -79,7 +79,7 @@ describe('splitReport', () => {
   it('parses the committed report', () => {
     const real = splitReport(committed)
     expect(real.claims.length).toBeGreaterThanOrEqual(4)
-    expect(real.plots.length).toBe(3)
+    expect(real.plots.length).toBe(4)
     expect(real.claims.some((c) => c.notClaimed)).toBe(true)
   })
 })
