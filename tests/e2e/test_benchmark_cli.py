@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from dispatch_sim.benchmark.cli import main
 from dispatch_sim.benchmark.report import PLOT_FILES
+from dispatch_sim.benchmark.suites import BenchmarkResults
 
 
 def _args(tmp_path: Path, *extra: str) -> list[str]:
@@ -39,7 +41,7 @@ def test_one_command_produces_the_whole_comparison(
         assert (tmp_path / "docs" / "plots" / name).exists(), name
 
     raw = json.loads((tmp_path / "runs" / "results.json").read_text())
-    assert raw["total_runs"] == sum(len(raw[k]) for k in ("strategies", "load", "scaling", "road"))
+    assert raw["total_runs"] == sum(len(raw[k]) for k in BenchmarkResults.SUITES)
     assert raw["lookup"]
 
     # The console summary names the headline results rather than just declaring success.
@@ -79,7 +81,7 @@ def test_serial_and_parallel_produce_the_same_document(tmp_path: Path) -> None:
     serial = json.loads((serial_dir / "runs" / "results.json").read_text())
     parallel = json.loads((parallel_dir / "runs" / "results.json").read_text())
     timing = {"wall_seconds", "solve_seconds"}
-    for suite in ("strategies", "load", "scaling"):
+    for suite in BenchmarkResults.SUITES:
         assert len(serial[suite]) == len(parallel[suite])
         for a, b in zip(serial[suite], parallel[suite], strict=True):
             for key, value in a.items():
@@ -178,6 +180,26 @@ def test_readme_speedups_match_the_generated_report() -> None:
             f"README does not quote the current {label} speedup of {value}x - "
             "re-run scripts/run_benchmark.py and update the README together"
         )
+
+
+def test_readme_clustered_verdict_matches_the_generated_report() -> None:
+    """The README's "N of M hold" and its clustered percentages come from the report."""
+    readme = Path("README.md").read_text()
+    report = Path("docs/benchmark_results.md").read_text()
+    held = re.search(r"\*\*(\d+) of\n?(\d+) hold\.\*\*", report)
+    assert held, "the report should state how many conclusions hold"
+    assert f"**{held.group(1)} of {held.group(2)}**" in readme
+    for group, expected_uniform in (("loaded", 46), ("overloaded", 72)):
+        row = next(
+            ln
+            for ln in report.splitlines()
+            if ln.startswith(f"| {group} | optimal vs greedy deadhead | +")
+        )
+        cells = [c.strip() for c in row.strip("|").split("|")]
+        uniform = round(float(cells[2].split("%")[0]))
+        clustered = round(float(cells[3].split("%")[0]))
+        assert uniform == expected_uniform
+        assert f"**{uniform}% → {clustered}%**" in readme, (group, uniform, clustered)
 
 
 def test_readme_deadhead_reductions_match_the_generated_report() -> None:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from dispatch_sim.benchmark.suites import (
@@ -11,6 +13,8 @@ from dispatch_sim.benchmark.suites import (
     PROFILES,
     QUICK,
     ROAD_CITY,
+    ROAD_CLUSTERED_SIZES,
+    BenchmarkResults,
     Profile,
     load_specs,
     measure_lookup,
@@ -113,7 +117,7 @@ def test_lookup_suite_pairs_both_strategies_at_every_size() -> None:
 @pytest.mark.parametrize("profile", [FULL, QUICK], ids=lambda p: p.name)
 def test_road_sweep_pairs_both_travel_models_on_identical_geography(profile: Profile) -> None:
     """Both arms must use the road *world*, or the comparison is also a different-orders one."""
-    specs = road_specs(profile)
+    specs = [s for s in road_specs(profile) if s.demand == "uniform"]
     if not specs:
         pytest.skip("madison road graph not built")
     assert len(specs) == 2 * len(profile.road_sizes) * len(profile.road_seeds)
@@ -138,3 +142,48 @@ def test_road_sweep_is_skipped_without_the_graph(monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setattr(RoadGraph, "available", staticmethod(lambda data_dir=None: []))
     assert road_specs(QUICK) == []
+
+
+# -- the clustered sweep -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("profile", [FULL, QUICK], ids=lambda p: p.name)
+def test_clustered_sweep_is_the_uniform_sweep_on_a_different_workload(profile: Profile) -> None:
+    """Same seeds, same fleet, same rates, same strategies — only ``demand`` differs, so
+    every uniform conclusion has a paired clustered counterpart."""
+    uniform = strategy_specs(profile)
+    clustered = strategy_specs(profile, "clustered")
+    assert len(uniform) == len(clustered)
+    for u, c in zip(uniform, clustered, strict=True):
+        assert c.demand == "clustered" and u.demand == "uniform"
+        assert replace(c, demand="uniform", suite="strategies") == u
+
+
+def test_clustered_load_sweep_mirrors_the_uniform_one() -> None:
+    uniform = load_specs(FULL)
+    clustered = load_specs(FULL, "clustered")
+    assert [replace(c, demand="uniform", suite="load") for c in clustered] == uniform
+
+
+def test_road_sweep_gets_clustered_arms_only_at_the_small_sizes() -> None:
+    specs = road_specs(FULL)
+    if not specs:
+        pytest.skip("madison road graph not built")
+    clustered_sizes = {s.num_dashers for s in specs if s.demand == "clustered"}
+    assert clustered_sizes == set(FULL.road_sizes[:ROAD_CLUSTERED_SIZES])
+    # Still paired: every clustered cell has both travel arms on the same seeds.
+    for size in clustered_sizes:
+        for travel in ("haversine", "road"):
+            seeds = {
+                s.seed
+                for s in specs
+                if s.demand == "clustered" and s.num_dashers == size and s.travel_model == travel
+            }
+            assert seeds == set(FULL.road_seeds)
+
+
+def test_total_runs_counts_every_suite() -> None:
+    results = BenchmarkResults(profile="x")
+    for suite in BenchmarkResults.SUITES:
+        getattr(results, suite).append(object())  # type: ignore[arg-type]
+    assert results.total_runs == len(BenchmarkResults.SUITES)

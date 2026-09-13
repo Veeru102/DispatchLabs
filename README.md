@@ -19,7 +19,7 @@ dasher. That is **248× less wall-clock time per matching decision** (3.6 ms →
 machine; the exact multiple is hardware-dependent, the candidate counts behind it are not).
 
 That figure is *per decision*, and it is the honest way to state it: end to end, a 10-minute
-10,000-dasher run gets **25× faster** (0.72 s → 0.04 s), because building the index is a
+10,000-dasher run gets **26× faster** (0.72 s → 0.04 s), because building the index is a
 fixed ~18 ms the scan never pays and a short run is mostly that setup. Over 60 minutes it
 amortises to ~67×. The per-decision number describes the index; the whole-run number
 describes what it is worth for a run of a given length.
@@ -37,6 +37,21 @@ measured, not guessed: see [`docs/presets.md`](docs/presets.md).
 **Batching trades a little distance for a lot of delay.** Pairing compatible orders onto one
 trip cut metres per delivered order by 5% and, by freeing dashers sooner, cut p95 assignment
 delay from 53 s to 6 s at capacity.
+
+**The conclusions survive a clustered workload — with different magnitudes.** Re-running the
+strategy sweep with pickups drawn around a few tight hotspots and dropoffs around broader
+clusters (dashers still uniform, so demand sits where the fleet is not), **11 of 12** paired
+conclusions hold on the same seeds. Optimal assignment's deadhead win shrinks — **46% → 13%**
+at capacity, **72% → 32%** overloaded, still 10/10 seeds — because a hotspot's nearest idle
+dashers are all roughly equally far away and there is less for the solver to rearrange.
+Batching's win *grows* — distance per delivered order **5% → 12%**, trips per order
+**17% → 23%** — because clustered pickups are pairable pickups. The one row that does not hold
+is a claim of *no* effect: batching's distance saving at light load, absent under uniform
+demand, appears under clustering (+7%, 10/10). The index stays exact on every seed and
+clustered demand makes it work harder: 34–47 candidates per assignment instead of 9–14, the
+cost of proving the answer when the nearest dasher is farther away.
+
+![clustered vs uniform](docs/plots/clustered_vs_uniform.png)
 
 **Straight-line distance is least honest exactly where dispatch operates.** On Madison's
 OpenStreetMap road network, with dashers and orders placed on the *same* junctions in both

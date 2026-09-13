@@ -8,11 +8,15 @@ from pathlib import Path
 
 import pytest
 
-from dispatch_sim.benchmark.harness import Aggregate, paired_comparison
+from dispatch_sim.benchmark.harness import Aggregate, PairedComparison, paired_comparison
 from dispatch_sim.benchmark.report import (
+    COMPARISONS,
     PLOT_FILES,
     build_markdown,
+    clustered_section,
+    conclusions,
     lookup_section,
+    paired_findings,
     road_section,
     strategy_section,
     write_report,
@@ -232,10 +236,98 @@ def test_road_ratio_is_paired_by_seed(results: BenchmarkResults) -> None:
     for group, quoted in facts["road_over_straight_ratio"].items():
         by_seed: dict[int, dict[str, float]] = {}
         for r in results.road:
-            if r.spec.group == group:
+            if r.spec.group == group and r.spec.demand == "uniform":
                 by_seed.setdefault(r.spec.seed, {})[r.spec.travel_model] = r.metrics[
                     "deadhead_per_order"
                 ]
         expected = [v["road"] / v["haversine"] for v in by_seed.values()]
         assert quoted == pytest.approx(sum(expected) / len(expected))
         assert quoted >= 1.0, "a road path cannot undercut the straight line"
+
+
+# -- clustered demand: do the conclusions hold? ------------------------------------------
+
+
+def _pc(improvement: float, wins: int, n: int = 10) -> PairedComparison:
+    seeds = tuple(range(n))
+    return PairedComparison(
+        metric="m",
+        baseline="a",
+        candidate="b",
+        seeds=seeds,
+        baseline_mean=100.0,
+        candidate_mean=100.0 - improvement,
+        percent_change=Aggregate(n=n, mean=-improvement, stdev=1.0, minimum=0, maximum=0),
+        wins=wins,
+    )
+
+
+def test_a_consistent_win_holds_only_if_it_stays_a_consistent_win() -> None:
+    u = {"loaded": {"optimal_vs_greedy_deadhead": _pc(46.0, 10)}}
+    assert conclusions(u, {"loaded": {"optimal_vs_greedy_deadhead": _pc(30.0, 9)}})[0].holds
+    assert not conclusions(u, {"loaded": {"optimal_vs_greedy_deadhead": _pc(30.0, 6)}})[0].holds
+    assert not conclusions(u, {"loaded": {"optimal_vs_greedy_deadhead": _pc(1.0, 10)}})[0].holds
+    assert not conclusions(u, {"loaded": {"optimal_vs_greedy_deadhead": _pc(-20.0, 0)}})[0].holds
+
+
+def test_an_absence_of_effect_holds_only_if_it_stays_absent() -> None:
+    u = {"light": {"optimal_vs_greedy_deadhead": _pc(0.3, 6)}}
+    assert conclusions(u, {"light": {"optimal_vs_greedy_deadhead": _pc(-0.8, 4)}})[0].holds
+    verdict = conclusions(u, {"light": {"optimal_vs_greedy_deadhead": _pc(12.0, 10)}})[0]
+    assert not verdict.holds and "appears" in verdict.note
+
+
+def test_an_inconsistent_uniform_result_has_nothing_to_hold() -> None:
+    u = {"loaded": {"batching_vs_optimal_distance": _pc(15.0, 5)}}
+    verdict = conclusions(u, {"loaded": {"batching_vs_optimal_distance": _pc(15.0, 10)}})[0]
+    assert not verdict.holds and "not consistent" in verdict.note
+
+
+def test_conclusions_only_pair_groups_present_on_both_sides() -> None:
+    u = {"light": {"optimal_vs_greedy_deadhead": _pc(0.0, 5)}, "loaded": {}}
+    assert conclusions(u, {"light": {"optimal_vs_greedy_deadhead": _pc(0.0, 5)}}) != []
+    assert conclusions(u, {"overloaded": {"optimal_vs_greedy_deadhead": _pc(0.0, 5)}}) == []
+
+
+def test_clustered_section_is_empty_without_clustered_runs(results: BenchmarkResults) -> None:
+    text, facts = clustered_section(results.strategies, [], results.load, [])
+    assert text == "" and facts == {}
+
+
+def test_clustered_section_reports_a_verdict_per_uniform_conclusion(
+    results: BenchmarkResults,
+) -> None:
+    text, facts = clustered_section(
+        results.strategies, results.clustered, results.load, results.clustered_load
+    )
+    assert "Do the uniform-demand conclusions hold?" in text
+    expected = len(paired_findings(results.strategies)) * len(COMPARISONS)
+    assert len(facts["conclusions"]) == expected
+    assert 0 <= facts["held"] <= expected
+    for verdict in facts["conclusions"]:
+        assert verdict["holds"] in (True, False)
+        assert verdict["note"]
+
+
+def test_h3_stays_exact_under_clustered_demand(results: BenchmarkResults) -> None:
+    """The one line that must never move: indexed and scanned deadhead agree on every seed."""
+    _, facts = clustered_section(
+        results.strategies, results.clustered, results.load, results.clustered_load
+    )
+    for group, counts in facts["candidates_per_assignment"].items():
+        by_seed: dict[int, dict[str, float]] = {}
+        for r in results.clustered:
+            if r.spec.group == group and r.spec.strategy in ("naive", "h3_greedy"):
+                by_seed.setdefault(r.spec.seed, {})[r.spec.strategy] = r.metrics[
+                    "deadhead_per_order"
+                ]
+        assert all(v["naive"] == v["h3_greedy"] for v in by_seed.values()), group
+        assert counts["clustered"] > 0
+
+
+def test_claims_carry_their_clustered_verdict(results: BenchmarkResults) -> None:
+    document, facts = build_markdown(results, plots_written=False)
+    if not facts["clustered"]:
+        pytest.skip("no clustered runs in this profile")
+    claims = document[document.index("## Claims this run supports") :]
+    assert "under clustered demand:" in claims

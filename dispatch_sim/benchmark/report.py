@@ -10,15 +10,26 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from dispatch_sim.benchmark.harness import RunRecord, aggregate, paired_comparison
+from dispatch_sim.benchmark.harness import (
+    PairedComparison,
+    RunRecord,
+    aggregate,
+    paired_comparison,
+)
 from dispatch_sim.benchmark.suites import ALL_STRATEGIES, BenchmarkResults, LookupMeasurement
 from dispatch_sim.presets import LOAD_PRESETS
 
-PLOT_FILES = ("lookup_scaling.png", "strategy_comparison.png", "load_curve.png")
+PLOT_FILES = (
+    "lookup_scaling.png",
+    "strategy_comparison.png",
+    "load_curve.png",
+    "clustered_vs_uniform.png",
+)
 
 
 def _cell(records: Sequence[RunRecord], strategy: str, group: str, metric: str) -> list[float]:
@@ -140,6 +151,29 @@ worth for a run of this length, setup included.
     return text, {"wall_ratio_by_size": ratios}
 
 
+#: The paired comparisons every conclusion rests on: (metric, baseline, candidate).
+COMPARISONS: dict[str, tuple[str, str, str]] = {
+    "optimal_vs_greedy_deadhead": ("deadhead_per_order", "h3_greedy", "hungarian_batch"),
+    "batching_vs_optimal_distance": ("distance_per_completed_order", "hungarian_batch", "batched"),
+    "batching_vs_optimal_trips": ("trips_per_order", "hungarian_batch", "batched"),
+    "batching_vs_optimal_p95": ("p95_assignment_latency_s", "hungarian_batch", "batched"),
+}
+
+
+def paired_findings(records: Sequence[RunRecord]) -> dict[str, dict[str, PairedComparison]]:
+    """Every comparison in :data:`COMPARISONS`, per load group, paired over seeds."""
+    findings: dict[str, dict[str, PairedComparison]] = {}
+    for preset in LOAD_PRESETS:
+        group_records = [r for r in records if r.spec.group == preset.id]
+        if not group_records:
+            continue
+        findings[preset.id] = {
+            name: paired_comparison(group_records, metric, base, cand)
+            for name, (metric, base, cand) in COMPARISONS.items()
+        }
+    return findings
+
+
 def strategy_section(records: Sequence[RunRecord]) -> tuple[str, dict[str, Any]]:
     sections, findings = [], {}
     for preset in LOAD_PRESETS:
@@ -188,26 +222,7 @@ def strategy_section(records: Sequence[RunRecord]) -> tuple[str, dict[str, Any]]
 """
         )
 
-        comparisons = {
-            "optimal_vs_greedy_deadhead": ("deadhead_per_order", "h3_greedy", "hungarian_batch"),
-            "batching_vs_optimal_distance": (
-                "distance_per_completed_order",
-                "hungarian_batch",
-                "batched",
-            ),
-            "batching_vs_optimal_trips": ("trips_per_order", "hungarian_batch", "batched"),
-            "batching_vs_optimal_p95": (
-                "p95_assignment_latency_s",
-                "hungarian_batch",
-                "batched",
-            ),
-        }
-        group_records = [r for r in records if r.spec.group == group]
-        findings[group] = {
-            name: paired_comparison(group_records, metric, base, cand)
-            for name, (metric, base, cand) in comparisons.items()
-        }
-
+    findings = paired_findings(records)
     body = "### Strategy comparison\n\n" + "\n".join(sections)
     body += _paired_summary(findings)
     return body, findings
@@ -316,13 +331,16 @@ def _road_cell(records: Sequence[RunRecord], travel: str, group: str, metric: st
     ]
 
 
-def road_section(records: Sequence[RunRecord]) -> tuple[str, dict[str, Any]]:
+def road_section(
+    records: Sequence[RunRecord], demand: str = "uniform"
+) -> tuple[str, dict[str, Any]]:
     """What straight-line distance gets wrong, measured on identical geography.
 
     Both arms place dashers and orders on the same road-graph junctions; only the cost of
     moving between them differs. So the ratio between them is the travel model and nothing
     else — not a different set of orders, not a different fleet.
     """
+    records = [r for r in records if r.spec.demand == demand]
     if not records:
         return "", {}
     groups = sorted({r.spec.group for r in records}, key=int)
@@ -366,9 +384,12 @@ def road_section(records: Sequence[RunRecord]) -> tuple[str, dict[str, Any]]:
 
     largest = groups[-1] if groups else "0"
     seeds = _plural(len({r.spec.seed for r in records}), "seed")
-    text = f"""### Straight-line vs road distance
+    heading = "Straight-line vs road distance"
+    if demand != "uniform":
+        heading += f", {demand} demand"
+    text = f"""### {heading}
 
-Madison, OpenStreetMap road network, `h3_greedy`, {seeds} per cell, mean ± sd.
+Madison, OpenStreetMap road network, `h3_greedy`, {demand} demand, {seeds} per cell, mean ± sd.
 **Both arms use identical geography** — every dasher and order sits on the same road-graph
 junction in both — so the difference is the travel model and nothing else.
 
@@ -406,6 +427,260 @@ def _group_offsets(width: float) -> list[tuple[float, str]]:
     return [((i - (n - 1) / 2) * width, p.id) for i, p in enumerate(LOAD_PRESETS)]
 
 
+# -- clustered demand ----------------------------------------------------------------------
+
+#: Below this, a paired improvement is treated as "no effect" rather than a win or a loss.
+NO_EFFECT_PERCENT = 2.0
+
+
+@dataclass(frozen=True, slots=True)
+class Verdict:
+    """One conclusion from the uniform sweep, re-examined under clustered demand."""
+
+    group: str
+    comparison: str
+    uniform: PairedComparison
+    clustered: PairedComparison
+    holds: bool
+    note: str
+
+    def to_record(self) -> dict[str, Any]:
+        return {
+            "group": self.group,
+            "comparison": self.comparison,
+            "uniform_improvement_percent": self.uniform.improvement_percent,
+            "uniform_wins": f"{self.uniform.wins}/{len(self.uniform.seeds)}",
+            "clustered_improvement_percent": self.clustered.improvement_percent,
+            "clustered_wins": f"{self.clustered.wins}/{len(self.clustered.seeds)}",
+            "holds": self.holds,
+            "note": self.note,
+        }
+
+
+def _judge(
+    group: str, name: str, uniform: PairedComparison, clustered: PairedComparison
+) -> Verdict:
+    """Does the uniform conclusion survive? A claimed win has to stay a win on (almost)
+    every seed; a claimed absence of effect has to stay absent. Anything else is reported
+    as not holding — including a *larger* effect that stopped being consistent."""
+    n_u, n_c = len(uniform.seeds), len(clustered.seeds)
+    u_effect = abs(uniform.improvement_percent) >= NO_EFFECT_PERCENT
+    c_effect = abs(clustered.improvement_percent) >= NO_EFFECT_PERCENT
+    u_consistent = uniform.wins >= n_u - max(1, n_u // 5)
+    c_consistent = clustered.wins >= n_c - max(1, n_c // 5)
+    if u_effect and u_consistent:
+        holds = c_effect and c_consistent and clustered.improvement_percent > 0
+        note = (
+            "win holds" if holds else "win does not hold"
+        ) + f" ({clustered.improvement_percent:+.1f}%, {clustered.wins}/{n_c} seeds)"
+    elif not u_effect:
+        holds = not c_effect
+        note = (
+            "no effect either way"
+            if holds
+            else f"an effect appears under clustering ({clustered.improvement_percent:+.1f}%)"
+        )
+    else:
+        holds = False
+        note = "uniform result was not consistent; nothing to hold"
+    return Verdict(group, name, uniform, clustered, holds, note)
+
+
+def conclusions(
+    uniform: dict[str, dict[str, PairedComparison]],
+    clustered: dict[str, dict[str, PairedComparison]],
+) -> list[Verdict]:
+    return [
+        _judge(group, name, uniform[group][name], clustered[group][name])
+        for group in uniform
+        if group in clustered
+        for name in COMPARISONS
+        if name in uniform[group] and name in clustered[group]
+    ]
+
+
+def _exactness_rows(records: Sequence[RunRecord]) -> list[list[str]]:
+    """H3 must still pick the dasher a full scan would. Under clustered demand the ring search
+    expands further (pickups are where the fleet is not), so this is where an inexact bound
+    would show. Deadhead per order is identical on every seed only if every choice was."""
+    rows = []
+    for preset in LOAD_PRESETS:
+        by_seed: dict[int, dict[str, float]] = {}
+        for r in records:
+            if r.spec.group == preset.id and r.spec.strategy in ("naive", "h3_greedy"):
+                by_seed.setdefault(r.spec.seed, {})[r.spec.strategy] = r.metrics[
+                    "deadhead_per_order"
+                ]
+        pairs = [v for v in by_seed.values() if len(v) == 2]
+        if not pairs:
+            continue
+        same = sum(v["naive"] == v["h3_greedy"] for v in pairs)
+        scanned = aggregate(_cell(records, "h3_greedy", preset.id, "candidates_per_assignment"))
+        rows.append([preset.id, f"{same}/{len(pairs)}", f"{scanned.mean:.1f}"])
+    return rows
+
+
+def clustered_section(
+    uniform_records: Sequence[RunRecord],
+    clustered_records: Sequence[RunRecord],
+    uniform_load: Sequence[RunRecord],
+    clustered_load: Sequence[RunRecord],
+) -> tuple[str, dict[str, Any]]:
+    """The strategy sweep again on clustered demand, and whether the conclusions survive."""
+    if not clustered_records:
+        return "", {}
+
+    tables = []
+    for preset in LOAD_PRESETS:
+        rows = []
+        for strategy in ALL_STRATEGIES:
+            deadhead = aggregate(
+                _cell(clustered_records, strategy, preset.id, "deadhead_per_order")
+            )
+            if not deadhead.n:
+                continue
+            distance = aggregate(
+                _cell(clustered_records, strategy, preset.id, "distance_per_completed_order")
+            )
+            trips = aggregate(_cell(clustered_records, strategy, preset.id, "orders_per_trip"))
+            p95 = aggregate(
+                _cell(clustered_records, strategy, preset.id, "p95_assignment_latency_s")
+            )
+            scanned = aggregate(
+                _cell(clustered_records, strategy, preset.id, "candidates_per_assignment")
+            )
+            rows.append(
+                [
+                    f"`{strategy}`",
+                    deadhead.format(0),
+                    distance.format(2, scale=0.001),
+                    f"{trips.mean:.3f}",
+                    p95.format(1),
+                    f"{scanned.mean:.1f}",
+                ]
+            )
+        if rows:
+            tables.append(
+                f"#### {preset.name}, clustered\n\n"
+                + _table(
+                    [
+                        "strategy",
+                        "deadhead/order (m)",
+                        "km per delivered order",
+                        "orders/trip",
+                        "p95 assign delay (s)",
+                        "candidates/assignment",
+                    ],
+                    rows,
+                )
+            )
+
+    uniform_findings = paired_findings(uniform_records)
+    clustered_findings = paired_findings(clustered_records)
+    verdicts = conclusions(uniform_findings, clustered_findings)
+    verdict_rows = [
+        [
+            v.group,
+            v.comparison.replace("_", " "),
+            _pc(v.uniform),
+            _pc(v.clustered),
+            "**holds**" if v.holds else "**does not hold**",
+            v.note,
+        ]
+        for v in verdicts
+    ]
+    held = sum(v.holds for v in verdicts)
+
+    exact = _exactness_rows(clustered_records)
+    uniform_scanned = {
+        p.id: aggregate(_cell(uniform_records, "h3_greedy", p.id, "candidates_per_assignment")).mean
+        for p in LOAD_PRESETS
+    }
+    exact_rows = [
+        [g, same, f"{uniform_scanned.get(g, 0.0):.1f}", scanned] for g, same, scanned in exact
+    ]
+
+    _, u_load = load_section(uniform_load) if uniform_load else ("", {})
+    _, c_load = load_section(clustered_load) if clustered_load else ("", {})
+    sustained_rows = [
+        [
+            f"`{strategy}`",
+            _rate(u_load.get("sustained_rate", {}).get(strategy)),
+            _rate(c_load.get("sustained_rate", {}).get(strategy)),
+        ]
+        for strategy in ALL_STRATEGIES
+        if u_load or c_load
+    ]
+
+    seeds = len({r.spec.seed for r in clustered_records})
+    text = f"""### Clustered demand
+
+The strategy sweep again, with pickups drawn around a few tight hotspots and dropoffs around
+broader clusters (`demand: clustered`, {seeds} seeds, same seeds and fleet as above). Dashers
+still spawn uniformly, so demand concentrates where the fleet is not. Hotspot layouts are
+seed-derived, so the {seeds} seeds also average over {seeds} layouts.
+
+{(chr(10) * 2).join(tables)}
+
+#### Do the uniform-demand conclusions hold?
+
+Each row is the same paired comparison under both workloads. A claimed win has to remain a
+win on nearly every seed; a claimed absence of effect has to remain absent. **{held} of
+{len(verdicts)} hold.**
+
+{
+        _table(
+            ["load", "comparison", "uniform", "clustered", "verdict", "note"],
+            verdict_rows,
+        )
+    }
+
+#### The index stays exact, and works harder
+
+`h3_greedy` must choose the dasher a full scan would. Under clustered demand the nearest idle
+dasher is farther from a hotspot than from a uniform pickup, so the ring search expands
+through more cells before its bound proves the answer — the exactness costs more candidates,
+but is not traded away.
+
+{
+        _table(
+            [
+                "load",
+                "seeds with identical deadhead (naive = h3)",
+                "candidates/assignment, uniform",
+                "candidates/assignment, clustered",
+            ],
+            exact_rows,
+        )
+    }
+
+#### Sustained rate
+
+Highest offered rate at which ≥99% of orders are assigned within a 60-second p95, from the
+load sweep run on each workload.
+
+{_table(["strategy", "uniform", "clustered"], sustained_rows)}
+"""
+    return text, {
+        "findings": clustered_findings,
+        "conclusions": [v.to_record() for v in verdicts],
+        "held": held,
+        "candidates_per_assignment": {
+            g: {"uniform": uniform_scanned.get(g), "clustered": float(scanned)}
+            for g, _same, scanned in exact
+        },
+        "sustained_rate": c_load.get("sustained_rate", {}),
+    }
+
+
+def _pc(pc: PairedComparison) -> str:
+    return f"{pc.improvement_percent:+.1f}% ({pc.wins}/{len(pc.seeds)})"
+
+
+def _rate(value: float | None) -> str:
+    return "—" if value is None else f"{value:g}/min"
+
+
 def compute_cost_section(records: Sequence[RunRecord]) -> str:
     rows = []
     for strategy in ALL_STRATEGIES:
@@ -439,9 +714,22 @@ byte-reproducible.
 """
 
 
-def claims_section(lookup: dict[str, Any], strategies: dict[str, Any], load: dict[str, Any]) -> str:
+def claims_section(
+    lookup: dict[str, Any],
+    strategies: dict[str, Any],
+    load: dict[str, Any],
+    clustered: dict[str, Any] | None = None,
+) -> str:
     """Spec §16's table, filled in from this run — or marked unsupported."""
     rows = []
+    verdicts = {(v["group"], v["comparison"]): v for v in (clustered or {}).get("conclusions", [])}
+
+    def under_clustering(group: str, name: str) -> str:
+        v = verdicts.get((group, name))
+        if v is None:
+            return ""
+        state = "holds" if v["holds"] else "does not hold"
+        return f"; under clustered demand: {state} ({v['clustered_improvement_percent']:+.0f}%)"
 
     largest, speedup = lookup.get("largest_pool", 0), lookup.get("largest_speedup", 0.0)
     if largest:
@@ -462,7 +750,8 @@ def claims_section(lookup: dict[str, Any], strategies: dict[str, Any], load: dic
                 f"Cut deadhead distance {deadhead.improvement_percent:.0f}% with optimal batch "
                 "assignment vs greedy, **under load**",
                 f"{deadhead.baseline_mean:,.0f} m to {deadhead.candidate_mean:,.0f} m per order, "
-                f"{deadhead.wins}/{len(deadhead.seeds)} seeds",
+                f"{deadhead.wins}/{len(deadhead.seeds)} seeds"
+                + under_clustering("loaded", "optimal_vs_greedy_deadhead"),
                 "strategy comparison, paired over seeds",
             ]
         )
@@ -473,7 +762,8 @@ def claims_section(lookup: dict[str, Any], strategies: dict[str, Any], load: dic
                 f"Order batching cut trips per order {trips.improvement_percent:.0f}% while "
                 f"*reducing* p95 assignment delay {p95.improvement_percent:.0f}%",
                 f"{trips.baseline_mean:.3f} to {trips.candidate_mean:.3f} trips/order; "
-                f"p95 {p95.baseline_mean:.0f}s to {p95.candidate_mean:.0f}s",
+                f"p95 {p95.baseline_mean:.0f}s to {p95.candidate_mean:.0f}s"
+                + under_clustering("loaded", "batching_vs_optimal_trips"),
                 "strategy comparison, paired over seeds",
             ]
         )
@@ -485,7 +775,7 @@ def claims_section(lookup: dict[str, Any], strategies: dict[str, Any], load: dic
             [
                 "**Not claimed:** optimal assignment helps at low load",
                 f"{quiet.improvement_percent:+.1f}% — indistinguishable from greedy when a "
-                "window holds ~2 orders",
+                "window holds ~2 orders" + under_clustering("light", "optimal_vs_greedy_deadhead"),
                 "same comparison at light load; covered by a test asserting the *absence* of a win",
             ]
         )
@@ -533,6 +823,10 @@ def build_markdown(results: BenchmarkResults, *, plots_written: bool) -> tuple[s
     strategy_text, strategy_facts = strategy_section(results.strategies)
     load_text, load_facts = load_section(results.load)
     road_text, road_facts = road_section(results.road)
+    road_clustered_text, _ = road_section(results.road, "clustered")
+    clustered_text, clustered_facts = clustered_section(
+        results.strategies, results.clustered, results.load, results.clustered_load
+    )
 
     plots = ""
     if plots_written:
@@ -571,8 +865,10 @@ every arm — a difference between two rows is the strategy and nothing else.
 {strategy_text}
 {load_text}
 {road_text}
+{clustered_text}
+{road_clustered_text}
 {compute_cost_section(results.strategies)}{plots}
-{claims_section(lookup_facts, strategy_facts, load_facts)}
+{claims_section(lookup_facts, strategy_facts, load_facts, clustered_facts)}
 ## Reproducing
 
 ```bash
@@ -589,6 +885,7 @@ Raw per-run records are written alongside as `results.json`.
         "load": load_facts,
         "strategies": strategy_facts,
         "road": road_facts,
+        "clustered": clustered_facts,
     }
     return document, facts
 
@@ -716,6 +1013,39 @@ def write_plots(results: BenchmarkResults, out_dir: Path) -> bool:
     ax.legend()
     fig.tight_layout()
     fig.savefig(out_dir / "load_curve.png", dpi=140)
+    plt.close(fig)
+
+    # 4. Every paired conclusion under both workloads, side by side. Paired error bars, as
+    # in the strategy chart, so a consistent-on-every-seed result does not look like noise.
+    uniform_findings = paired_findings(results.strategies)
+    clustered_findings = paired_findings(results.clustered)
+    verdicts = conclusions(uniform_findings, clustered_findings)
+    fig, ax = plt.subplots(figsize=(10, 4.8))
+    if verdicts:
+        labels = [f"{v.group}\n{v.comparison.replace('_', ' ')}" for v in verdicts]
+        x = list(range(len(verdicts)))
+        width = 0.38
+        for offset, attr in ((-width / 2, "uniform"), (width / 2, "clustered")):
+            pcs = [getattr(v, attr) for v in verdicts]
+            ax.bar(
+                [i + offset for i in x],
+                [pc.improvement_percent for pc in pcs],
+                width,
+                yerr=[pc.percent_change.stdev for pc in pcs],
+                capsize=3,
+                label=attr,
+            )
+        ax.axhline(0, color="black", linewidth=0.8)
+        ax.set_xticks(x)
+        ax.set_xticklabels(labels, rotation=30, ha="right", fontsize=7)
+        ax.legend(title="demand")
+    ax.set(
+        ylabel="improvement, % (paired over seeds)",
+        title="Do the conclusions hold under clustered demand?",
+    )
+    ax.grid(True, axis="y", alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(out_dir / "clustered_vs_uniform.png", dpi=140)
     plt.close(fig)
     return True
 

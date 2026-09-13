@@ -22,7 +22,7 @@ from __future__ import annotations
 import random
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, ClassVar
 
 from dispatch_sim.benchmark.harness import (
     DEFAULT_BOUNDS,
@@ -213,7 +213,9 @@ def scaling_specs(profile: Profile) -> list[RunSpec]:
     ]
 
 
-def strategy_specs(profile: Profile) -> list[RunSpec]:
+def strategy_specs(profile: Profile, demand: str = "uniform") -> list[RunSpec]:
+    """One cell per load preset and strategy. ``demand`` selects the workload; every other
+    field is identical, so the clustered sweep is paired with the uniform one seed for seed."""
     return [
         RunSpec(
             strategy=strategy,
@@ -221,8 +223,9 @@ def strategy_specs(profile: Profile) -> list[RunSpec]:
             num_dashers=profile.num_dashers,
             arrival_rate_per_min=rate,
             duration_minutes=profile.duration_minutes,
-            suite="strategies",
+            suite="strategies" if demand == "uniform" else "clustered",
             group=label,
+            demand=demand,
         )
         for label, rate in LOAD_GROUPS
         for strategy in ALL_STRATEGIES
@@ -230,7 +233,7 @@ def strategy_specs(profile: Profile) -> list[RunSpec]:
     ]
 
 
-def load_specs(profile: Profile) -> list[RunSpec]:
+def load_specs(profile: Profile, demand: str = "uniform") -> list[RunSpec]:
     return [
         RunSpec(
             strategy=strategy,
@@ -238,8 +241,9 @@ def load_specs(profile: Profile) -> list[RunSpec]:
             num_dashers=profile.num_dashers,
             arrival_rate_per_min=rate,
             duration_minutes=profile.duration_minutes,
-            suite="load",
+            suite="load" if demand == "uniform" else "clustered_load",
             group=f"{rate:g}",
+            demand=demand,
         )
         for rate in profile.load_rates
         for strategy in ALL_STRATEGIES
@@ -249,6 +253,12 @@ def load_specs(profile: Profile) -> list[RunSpec]:
 
 #: The one city with a committed road graph. Other presets run straight-line only.
 ROAD_CITY = "madison"
+
+
+#: How many of the road sizes also get a clustered-demand arm. Road runs are the expensive
+#: ones, and the question clustering asks of road travel — does circuity change when demand
+#: concentrates — is answered at the small sizes.
+ROAD_CLUSTERED_SIZES = 2
 
 
 def road_specs(profile: Profile) -> list[RunSpec]:
@@ -263,6 +273,7 @@ def road_specs(profile: Profile) -> list[RunSpec]:
 
     if ROAD_CITY not in RoadGraph.available():
         return []
+    clustered_sizes = profile.road_sizes[:ROAD_CLUSTERED_SIZES]
     return [
         RunSpec(
             strategy="h3_greedy",
@@ -275,8 +286,10 @@ def road_specs(profile: Profile) -> list[RunSpec]:
             travel_model=travel,
             world="road",
             city=ROAD_CITY,
+            demand=demand,
         )
-        for size in profile.road_sizes
+        for demand in ("uniform", "clustered")
+        for size in (profile.road_sizes if demand == "uniform" else clustered_sizes)
         for travel in ("haversine", "road")
         for seed in profile.road_seeds
     ]
@@ -292,11 +305,24 @@ class BenchmarkResults:
     strategies: list[RunRecord] = field(default_factory=list)
     load: list[RunRecord] = field(default_factory=list)
     road: list[RunRecord] = field(default_factory=list)
+    #: The strategy and load sweeps again, on clustered demand, so every conclusion drawn
+    #: from the uniform sweeps can be checked against a more realistic workload.
+    clustered: list[RunRecord] = field(default_factory=list)
+    clustered_load: list[RunRecord] = field(default_factory=list)
     wall_seconds: float = 0.0
+
+    SUITES: ClassVar[tuple[str, ...]] = (
+        "scaling",
+        "strategies",
+        "load",
+        "road",
+        "clustered",
+        "clustered_load",
+    )
 
     @property
     def total_runs(self) -> int:
-        return len(self.scaling) + len(self.strategies) + len(self.load) + len(self.road)
+        return sum(len(getattr(self, suite)) for suite in self.SUITES)
 
     def to_record(self) -> dict[str, Any]:
         return {
@@ -308,6 +334,8 @@ class BenchmarkResults:
             "strategies": [r.to_record() for r in self.strategies],
             "load": [r.to_record() for r in self.load],
             "road": [r.to_record() for r in self.road],
+            "clustered": [r.to_record() for r in self.clustered],
+            "clustered_load": [r.to_record() for r in self.clustered_load],
         }
 
 
@@ -324,5 +352,11 @@ def run_all(
     results.strategies = run_many(strategy_specs(profile), workers=workers, parallel=spread)
     results.load = run_many(load_specs(profile), workers=workers, parallel=spread)
     results.road = run_many(road_specs(profile), workers=workers, parallel=spread)
+    results.clustered = run_many(
+        strategy_specs(profile, "clustered"), workers=workers, parallel=spread
+    )
+    results.clustered_load = run_many(
+        load_specs(profile, "clustered"), workers=workers, parallel=spread
+    )
     results.wall_seconds = time.perf_counter() - started
     return results

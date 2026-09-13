@@ -482,3 +482,53 @@ Bugs found and fixed:
   returned early and never re-ran for props that do not change afterwards — the hotspot
   layer was invisible on first render for exactly that reason. `SimulationMap` now mirrors
   readiness as state and every data effect depends on it.
+
+## Milestone 14 — Benchmark on clustered workloads, conclusions re-checked (phase 3) — DONE 2026-09-12
+- [x] `demand` axis on the strategy and load sweeps (`BenchmarkResults.clustered`,
+      `.clustered_load`); the road sweep gets clustered arms at its two smaller sizes
+- [x] `report.clustered_section` — the per-preset tables again, a **"Do the uniform-demand
+      conclusions hold?"** table with a mechanical verdict per paired comparison, the H3
+      exactness/cost table, sustained rates side by side; fourth plot
+      `clustered_vs_uniform.png`; every claim in the claims table carries its clustered verdict
+- [x] Verdict rule (`_judge`): a claimed win must stay a positive win on ≥ 80% of seeds; a
+      claimed absence (< 2%) must stay absent; an inconsistent uniform result has nothing to
+      hold. Unit-tested on synthetic comparisons
+- [x] README gains the clustered paragraph and plot; a test ties "N of M hold" and the
+      before/after percentages to the generated report
+- [x] 599 -> 613 tests; full benchmark 530 runs in ~90 s
+
+**Verdict: 11 of 12 conclusions hold** (10 seeds, 400 dashers, 20 min, same seeds as uniform):
+
+| conclusion | uniform | clustered | holds |
+|---|---:|---:|---|
+| H3 picks the same dasher as a full scan | 30/30 seeds | **30/30 seeds** | yes |
+| optimal vs greedy deadhead, light | +0.4% (8/10) | +1.1% (9/10) | yes — still no effect |
+| optimal vs greedy deadhead, loaded | **-46%** (10/10) | **-13%** (10/10) | yes, much smaller |
+| optimal vs greedy deadhead, overloaded | **-72%** (10/10) | **-32%** (10/10) | yes, much smaller |
+| batching distance/delivered order, loaded | -5.3% (10/10) | **-12.1%** (10/10) | yes, larger |
+| batching trips/order, loaded | -17% (10/10) | **-23%** (10/10) | yes, larger |
+| batching p95 delay, loaded | -83% (10/10) | -47% (9/10) | yes |
+| batching distance, light | -1.5% (7/10), not claimed | **-6.8% (10/10)** | **no — an effect appears** |
+| sustained rate, all strategies | 20/min | 20/min | yes |
+
+Decisions worth remembering:
+- **Clustering moves the magnitudes in opposite directions for the two ideas.** Optimal
+  assignment's advantage is proportional to how *unequal* the candidate dashers are; around
+  a hotspot the nearest idle dashers are all roughly equally far away, so there is less for
+  the solver to rearrange (46% -> 13%). Batching's advantage is proportional to how
+  *pairable* orders are; clustered pickups are pairable by construction (5% -> 12%). Neither
+  reverses, but quoting the uniform magnitudes as general would now be wrong, and the report
+  says so on every claim.
+- **The verdict is mechanical, not narrative.** The rule is written once, tested on
+  synthetic comparisons, and applied to every row — including the one it fails. The failing
+  row is a claim of *no* effect that stopped being true; the report and README call that
+  "does not hold" rather than spinning it as a bonus.
+- **Exactness costs 3–4x more candidates under clustering and is still exact.** The ring
+  search's stopping rule is a proof; the price of the proof depends on how far the nearest
+  dasher is. This is the cost the `TravelModel.lower_bound` note in M9 warned about, now
+  measured: 47 candidates per assignment at light load instead of 14.
+- **Nothing new was built.** The clustered results revealed no need for OR-Tools, surge or
+  time-varying demand: the existing four strategies order the same way under both workloads.
+- The road-vs-straight ratio under clustering (1.24x at 100, 1.50x at 300) is not compared
+  with the uniform figure in the report, for the same reason nothing is quoted across travel
+  models: the two sweeps place different orders.
