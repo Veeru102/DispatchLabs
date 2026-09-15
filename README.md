@@ -1,13 +1,15 @@
 # dispatch-sim
 
-A discrete-event simulation of food-delivery dispatch (think DoorDash): orders arrive over
-time, idle drivers ("dashers") get matched to them, and the simulation measures how well
-different matching strategies do. It runs in one Python process on simulated time, is fully
-deterministic for a given seed, and comes with a benchmark harness that regenerates
-[`docs/benchmark_results.md`](docs/benchmark_results.md) from scratch.
+A discrete-event simulation of on-demand delivery dispatch — the kind of problem behind
+apps like DoorDash and Uber Eats: orders show up over time, drivers ("dashers" here) are
+idle or busy, and something has to decide who takes each order. This project is about that
+decision. It implements four different matching strategies and benchmarks them against each
+other under identical conditions, so the comparison is about the algorithms and not about
+which one got an easier day.
 
-I built it to compare a few matching approaches on equal footing: same orders, same dashers,
-same seeds, different decisions.
+Everything runs in one Python process on simulated time and is fully deterministic for a
+given seed, with a benchmark harness that regenerates
+[`docs/benchmark_results.md`](docs/benchmark_results.md) from scratch.
 
 ## How it works
 
