@@ -1,6 +1,6 @@
 # dispatch-sim
 
-![demo](docs/media/demo.gif)
+<video src="docs/media/demo.mp4" controls muted width="100%"></video>
 
 A discrete-event simulation of on-demand delivery dispatch — the kind of problem behind
 apps like DoorDash and Uber Eats: orders show up over time, drivers ("dashers" here) are
