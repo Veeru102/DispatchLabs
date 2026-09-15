@@ -49,7 +49,7 @@ def _order(oid: str, at: float, pickup: Location, dropoff: Location) -> Order:
 
 
 def test_an_order_waits_for_its_window_instead_of_being_matched_on_arrival() -> None:
-    """Flow C step 1: the whole point of a batch strategy."""
+    """The whole point of a batch strategy."""
     engine = _engine([Dasher("d0", Location(37.750, -122.450))], "hungarian_batch", window=5.0)
     engine.schedule(
         OrderArrived(

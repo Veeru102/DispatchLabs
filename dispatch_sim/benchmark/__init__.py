@@ -1,4 +1,4 @@
-"""Benchmark harness: runs the strategy comparison and writes up the results (spec M7)."""
+"""Benchmark harness: runs the strategy comparison and writes up the results."""
 
 from __future__ import annotations
 

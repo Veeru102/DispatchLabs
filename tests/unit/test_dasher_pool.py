@@ -92,7 +92,7 @@ def test_convenience_methods_reject_wrong_state() -> None:
 
 
 def test_batched_trip_walks_two_pickups_then_two_dropoffs() -> None:
-    """The transition sequence a two-order trip actually produces (Milestone 4).
+    """The transition sequence a two-order trip actually produces.
 
     The dasher must stay out of the idle pool for the whole trip — going idle after the
     first dropoff would let a second trip be assigned on top of the one still in progress.
@@ -160,7 +160,7 @@ def test_randomized_transition_sequences_match_reference_model() -> None:
         DasherStatus.EN_ROUTE_DROPOFF: DasherStatus.IDLE,
     }
     # Mirrors the real table: the self-transitions are the intermediate stops of a batched
-    # trip. Deriving "bad" from this rather than from `nxt` alone keeps the test honest now
+    # trip. Deriving "bad" from this rather than from `nxt` alone keeps the test correct now
     # that advancing is not the only legal move.
     legal = {
         DasherStatus.IDLE: {DasherStatus.EN_ROUTE_PICKUP},

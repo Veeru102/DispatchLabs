@@ -24,10 +24,7 @@ dev = [
     "ruff>=0.5",
     "mypy>=1.10",
     "types-PyYAML>=6.0",
-    # starlette.testclient needs an HTTP client to drive the API tests. It falls back to a
-    # deprecated `httpx` if that happens to be installed, which is why this was not noticed
-    # earlier: on a clean install neither is present and all 39 API tests fail to collect.
-    "httpx2>=2.0",
+    "httpx2>=2.0",  # HTTP client for starlette's TestClient in the API tests
 ]
 bench = [
     "matplotlib>=3.9",

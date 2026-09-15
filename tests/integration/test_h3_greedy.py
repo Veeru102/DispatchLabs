@@ -32,11 +32,11 @@ def _naive_twin(config: ScenarioConfig) -> ScenarioConfig:
 
 
 def test_h3_reproduces_the_naive_run_exactly(h3_config: ScenarioConfig) -> None:
-    """Spec §11 M4: "same fulfillment quality, measurably faster at scale".
+    """Same fulfillment quality, measurably faster at scale.
 
     Indexing is an optimisation, not a policy change, so the whole simulation must unfold
     identically — every order, every dasher, every event, to the byte. Anything less and the
-    strategy comparisons the benchmark milestone rests on would not be like-for-like.
+    strategy comparisons the benchmark rests on would not be like-for-like.
     """
     indexed = SimulationEngine.from_config(h3_config).run()
     scanned = SimulationEngine.from_config(_naive_twin(h3_config)).run()
@@ -66,11 +66,11 @@ def test_h3_reproduces_the_naive_run_exactly(h3_config: ScenarioConfig) -> None:
 
 
 def test_the_indexing_win_widens_as_the_pool_grows(bounds: AreaBounds) -> None:
-    """Whole-run confirmation of the point of the milestone.
+    """Whole-run confirmation of the scaling result.
 
     A full scan costs one comparison per idle dasher, so its work grows with the pool while
     the index's stays near-constant — which means the ratio between them must grow too. At
-    small scale the win is genuinely modest, and saying so is the honest version of this
+    small scale the win is genuinely modest, and saying so is the accurate version of this
     claim.
     """
     ratios = []

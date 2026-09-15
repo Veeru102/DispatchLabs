@@ -1,9 +1,8 @@
 """Geospatial subpackage: distance helpers and the ``GeoIndex`` interface.
 
-``GeoIndex`` is declared here (spec §8) so the ``MatchingStrategy`` signature can be final
-from Milestone 2 onward — three more strategies plug into it, and churning that signature
-later would touch every one of them. The concrete H3-backed implementation lands in
-``geo/h3_index.py`` in Milestone 3; until then the parameter is simply ``None``.
+``GeoIndex`` is declared here as a protocol so ``MatchingStrategy`` does not depend on the
+H3 implementation in ``geo/h3_index.py``. Strategies that do not use an index receive
+``None``.
 """
 
 from __future__ import annotations
@@ -29,6 +28,6 @@ class GeoIndex(Protocol):
         """Candidate dasher ids near ``location``, expanding outward until some are found.
 
         Ring order is *not* distance order — callers must still compare exact distances
-        among the returned candidates (spec §10.3).
+        among the returned candidates.
         """
         ...

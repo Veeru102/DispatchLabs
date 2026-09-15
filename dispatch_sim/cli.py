@@ -11,6 +11,7 @@ from pathlib import Path
 from dispatch_sim.clock import Event
 from dispatch_sim.config import ScenarioConfig
 from dispatch_sim.engine import EventObserver, RunResult, SimulationEngine
+from dispatch_sim.matching import available_strategies
 from dispatch_sim.travel import available_travel_models
 from dispatch_sim.world import available_worlds
 
@@ -29,8 +30,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--strategy",
-        choices=["naive", "h3_greedy", "hungarian_batch", "batched"],
-        help="override strategy name (only implemented ones will run)",
+        choices=available_strategies(),
+        help="override the matching strategy",
     )
     p.add_argument(
         "--travel-model",

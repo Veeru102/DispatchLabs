@@ -14,7 +14,7 @@ for every unexplored ``u``, and a candidate whose *road* distance already beats 
 still provably beats everything outside the disk. The stopping rule survives the change of
 metric untouched; it simply expands further, because road distance runs about 1.31x the
 straight line (measured on Madison, median over 120 random pairs), so the inequality takes
-longer to satisfy. Paying for that is the subject of the next phase.
+longer to satisfy.
 """
 
 from __future__ import annotations
@@ -33,9 +33,9 @@ class RoadNetworkTravelModel(TravelModel):
     """Shortest-path road distance at a constant speed.
 
     Distance is road metres; travel time is those metres over the same constant speed the
-    straight-line model uses. Per-road-class speeds and traffic are deliberately out of scope
-    (spec §6): they would turn every metric in the project from metres into seconds, and the
-    comparison this project exists to make is between *matching strategies*, not ETA models.
+    straight-line model uses. Per-road-class speeds and traffic are deliberately out of scope:
+    they would turn every metric in the project from metres into seconds, and the comparison
+    being made is between *matching strategies*, not ETA models.
     """
 
     name = "road"

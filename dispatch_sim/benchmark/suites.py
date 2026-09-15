@@ -1,4 +1,4 @@
-"""The sweeps that produce each claim in spec §16's evidence table.
+"""The sweeps behind each result in the benchmark write-up.
 
 One suite per question, because the questions need different experiments:
 
@@ -79,7 +79,7 @@ class Profile:
 
 FULL = Profile(
     name="full",
-    # Ten seeds: the upper end of spec §10.4's 5-10, since the runs are cheap.
+    # Ten seeds, since the runs are cheap.
     seeds=tuple(range(101, 111)),
     lookup_sizes=(100, 300, 1_000, 3_000, 10_000),
     lookup_queries=200,

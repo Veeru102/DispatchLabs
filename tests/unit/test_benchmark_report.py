@@ -63,7 +63,7 @@ def test_every_section_is_present(results: BenchmarkResults) -> None:
         "#### Paired, seed by seed",
         "### Throughput and delay under increasing load",
         "### Compute cost per decision",
-        "## Claims this run supports",
+        "## Summary of results",
         "## Reproducing",
     ):
         assert heading in markdown, heading
@@ -165,7 +165,7 @@ def test_the_report_states_the_condition_on_the_assignment_result(
 ) -> None:
     """The solver's win is load-dependent, and the write-up has to say so unprompted."""
     markdown, _ = build_markdown(results, plots_written=False)
-    assert "**Not claimed:**" in markdown
+    assert "**No effect:**" in markdown
     assert "under load" in markdown.lower()
 
 
@@ -329,5 +329,5 @@ def test_claims_carry_their_clustered_verdict(results: BenchmarkResults) -> None
     document, facts = build_markdown(results, plots_written=False)
     if not facts["clustered"]:
         pytest.skip("no clustered runs in this profile")
-    claims = document[document.index("## Claims this run supports") :]
+    claims = document[document.index("## Summary of results") :]
     assert "under clustered demand:" in claims

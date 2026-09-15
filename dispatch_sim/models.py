@@ -84,12 +84,20 @@ class RouteStop(NamedTuple):
         return {"kind": self.kind.value, "order_id": self.order_id, "location": list(self.location)}
 
 
+def solo_route(order: Order) -> tuple[RouteStop, ...]:
+    """The implied route of a single-order trip: collect it, deliver it."""
+    return (
+        RouteStop(StopKind.PICKUP, order.id, order.pickup_location),
+        RouteStop(StopKind.DROPOFF, order.id, order.dropoff_location),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class Assignment:
     """One dasher's next trip.
 
     A plain single-order assignment leaves ``route`` empty and is fully described by
-    ``order_id``. Batched trips (Milestone 4) carry an explicit ``route``, because the
+    ``order_id``. Batched trips carry an explicit ``route``, because the
     *order of the stops* is a decision the strategy makes — collecting both pickups before
     either dropoff is usually, but not always, the shorter option.
     """

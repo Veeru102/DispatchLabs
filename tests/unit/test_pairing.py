@@ -1,4 +1,4 @@
-"""The batching heuristic: which two orders belong on one dasher (spec M6)."""
+"""The batching heuristic: which two orders belong on one dasher."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def _nudge(location: Location, dlat: float = 0.0, dlon: float = 0.0) -> Location
 
 
 def test_accepts_the_obviously_good_pairing_and_rejects_the_obviously_bad_one() -> None:
-    """Spec §11 M6 acceptance: a hand-built good and bad candidate, correctly sorted.
+    """A hand-built good and bad candidate, correctly sorted.
 
     Good: two orders collected within ~100m of each other and delivered within ~100m of each
     other. One dasher can carry both with almost no detour, saving a whole second journey.

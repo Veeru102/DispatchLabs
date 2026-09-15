@@ -70,7 +70,6 @@ CITY_PRESETS: tuple[CityPreset, ...] = (
     ),
 )
 
-#: Madison is the default, per the product brief.
 DEFAULT_CITY = "madison"
 
 _CITIES_BY_ID = {city.id: city for city in CITY_PRESETS}
@@ -91,7 +90,7 @@ REFERENCE_MINUTES = 20.0
 
 @dataclass(frozen=True, slots=True)
 class LoadPreset:
-    """A demand/supply regime at the reference fleet, as a starting point the user can edit.
+    """A demand/supply regime at the reference fleet, as a starting point to edit.
 
     ``regime`` states the measured behaviour that defines the preset; the test suite holds
     the preset to it.
@@ -115,7 +114,7 @@ class LoadPreset:
         }
 
 
-#: Measured 2026-09-12 (docs/presets.md): at 400 dashers over the Madison box the fleet
+#: Measured in docs/presets.md: at 400 dashers over the Madison box the fleet
 #: clears everything with no queue up to ~30/min, queues on every seed from 35/min (the
 #: knee), and from ~50/min the backlog at the horizon is a quarter of all orders and growing.
 LOAD_PRESETS: tuple[LoadPreset, ...] = (

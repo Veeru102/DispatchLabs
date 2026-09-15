@@ -118,7 +118,7 @@ class ComparisonRequest(SimulationRequest):
 
     Inherits every scenario field, so both sides are guaranteed to be built from the same
     seed, city, dasher count, rate and duration — the property that makes the comparison
-    honest (spec Flow D). ``strategy`` is unused here; A and B name the two runs.
+    fair. ``strategy`` is unused here; A and B name the two runs.
     """
 
     strategy_a: StrategyName = "naive"
@@ -163,12 +163,7 @@ TRAVEL_MODEL_NOTES: dict[str, str] = {
 
 
 class TravelModelInfo(BaseModel):
-    """How a run measured distance and time.
-
-    Was a one-value disclaimer object, back when straight-line travel was the only
-    possibility. Now it reports a choice, so the note has to come from the model rather than
-    being a constant that would keep claiming "no road network" under one.
-    """
+    """How a run measured distance and time."""
 
     kind: TravelModelName
     speed_m_per_s: float

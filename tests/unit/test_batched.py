@@ -1,4 +1,4 @@
-"""BatchedStrategy: pairing plus the optimal assignment over trips (spec M6)."""
+"""BatchedStrategy: pairing plus the optimal assignment over trips."""
 
 from __future__ import annotations
 
@@ -126,7 +126,7 @@ def test_a_batched_trip_never_double_books_an_order_or_a_dasher() -> None:
 
 
 def test_pairing_reduces_the_number_of_dashers_needed() -> None:
-    """The point of the exercise, at strategy level: same orders, fewer trips."""
+    """At strategy level: same orders, fewer trips."""
     rng = random.Random(2)
     dashers = spawn_dashers(60, BOUNDS, rng)
     pool, index = DasherPool(dashers), _indexed(dashers)

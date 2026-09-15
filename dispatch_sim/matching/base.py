@@ -1,7 +1,7 @@
 """The ``MatchingStrategy`` interface that every assignment algorithm plugs into.
 
-Four concrete implementations are planned (spec §17): naive greedy, H3-indexed greedy,
-Hungarian optimal batch, and heuristic batched. They differ only in *how* they pick a
+There are four implementations: naive greedy, H3-indexed greedy, Hungarian optimal
+batch, and heuristic batched. They differ only in *how* they pick a
 dasher for an order — everything about applying the result (state transitions, travel
 timing, metrics) belongs to ``SimulationEngine``, not to the strategy.
 
@@ -34,7 +34,7 @@ class MatchingStrategy(ABC):
     #: Whether the engine must build and maintain a ``GeoIndex`` for this strategy.
     requires_geo: bool = False
     #: Whether the engine should buffer orders in a ``BatchWindow`` and match once it closes,
-    #: instead of matching the moment each order arrives (spec Flow C).
+    #: instead of matching the moment each order arrives.
     batch_mode: bool = False
 
     def __init__(self, *, travel: TravelModel | None = None) -> None:
@@ -54,9 +54,8 @@ class MatchingStrategy(ABC):
         Anything recorded here that is not a pure function of the scenario — wall-clock
         timings especially — must stay out of the serialized run output.
         """
-        #: Candidate dashers examined this run. The headline "why indexing matters" number
-        #: (spec §16) — a count rather than a wall-clock timing, so the scaling claim is a
-        #: deterministic assertion instead of a flaky benchmark.
+        #: Candidate dashers examined this run. A count rather than a wall-clock timing, so
+        #: the scaling claim is a deterministic assertion instead of a flaky benchmark.
         self.candidates_scanned = 0
 
     @abstractmethod

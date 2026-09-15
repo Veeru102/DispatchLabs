@@ -2,17 +2,17 @@
  * Split the generated benchmark report into what a reader needs first and the rest.
  *
  * The report is written by `dispatch_sim/benchmark/report.py` with a fixed shape: method,
- * the sweeps, `## Plots`, `## Claims this run supports`, `## Reproducing`. Nothing here
- * invents a number — the claims are lifted verbatim from the generated table, so the
- * results-first page can never disagree with the document below it.
+ * the sweeps, `## Plots`, `## Summary of results`, `## Reproducing`. Nothing here
+ * invents a number — the rows are lifted verbatim from the generated table, so the
+ * summary page can never disagree with the document below it.
  */
 
 export interface Claim {
   claim: string
   measured: string
   evidence: string
-  /** The generator marks rows it deliberately does not claim. */
-  notClaimed: boolean
+  /** The generator marks rows where it measured no effect. */
+  noEffect: boolean
 }
 
 export interface ReportSections {
@@ -48,15 +48,15 @@ export function splitReport(markdown: string): ReportSections {
   const plots: string[] = []
   const remove: Array<[number, number]> = []
 
-  const claimsRange = section(lines, '## Claims this run supports')
+  const claimsRange = section(lines, '## Summary of results')
   if (claimsRange) {
     const rows = tableRows(lines.slice(claimsRange[0], claimsRange[1]))
     for (const [claim = '', measured = '', evidence = ''] of rows.slice(1)) {
       claims.push({
-        claim: claim.replace(/\*\*Not claimed:\*\*\s*/, ''),
+        claim: claim.replace(/\*\*No effect:\*\*\s*/, ''),
         measured,
         evidence,
-        notClaimed: claim.includes('Not claimed'),
+        noEffect: claim.includes('No effect'),
       })
     }
     remove.push(claimsRange)

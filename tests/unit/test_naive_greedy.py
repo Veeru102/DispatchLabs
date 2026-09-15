@@ -9,7 +9,7 @@ import pytest
 
 from dispatch_sim.config import AreaBounds
 from dispatch_sim.dashers import DasherPool, spawn_dashers
-from dispatch_sim.geo.distance import EARTH_RADIUS_M, haversine, trip_distance
+from dispatch_sim.geo.distance import EARTH_RADIUS_M, haversine
 from dispatch_sim.matching import available_strategies, build_strategy
 from dispatch_sim.matching.naive_greedy import NaiveGreedyStrategy
 from dispatch_sim.models import Dasher, DasherStatus, Location, Order
@@ -29,7 +29,7 @@ def _order(oid: str, pickup: Location = PICKUP, dropoff: Location = DROPOFF) -> 
 
 
 def test_picks_the_nearest_of_three_dashers_not_merely_one() -> None:
-    """Spec §11 M3 acceptance: hand-built 3-dasher/1-order case with a known answer.
+    """Hand-built 3-dasher/1-order case with a known answer.
 
     Distances to pickup are exact multiples of a degree of latitude, and the nearest dasher
     is deliberately neither first nor last in the pool, so neither "take the first idle one"
@@ -54,8 +54,9 @@ def test_picks_the_nearest_of_three_dashers_not_merely_one() -> None:
         DEG_M / 100.0, rel=1e-9
     )
     # ...and the reported projection is the whole trip, both legs.
+    near = pool.get("near").current_location
     assert assignment.projected_distance == pytest.approx(
-        trip_distance(pool.get("near").current_location, PICKUP, DROPOFF)
+        haversine(near, PICKUP) + haversine(PICKUP, DROPOFF)
     )
 
 

@@ -1,4 +1,4 @@
-"""The reduction logic behind every published number (spec M7)."""
+"""The reduction logic behind every published number."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def test_aggregate_reports_mean_and_spread() -> None:
 
 
 def test_a_single_sample_has_no_spread_to_report() -> None:
-    """Zero is honest for one observation; anything else would be invented."""
+    """One observation has no spread; anything other than zero would be invented."""
     agg = aggregate([7.0])
     assert (agg.n, agg.mean, agg.stdev) == (1, 7.0, 0.0)
 
@@ -249,7 +249,7 @@ def test_a_substantial_workload_does_use_a_pool() -> None:
 def test_the_full_profile_is_parallelised_and_the_quick_one_is_not() -> None:
     """Pinned because getting this backwards is expensive and silent.
 
-    An earlier version inferred the choice by timing the first spec. Both suites happen to
+    Inferring the choice by timing the first spec would go wrong here: both suites happen to
     list their cheapest configurations first, so it consistently under-estimated and ran the
     full benchmark serially — nine times slower, with nothing to indicate anything was wrong.
     """

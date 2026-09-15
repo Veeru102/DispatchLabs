@@ -36,8 +36,7 @@ class OrderGenerator:
             raise ValueError("horizon must be >= start")
         self.rate_per_sec = rate_per_sec
         self.bounds = bounds
-        #: Where orders may be placed. Defaults to the bounding box, which is what this
-        #: generator did inline before worlds existed.
+        #: Where orders may be placed. Defaults to uniform over the bounding box.
         self.world = world or UniformBoxWorld(bounds)
         self.horizon = horizon
         self._rng = rng

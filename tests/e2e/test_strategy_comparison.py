@@ -1,4 +1,4 @@
-"""Four-way comparison on one fixed seed (spec §12 end-to-end tests, Flow D, M6 demo).
+"""Four-way comparison on one fixed seed.
 
 A regression guard on the benchmark claims: if a refactor makes the indexed path disagree
 with the full scan, or stops the solver paying for itself, or makes batching stop batching,
@@ -7,7 +7,7 @@ it fails here rather than quietly changing the numbers in a later write-up.
 Two loads are used deliberately. Under light load the batch strategies have nothing to work
 with — a window holds one or two orders, and the optimum over a batch of one *is* greedy —
 so their advantage only exists under pressure. Asserting it at a load where it does not hold
-would be the cherry-picking spec §10.4 warns about, in reverse.
+would be cherry-picking in reverse.
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ def test_every_implemented_strategy_is_covered_here() -> None:
 
 
 def test_the_two_greedy_strategies_remain_byte_identical(light: ScenarioConfig) -> None:
-    """Indexing is still only a lookup optimisation, even now that other strategies differ."""
+    """Indexing is only a lookup optimisation, even where the other strategies differ."""
     naive, indexed = _run(light, "naive"), _run(light, "h3_greedy")
     assert naive.orders == indexed.orders
     assert naive.dashers == indexed.dashers
@@ -74,7 +74,7 @@ def test_the_two_greedy_strategies_remain_byte_identical(light: ScenarioConfig) 
 
 
 def test_optimal_assignment_beats_greedy_on_deadhead_under_load(loaded: ScenarioConfig) -> None:
-    """Spec §11 M5 acceptance: same seed, the solver's assignments are shorter.
+    """Same seed, the solver's assignments are shorter.
 
     Deadhead *per assignment*, not total: the strategies serve slightly different numbers of
     orders, and a total would let one look better merely by doing less work.
@@ -93,7 +93,7 @@ def test_optimal_assignment_beats_greedy_on_deadhead_under_load(loaded: Scenario
 
 
 def test_batching_cuts_trips_without_unbounded_delay(loaded: ScenarioConfig) -> None:
-    """Spec §11 M6 acceptance: fewer trips, with a concrete bound on the added delay."""
+    """Fewer trips, with a concrete bound on the added delay."""
     plain = _run(loaded, "hungarian_batch")
     batched = _run(loaded, "batched")
     assert plain.summary is not None and batched.summary is not None
@@ -117,7 +117,7 @@ def test_batching_cuts_trips_without_unbounded_delay(loaded: ScenarioConfig) -> 
 
 
 def test_the_optimal_solver_earns_nothing_at_light_load(light: ScenarioConfig) -> None:
-    """The honest limit of the M5 result, pinned so the write-up cannot overclaim it.
+    """The limit of the solver result, pinned so the write-up cannot overclaim it.
 
     With roughly two orders per window there is almost nothing to optimise — the optimum
     over a batch of one is exactly what greedy already picked — so the solver buys no

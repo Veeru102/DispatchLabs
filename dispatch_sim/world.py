@@ -1,9 +1,5 @@
 """Where things can be: the source of every coordinate the simulation invents.
 
-Dasher spawn points and order pickup/dropoff points used to be drawn inline, each by its own
-``rng.uniform`` over the scenario's bounding box. That made "somewhere in this box" an
-assumption baked into two unrelated modules rather than a property of the simulated world.
-
 The distinction that matters, and the reason this is separate from :mod:`dispatch_sim.travel`:
 
     **Where a point may be is a property of the world. How far apart two points are is a
@@ -71,12 +67,10 @@ class World(ABC):
 
 
 class UniformBoxWorld(World):
-    """Uniform over a lat/lon rectangle — the original behaviour, unchanged.
+    """Uniform over a lat/lon rectangle.
 
     Uniform in degrees rather than in area, which slightly over-samples the poleward edge of
-    the box. At city scale that bias is far below anything the simulation resolves, and
-    matching the previous draw order exactly matters more: changing it would renumber every
-    order in every existing run.
+    the box. At city scale that bias is far below anything the simulation resolves.
 
     Validity is enforced by choosing the box, not by checking points — the city presets are
     drawn around built-up areas so that uniform samples mostly land on land. "Mostly" is

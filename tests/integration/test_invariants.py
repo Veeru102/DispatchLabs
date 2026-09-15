@@ -1,8 +1,8 @@
-"""Properties that must hold for every strategy in every scenario (Milestone 6).
+"""Properties that must hold for every strategy in every scenario.
 
-The earlier suites test behaviour a person thought to check. These sweep configurations
-instead and assert the things that can never be true, which is how the batched-trip
-accounting bug in this milestone was found: a scenario nobody had written a test for.
+The other suites test behaviour someone thought to check. These sweep configurations
+instead and assert the things that can never be true, which is how a batched-trip
+accounting bug was found: a scenario nobody had written a test for.
 
 Two techniques carry most of the weight:
 
@@ -135,7 +135,7 @@ def assert_invariants(result: RunResult, config: ScenarioConfig) -> None:
 def test_invariants_hold_in_degenerate_scenarios(
     strategy: str, label: str, overrides: dict[str, Any], bounds: AreaBounds
 ) -> None:
-    """The edge cases spec Day 6 names, crossed with every strategy."""
+    """Degenerate configurations, crossed with every strategy."""
     config = _config(bounds, strategy=strategy, **overrides)
     assert_invariants(SimulationEngine.from_config(config).run(), config)
 

@@ -1,9 +1,8 @@
 """Naive greedy matching: the O(n)-scan baseline every other strategy is measured against.
 
-Spec Flow A step 3: for each order, linear-scan every currently idle dasher, compute the
-haversine distance to the order's pickup, and take the minimum. No index, no batching, no
-lookahead — deliberately so. This is the baseline whose scan cost the H3 milestone exists
-to beat, so it must stay an honest full scan.
+For each order, linear-scan every currently idle dasher, compute the distance to the
+order's pickup, and take the minimum. No index, no batching, no lookahead — deliberately
+so. This is the baseline the H3 index is measured against, so it must stay a full scan.
 """
 
 from __future__ import annotations
@@ -52,9 +51,9 @@ class NaiveGreedyStrategy(MatchingStrategy):
                 if dasher.id in claimed:
                     continue
                 self.candidates_scanned += 1
-                # Select on distance to pickup (spec Flow A step 3). The dropoff leg is
-                # identical for every candidate, so it cannot change the argmin, but
-                # selecting on it would be the wrong thing the moment batching arrives.
+                # Select on distance to pickup. The dropoff leg is identical for every
+                # candidate, so it cannot change the argmin, but selecting on it would be
+                # the wrong thing the moment batching arrives.
                 d = self.travel.distance(dasher.current_location, order.pickup_location)
                 if d < best_pickup_distance:
                     best_pickup_distance = d

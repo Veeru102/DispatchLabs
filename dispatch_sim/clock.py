@@ -57,7 +57,7 @@ class DasherDispatched(Event):
 
     dasher_id: str
     order_id: str
-    #: Further orders riding along on a batched trip (Milestone 4), after ``order_id``.
+    #: Further orders riding along on a batched trip, after ``order_id``.
     extra_order_ids: tuple[str, ...] = ()
     kind: ClassVar[EventKind] = EventKind.DASHER_DISPATCHED
 

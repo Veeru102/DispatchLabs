@@ -7,9 +7,8 @@ area_bounds:
   min_lon: -122.52
   max_lon: -122.36
 # 500 dashers against 20 orders/min is comfortably supplied: every order is matched on
-# arrival and dasher utilisation sits near 0.44. Undersupplied scenarios (try
-# --num-dashers 100) are a supported case, not a broken one — orders queue and are matched
-# as dashers free up.
+# arrival and utilisation sits near 0.44. With fewer dashers (try --num-dashers 100)
+# orders queue and are matched as dashers free up.
 num_dashers: 500
 arrival_rate_per_min: 20.0
 strategy: naive

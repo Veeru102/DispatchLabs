@@ -1,4 +1,4 @@
-"""Globally optimal one-to-one assignment over a batch of orders (spec Flow C, M5).
+"""Globally optimal one-to-one assignment over a batch of orders.
 
 Greedy matching is optimal for one order and can be arbitrarily bad for several at once:
 serving the first order with the dasher that two later orders both needed is a decision it
@@ -12,7 +12,7 @@ orders get served when dashers are scarce, preferring short deliveries over near
 Deadhead is also exactly what the greedy strategies minimise, so the comparison is like for
 like.
 
-Candidate pruning (Flow C step 3) keeps the matrix small: each order contributes only its
+Candidate pruning keeps the matrix small: each order contributes only its
 nearest handful of dashers rather than every dasher in the city. Pairs the solver picks that
 were never real candidates are dropped afterwards — see :data:`_UNREACHABLE`.
 """
@@ -28,7 +28,7 @@ from dispatch_sim.dashers import DasherPool
 from dispatch_sim.geo import GeoIndex
 from dispatch_sim.geo.h3_index import H3GeoIndex
 from dispatch_sim.matching.base import MatchingStrategy
-from dispatch_sim.models import Assignment, Order
+from dispatch_sim.models import Assignment, Location, Order
 from dispatch_sim.travel import TravelModel
 
 #: Filler cost for an (order, dasher) pair that is not a real candidate. A finite sentinel
@@ -95,7 +95,7 @@ class HungarianBatchStrategy(MatchingStrategy):
         # Oldest first: bounds the solver and keeps long-waiting orders from being skipped.
         orders = orders[: self.max_orders_per_solve]
 
-        columns, cost = self._build_cost_matrix(orders, geo)
+        columns, cost = self._cost_matrix([o.pickup_location for o in orders], geo)
         if not columns:
             return []
 
@@ -114,23 +114,22 @@ class HungarianBatchStrategy(MatchingStrategy):
             if cost[r, c] < _UNREACHABLE
         ]
 
-    def _build_cost_matrix(
-        self, orders: list[Order], geo: H3GeoIndex
-    ) -> tuple[list[str], np.ndarray]:
-        """Rows are orders in the order given; columns are the union of their candidates."""
-        per_order: list[dict[str, float]] = []
+    def _cost_matrix(self, starts: list[Location], geo: H3GeoIndex) -> tuple[list[str], np.ndarray]:
+        """Rows are the given start points (one per order or trip); columns are the union
+        of their nearest candidates. Cost is deadhead from dasher to start."""
+        per_row: list[dict[str, float]] = []
         columns: dict[str, None] = {}  # insertion-ordered, so column order is deterministic
-        for order in orders:
-            candidates = geo.k_nearest(order.pickup_location, self.candidates_per_order)
+        for start in starts:
+            candidates = geo.k_nearest(start, self.candidates_per_order)
             self.candidates_scanned += len(candidates)
-            per_order.append(dict(candidates))
+            per_row.append(dict(candidates))
             for dasher_id, _ in candidates:
                 columns.setdefault(dasher_id, None)
 
         column_ids = list(columns)
         index_of = {dasher_id: i for i, dasher_id in enumerate(column_ids)}
-        cost = np.full((len(orders), len(column_ids)), _UNREACHABLE, dtype=float)
-        for row, distances in enumerate(per_order):
+        cost = np.full((len(starts), len(column_ids)), _UNREACHABLE, dtype=float)
+        for row, distances in enumerate(per_row):
             for dasher_id, distance in distances.items():
                 cost[row, index_of[dasher_id]] = distance
         return column_ids, cost

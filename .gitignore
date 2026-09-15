@@ -23,6 +23,7 @@ benchmark_plots/
 # Editors / OS
 .vscode/
 .idea/
+.claude/
 .DS_Store
 .Rhistory
 

@@ -1,4 +1,4 @@
-"""MetricsCollector: the numbers this whole project exists to produce.
+"""MetricsCollector: per-order and per-dasher statistics over one run.
 
 Everything is recorded at the simulated moment it actually happens — an assignment when the
 dasher is committed, a delivery when the dropoff event fires — never projected forward at
@@ -56,7 +56,7 @@ class MetricsCollector:
     def record_assignment(
         self, orders: list[Order], assignment: Assignment, deadhead: float
     ) -> None:
-        """Record one *trip* being committed to a dasher (spec Flow A step 5).
+        """Record one *trip* being committed to a dasher.
 
         A batched trip commits several orders at once. Latency is per order, but the dasher
         becomes busy exactly once — counting it per order would both double-book the
@@ -87,7 +87,7 @@ class MetricsCollector:
         """Record a leg the fleet has actually driven, as each stop is reached.
 
         Summing this rather than per-order distances is what makes the batching comparison
-        honest: two orders sharing a route drive those metres once, and only a fleet-level
+        fair: two orders sharing a route drive those metres once, and only a fleet-level
         total reflects that.
         """
         self.total_fleet_distance += metres
@@ -152,7 +152,7 @@ class MetricsCollector:
         total_orders: int,
         elapsed: float,
     ) -> RunSummary:
-        """Aggregate into the spec §8 ``RunSummary``."""
+        """Aggregate into a ``RunSummary``."""
         return RunSummary(
             strategy_name=strategy_name,
             scenario_id=scenario_id,

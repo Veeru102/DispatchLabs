@@ -1,8 +1,8 @@
-"""BatchWindow: when a batch strategy is allowed to run (spec §3, Flow C).
+"""BatchWindow: when a batch strategy is allowed to run.
 
 The window decides *when* matching happens, not *what* is matched — the engine's pending
 list already holds the orders, and an order the solver could not place simply stays there
-for the next window (Flow C step 4). Keeping the two apart means an unmatched order is
+for the next window. Keeping the two apart means an unmatched order is
 never lost or double-counted just because a window closed.
 
 Windows are opened on demand — by the first arrival with nothing already open, or by a

@@ -1,9 +1,7 @@
 """How far apart two points are, and how long it takes to get between them.
 
-Every distance the simulation acts on goes through a :class:`TravelModel`. Before this
-existed, :func:`dispatch_sim.geo.distance.haversine` was called directly from six modules and
-the engine turned metres into seconds inline, which made "what would a road network change?"
-a question with seventeen answers.
+Every distance the simulation acts on goes through a :class:`TravelModel`, so swapping
+straight-line travel for a road network changes one object rather than every call site.
 
 The interesting method is :meth:`TravelModel.lower_bound`. ``H3GeoIndex`` proves it can stop
 expanding rings by comparing the best candidate found so far against a geometric bound on
@@ -11,7 +9,7 @@ everything outside the searched disk. That proof needs a quantity that is *never
 the real cost — an admissible lower bound, in the A* sense. Straight-line distance is exactly
 that for any travel model worth the name: no route between two points is shorter than the
 great-circle line between them. So a road model can keep the index's exactness guarantee by
-leaving ``lower_bound`` as haversine while ``distance`` gets more expensive and more honest.
+leaving ``lower_bound`` as haversine while ``distance`` becomes a shortest-path search.
 Weaken that method and the ring search silently starts returning second-best dashers.
 """
 

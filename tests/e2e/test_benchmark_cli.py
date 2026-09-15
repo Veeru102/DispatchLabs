@@ -1,4 +1,4 @@
-"""`python scripts/run_benchmark.py` (spec §11 M7 acceptance: one command, from scratch)."""
+"""`python scripts/run_benchmark.py`: one command, from scratch."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def test_one_command_produces_the_whole_comparison(
     assert document.exists()
     text = document.read_text()
     assert "# Benchmark results" in text
-    assert "## Claims this run supports" in text
+    assert "## Summary of results" in text
 
     for name in PLOT_FILES:
         assert (tmp_path / "docs" / "plots" / name).exists(), name
@@ -113,12 +113,7 @@ def test_the_repository_document_is_current(tmp_path: Path) -> None:
 
 
 def test_readme_names_h3_py_and_links_the_evidence() -> None:
-    """Spec §16's last claim is only true if the README actually says it.
-
-    The h3-py attribution is the credibility hook, and a README that quotes benchmark
-    numbers without pointing at what produced them is the thing this project exists to
-    avoid.
-    """
+    """A README that quotes benchmark numbers must point at what produced them."""
     readme = Path("README.md").read_text()
     assert "h3-py" in readme
     assert "DoorDash" in readme

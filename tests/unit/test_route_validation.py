@@ -1,4 +1,4 @@
-"""``Assignment`` route validation (Milestone 6).
+"""``Assignment`` route validation.
 
 A malformed route would have the engine deliver an order it never collected, or strand one
 on a dasher forever — and it would do so halfway through a run, far from the strategy that

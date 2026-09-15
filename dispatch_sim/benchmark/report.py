@@ -1,4 +1,4 @@
-"""Turning benchmark results into the write-up and its plots (spec M7).
+"""Turning benchmark results into the write-up and its plots.
 
 Every number in the generated document comes from a record in the same run, so the report
 cannot drift from the data that produced it. Where a claim is only true under particular
@@ -98,9 +98,8 @@ sd over repeated trials on fresh layouts.
     }
 
 The scan compares against every idle dasher, so its cost tracks the pool exactly. The index
-compares against a roughly constant handful however large the pool gets, which is the whole
-point of the milestone — and the two still choose the *same* dasher every time, asserted
-separately in the test suite.
+compares against a roughly constant handful however large the pool gets — and the two still
+choose the *same* dasher every time, asserted separately in the test suite.
 """
     return text, {
         "speedup_by_size": speedups,
@@ -410,7 +409,7 @@ junction in both — so the difference is the travel model and nothing else.
 **The ratio grows with the fleet.** {_trend_sentence(ratios, groups)} That is circuity
 being distance-dependent: on this graph a road path is 1.21x the straight line beyond 5 km
 but 1.93x under 250 m, and a denser fleet means a nearer dasher, so the straight line is least
-honest exactly where a well-supplied dispatch system operates. The nearest dasher by road is
+accurate exactly where a well-supplied dispatch system operates. The nearest dasher by road is
 also often not the nearest by air, so the road arm chooses differently too — this table is
 the combined effect.
 
@@ -720,7 +719,7 @@ def claims_section(
     load: dict[str, Any],
     clustered: dict[str, Any] | None = None,
 ) -> str:
-    """Spec §16's table, filled in from this run — or marked unsupported."""
+    """The headline results, filled in from this run — or marked unsupported."""
     rows = []
     verdicts = {(v["group"], v["comparison"]): v for v in (clustered or {}).get("conclusions", [])}
 
@@ -735,8 +734,8 @@ def claims_section(
     if largest:
         rows.append(
             [
-                f"Made dasher lookup {speedup:.0f}x faster at {largest:,} dashers with H3 "
-                f"indexing ({1 - 1 / speedup:.1%} less time per decision)",
+                f"H3 indexing makes dasher lookup {speedup:.0f}x faster at {largest:,} "
+                f"dashers ({1 - 1 / speedup:.1%} less time per decision)",
                 f"{speedup:.0f}x faster per decision, identical dasher chosen",
                 "lookup sweep above; equivalence in `tests/e2e/test_strategy_comparison.py`",
             ]
@@ -747,8 +746,8 @@ def claims_section(
         deadhead = loaded["optimal_vs_greedy_deadhead"]
         rows.append(
             [
-                f"Cut deadhead distance {deadhead.improvement_percent:.0f}% with optimal batch "
-                "assignment vs greedy, **under load**",
+                f"Optimal batch assignment cuts deadhead {deadhead.improvement_percent:.0f}% "
+                "vs greedy, **under load**",
                 f"{deadhead.baseline_mean:,.0f} m to {deadhead.candidate_mean:,.0f} m per order, "
                 f"{deadhead.wins}/{len(deadhead.seeds)} seeds"
                 + under_clustering("loaded", "optimal_vs_greedy_deadhead"),
@@ -759,8 +758,8 @@ def claims_section(
         p95 = loaded["batching_vs_optimal_p95"]
         rows.append(
             [
-                f"Order batching cut trips per order {trips.improvement_percent:.0f}% while "
-                f"*reducing* p95 assignment delay {p95.improvement_percent:.0f}%",
+                f"Order batching cuts trips per order {trips.improvement_percent:.0f}% and "
+                f"p95 assignment delay {p95.improvement_percent:.0f}%",
                 f"{trips.baseline_mean:.3f} to {trips.candidate_mean:.3f} trips/order; "
                 f"p95 {p95.baseline_mean:.0f}s to {p95.candidate_mean:.0f}s"
                 + under_clustering("loaded", "batching_vs_optimal_trips"),
@@ -773,7 +772,7 @@ def claims_section(
         quiet = light["optimal_vs_greedy_deadhead"]
         rows.append(
             [
-                "**Not claimed:** optimal assignment helps at low load",
+                "**No effect:** optimal assignment at low load",
                 f"{quiet.improvement_percent:+.1f}% — indistinguishable from greedy when a "
                 "window holds ~2 orders" + under_clustering("light", "optimal_vs_greedy_deadhead"),
                 "same comparison at light load; covered by a test asserting the *absence* of a win",
@@ -788,29 +787,20 @@ def claims_section(
         achievers = [s for s in ALL_STRATEGIES if sustained.get(s) == best_rate]
         rows.append(
             [
-                f"Sustained {best_rate:g} orders/min with ≥99% of orders assigned at a p95 "
+                f"Sustains {best_rate:g} orders/min with ≥99% of orders assigned at a p95 "
                 f"delay under 60s",
                 "achieved by " + ", ".join(f"`{s}`" for s in achievers),
                 "load sweep above; p95 from the per-order distribution, not the mean",
             ]
         )
 
-    rows.append(
-        [
-            "Built on DoorDash's open-sourced H3 library",
-            "`h3-py` is the index; ring search is exact against brute force",
-            "`dispatch_sim/geo/h3_index.py`, `tests/unit/test_h3_greedy.py`",
-        ]
-    )
+    return f"""## Summary of results
 
-    return f"""## Claims this run supports
+Each result names the measurement behind it. These are generated from the run above, so
+they cannot drift from it. Conditions are part of the result: the assignment win is real
+under load and absent when idle.
 
-Spec §16 asks that every resume-style claim name the evidence behind it. These are generated
-from the run above, so they cannot drift from it. Conditions are part of the claim: the
-assignment result is real under load and genuinely absent when idle, and saying so is what
-makes the rest believable.
-
-{_table(["claim", "measured", "evidence"], rows)}
+{_table(["result", "measured", "evidence"], rows)}
 """
 
 
@@ -928,7 +918,7 @@ def write_plots(results: BenchmarkResults, out_dir: Path) -> bool:
 
     # 2. Strategy comparison at both loads.
     #
-    # Left panel is absolute and zero-based, which is honest for bars and fine because the
+    # Left panel is absolute and zero-based, which is right for bars and fine because the
     # deadhead differences are large. The right panel shows *relative* change instead: the
     # distance-per-order differences are a few percent, which a zero-based axis renders
     # invisible and a truncated axis would exaggerate. Plotting the ratio dodges both.

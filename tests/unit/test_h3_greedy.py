@@ -1,6 +1,6 @@
 """H3GreedyStrategy: identical decisions to a full scan, at a fraction of the work.
 
-The two tests that matter for Milestone 3 (spec §11 M4 acceptance) are
+The two tests that matter most are
 :func:`test_matches_brute_force_across_randomised_configurations` and
 :func:`test_candidate_count_stays_flat_while_naive_grows_linearly`.
 """
@@ -44,11 +44,11 @@ def _indexed(dashers: list[Dasher], num_hint: int | None = None) -> H3GeoIndex:
 
 
 def test_matches_brute_force_across_randomised_configurations() -> None:
-    """Spec §11 M4 acceptance: 100+ randomised layouts, never a worse dasher than a full scan.
+    """100+ randomised layouts, never a worse dasher than a full scan.
 
     Ring order is not distance order, so a search that stopped at the first candidate would
-    sometimes return a farther dasher — spec §10.3's named failure mode. Comparing chosen
-    *distance* rather than chosen id keeps the test honest about genuine ties.
+    sometimes return a farther dasher. Comparing chosen *distance* rather than chosen id
+    keeps the test correct in the presence of genuine ties.
     """
     rng = random.Random(31337)
     naive = NaiveGreedyStrategy()
@@ -83,7 +83,7 @@ def test_matches_brute_force_across_randomised_configurations() -> None:
 
 
 def test_candidate_count_stays_flat_while_naive_grows_linearly() -> None:
-    """Spec §11 M4 acceptance: the scaling result, as a deterministic count not a stopwatch.
+    """The scaling result, as a deterministic count not a stopwatch.
 
     Candidates examined is what wall-clock time is proportional to, and unlike a timing it
     cannot flake on a busy machine. The naive scan must track the pool size exactly; the

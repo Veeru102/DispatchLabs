@@ -1,4 +1,4 @@
-"""Heuristic order batching on top of the batch window (spec M6).
+"""Heuristic order batching on top of the batch window.
 
 Identical to :class:`HungarianBatchStrategy` except for one step: before solving, orders that
 are worth carrying together are fused into a single trip. The solver then assigns *trips* to
@@ -6,8 +6,7 @@ dashers rather than orders, so a paired trip occupies one dasher instead of two.
 
 Splitting it this way keeps the comparison clean. ``hungarian_batch`` and ``batched`` share a
 window, a candidate-pruning rule and a solver, so any difference between their results is
-attributable to the pairing decision alone — which is the number this milestone is meant to
-produce.
+attributable to the pairing decision alone.
 
 Deciding *which* orders to pair lives in :mod:`dispatch_sim.batching.pairing`.
 """
@@ -17,7 +16,6 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
-import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from dispatch_sim.batching.pairing import (
@@ -34,7 +32,7 @@ from dispatch_sim.matching.hungarian_batch import (
     DEFAULT_MAX_ORDERS_PER_SOLVE,
     HungarianBatchStrategy,
 )
-from dispatch_sim.models import Assignment, Location, Order, RouteStop, StopKind
+from dispatch_sim.models import Assignment, Location, Order, RouteStop, solo_route
 from dispatch_sim.travel import TravelModel
 
 
@@ -112,7 +110,7 @@ class BatchedStrategy(HungarianBatchStrategy):
         orders = orders[: self.max_orders_per_solve]
 
         trips = self._build_trips(orders)
-        columns, cost = self._trip_cost_matrix(trips, geo)
+        columns, cost = self._cost_matrix([t.start for t in trips], geo)
         if not columns:
             return []
 
@@ -137,31 +135,10 @@ class BatchedStrategy(HungarianBatchStrategy):
         self.orders_paired += 2 * len(pairs)
 
         trips = [_Trip(orders=(first, second), stops=stops) for first, second, stops in pairs]
-        trips.extend(_Trip(orders=(order,), stops=_solo_stops(order)) for order in singles)
+        trips.extend(_Trip(orders=(order,), stops=solo_route(order)) for order in singles)
         # Pairs first, then singles, each already in a deterministic order; the solver sees
         # the same matrix layout every run.
         return trips
-
-    def _trip_cost_matrix(
-        self, trips: list[_Trip], geo: H3GeoIndex
-    ) -> tuple[list[str], np.ndarray]:
-        """Cost is the deadhead to a trip's first pickup, as for the unbatched solver."""
-        per_trip: list[dict[str, float]] = []
-        columns: dict[str, None] = {}
-        for trip in trips:
-            candidates = geo.k_nearest(trip.start, self.candidates_per_order)
-            self.candidates_scanned += len(candidates)
-            per_trip.append(dict(candidates))
-            for dasher_id, _ in candidates:
-                columns.setdefault(dasher_id, None)
-
-        column_ids = list(columns)
-        index_of = {dasher_id: i for i, dasher_id in enumerate(column_ids)}
-        cost = np.full((len(trips), len(column_ids)), _UNREACHABLE, dtype=float)
-        for row, distances in enumerate(per_trip):
-            for dasher_id, distance in distances.items():
-                cost[row, index_of[dasher_id]] = distance
-        return column_ids, cost
 
     def _to_assignment(  # type: ignore[override]
         self, trip: _Trip, dasher_id: str, geo: H3GeoIndex, now: float
@@ -177,10 +154,3 @@ class BatchedStrategy(HungarianBatchStrategy):
             # identical to the other strategies'.
             route=trip.stops if len(trip.orders) > 1 else (),
         )
-
-
-def _solo_stops(order: Order) -> tuple[RouteStop, ...]:
-    return (
-        RouteStop(StopKind.PICKUP, order.id, order.pickup_location),
-        RouteStop(StopKind.DROPOFF, order.id, order.dropoff_location),
-    )

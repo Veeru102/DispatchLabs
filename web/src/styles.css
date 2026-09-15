@@ -860,7 +860,7 @@ input[type='range'] {
   }
 }
 
-/* -- phase 3: advanced settings, contextual overlays, results-first benchmarks -------- */
+/* -- advanced settings, overlays, benchmark summary ---------------------------------- */
 
 .chip-static {
   cursor: default;

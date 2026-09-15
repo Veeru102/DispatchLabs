@@ -52,13 +52,13 @@ export function BenchmarksMode(): React.JSX.Element {
  */
 function Report({ markdown, command }: { markdown: string; command: string }): React.JSX.Element {
   const parts = useMemo(() => splitReport(markdown), [markdown])
-  const supported = parts.claims.filter((c) => !c.notClaimed)
-  const withheld = parts.claims.filter((c) => c.notClaimed)
+  const supported = parts.claims.filter((c) => !c.noEffect)
+  const withheld = parts.claims.filter((c) => c.noEffect)
 
   return (
     <div className="benchmarks">
       <header className="benchmark-head">
-        <h2>What the benchmark supports</h2>
+        <h2>Benchmark summary</h2>
         <p className="hint">
           {parts.generated} Every figure is a mean over shared seeds with its spread — produced
           by <code>{command}</code>, never a single run.
@@ -75,7 +75,7 @@ function Report({ markdown, command }: { markdown: string; command: string }): R
         ))}
         {withheld.map((claim) => (
           <div key={claim.claim} className="claim-card claim-withheld">
-            <div className="claim-measured">Not claimed</div>
+            <div className="claim-measured">No effect</div>
             <div className="claim-text">{inline(claim.claim)}</div>
             <div className="claim-evidence">{inline(claim.measured)}</div>
           </div>

@@ -1,12 +1,12 @@
-"""Deciding which two orders are worth putting on one dasher (spec M6).
+"""Deciding which two orders are worth putting on one dasher.
 
-Spec §10.3 calls out the failure mode this module exists to avoid: an "optimizer" that runs
-happily but produces worse real outcomes than greedy because its cost function does not
-actually capture detour. So a pairing has to clear two independent bars, and both are
-measured in metres against routes that are actually walked:
+The failure mode to avoid is an "optimizer" that runs happily but produces worse real
+outcomes than greedy because its cost function does not actually capture detour. So a
+pairing has to clear two independent bars, and both are measured in metres against routes
+that are actually walked:
 
 **It must save the dasher distance.** The baseline is one dasher doing both trips
-back-to-back — pickup A, drop A, drive to pickup B, drop B — because that is the honest
+back-to-back — pickup A, drop A, drive to pickup B, drop B — because that is the real
 alternative to one dasher doing them together. Comparing against two separate dashers would
 flatter batching by counting a saving that is really just the second dasher's deadhead.
 
@@ -128,7 +128,7 @@ def evaluate_pair(
             best, best_length = route, length
     assert best is not None
 
-    # The honest baseline: one dasher doing both trips back to back, free to choose whichever
+    # The baseline: one dasher doing both trips back to back, free to choose whichever
     # sequence is shorter. Measuring against two *separate* dashers instead would credit
     # batching with the second dasher's deadhead, which it never actually saves.
     sequential = (

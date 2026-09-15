@@ -193,7 +193,7 @@ def test_infinite_values_are_rejected(client: TestClient, field: str) -> None:
 
 
 def test_comparison_configs_differ_only_in_strategy() -> None:
-    """The property the whole comparison rests on (spec Flow D)."""
+    """The property the whole comparison rests on."""
     request = ComparisonRequest(**SMALL, strategy_a="naive", strategy_b="batched")
     a = request.config_for("naive").model_dump()
     b = request.config_for("batched").model_dump()

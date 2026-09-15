@@ -16,8 +16,8 @@ from dispatch_sim.travel.haversine import DEFAULT_SPEED_MS
 from dispatch_sim.world import DEFAULT_WORLD
 
 # Spelled out rather than derived from the registries so the config schema is readable on its
-# own and pydantic can reject a bad name at parse time. Kept honest by
-# tests/unit/test_config.py, which asserts each Literal still matches what is registered.
+# own and pydantic can reject a bad name at parse time. tests/unit/test_config.py asserts
+# each Literal still matches what is registered.
 StrategyName = Literal["naive", "h3_greedy", "hungarian_batch", "batched"]
 TravelModelName = Literal["haversine", "road"]
 WorldName = Literal["uniform_box", "road"]
@@ -63,14 +63,13 @@ class ScenarioConfig(BaseModel):
     #: committed artifact in ``data/``; straight-line scenarios are defined entirely by
     #: their bounding box and leave this unset.
     city: str | None = None
-    #: How orders are distributed over the world. ``uniform`` is the baseline every result
-    #: before Phase 3 was measured on; ``clustered`` draws pickups and dropoffs around
-    #: seeded hotspots (see :mod:`dispatch_sim.demand`). Dashers are never clustered.
+    #: How orders are distributed over the world. ``uniform`` is the baseline;
+    #: ``clustered`` draws pickups and dropoffs around seeded hotspots (see
+    #: :mod:`dispatch_sim.demand`). Dashers are never clustered.
     demand: DemandName = DEFAULT_DEMAND
     #: Shape of the clusters. Only read when ``demand`` is ``clustered``.
     demand_profile: DemandProfile | None = None
-    #: Metres per second. Until now this was reachable only by constructing a
-    #: ``SimulationEngine`` directly, so no YAML, CLI or API caller could change it.
+    #: Dasher speed, metres per second.
     dasher_speed_ms: float = Field(default=DEFAULT_SPEED_MS, gt=0, allow_inf_nan=False)
 
     @model_validator(mode="after")

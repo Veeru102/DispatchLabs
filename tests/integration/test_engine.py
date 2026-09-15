@@ -227,9 +227,9 @@ def test_hand_built_orders_do_not_perturb_generator_stream(small_config: Scenari
 
 
 def test_order_stream_independent_of_dasher_count(small_config: ScenarioConfig) -> None:
-    """Named RNG streams: changing num_dashers must not change the order sequence (Flow D).
+    """Named RNG streams: changing num_dashers must not change the order sequence.
 
-    Asserted with matching *on*, because that is the condition Flow D actually relies on:
+    Asserted with matching *on*, because that is the condition the benchmark relies on:
     two runs that differ only in supply must still face the identical demand sequence, or
     cross-configuration comparisons are not like-for-like. Only the generation-determined
     fields are compared — what then happens to each order is exactly what differs.
@@ -267,7 +267,7 @@ def test_zero_dashers_and_zero_orders(bounds: AreaBounds) -> None:
 
 
 def test_same_seed_twice_is_byte_identical(small_config: ScenarioConfig) -> None:
-    """Spec §10.1 / §11 M1 acceptance: same config twice ⇒ byte-identical serialized output."""
+    """Same config twice ⇒ byte-identical serialized output."""
     a = SimulationEngine.from_config(small_config).run().to_json().encode()
     b = SimulationEngine.from_config(small_config).run().to_json().encode()
     assert a == b

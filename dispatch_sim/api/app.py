@@ -112,10 +112,10 @@ def simulate(request: SimulationRequest) -> dict[str, Any]:
 def compare(request: ComparisonRequest) -> dict[str, Any]:
     """Run two strategies over one shared scenario.
 
-    Both sides are built from a single ``ScenarioConfig`` with only ``strategy`` differing,
-    so the two runs see the same orders arriving at the same times in the same places from
-    the same dasher fleet. That is the whole basis on which their metrics can be compared
-    (spec Flow D); constructing the two configs separately would risk them drifting apart.
+        Both sides are built from a single ``ScenarioConfig`` with only ``strategy`` differing,
+        so the two runs see the same orders arriving at the same times in the same places from
+        the same dasher fleet. That is the whole basis on which their metrics can be compared
+    ; constructing the two configs separately would risk them drifting apart.
     """
     if request.strategy_a == request.strategy_b:
         raise HTTPException(

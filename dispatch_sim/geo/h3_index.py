@@ -1,16 +1,15 @@
 """H3-backed spatial index over idle dashers.
 
-Wraps `h3-py <https://github.com/uber/h3-py>`_ — the library DoorDash uses and helped
-popularise — as a ``cell -> idle dasher ids`` map supporting expanding-ring nearby queries
-(spec §3, §8). The index holds **only idle dashers**: a busy dasher is not a candidate, so
-keeping it indexed would just make every query scan more to reject more.
+Wraps `h3-py <https://github.com/uber/h3-py>`_ as a ``cell -> idle dasher ids`` map
+supporting expanding-ring nearby queries. The index holds **only idle dashers**: a busy
+dasher is not a candidate, so keeping it indexed would just make every query scan more to
+reject more.
 
 Exactness
 ---------
 Ring order is not distance order, so "expand until a candidate appears, then stop" can
 return a dasher that is not the nearest: the first candidate might sit at the far corner of
-a ring-3 cell while a nearer one sits at the close edge of a ring-4 cell. Spec §10.3 names
-this exact failure mode.
+a ring-3 cell while a nearer one sits at the close edge of a ring-4 cell.
 
 :meth:`H3GeoIndex.min_distance_outside_disk` closes it. For a regular hexagon of edge ``e``,
 the disk of cells within grid distance ``k`` has apothem ``e * (sqrt3/2 + sqrt3*k)``, and a query
@@ -24,13 +23,13 @@ icosahedron, and ``average_hexagon_edge_length`` is, as the name says, an averag
 of true distance to idealised bound at **0.63**, so the bound is scaled by
 :data:`EDGE_SAFETY_FACTOR` = 0.5, a further ~20% margin. The cost of the margin is
 occasionally expanding one extra ring; the benefit is a search that provably agrees with a
-brute-force scan, which is what the Milestone-3 acceptance test asserts.
+brute-force scan, which is what ``tests/unit/test_h3_greedy.py`` asserts.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Set
 from typing import Any
 
 import h3
@@ -253,7 +252,7 @@ class H3GeoIndex:
                 return found
         return found
 
-    def nearest(self, location: Location, exclude: set[str] = frozenset()) -> str | None:  # type: ignore[assignment]
+    def nearest(self, location: Location, exclude: Set[str] = frozenset()) -> str | None:
         """The idle dasher nearest ``location``, or ``None`` if the index holds none.
 
         Expands ring by ring, and keeps expanding past the first hit until the best distance
@@ -266,7 +265,7 @@ class H3GeoIndex:
     def nearest_with_cost(
         self,
         location: Location,
-        exclude: set[str] = frozenset(),  # type: ignore[assignment]
+        exclude: Set[str] = frozenset(),
     ) -> tuple[str | None, float, int]:
         """As :meth:`nearest`, also returning the distance and candidates examined."""
         cell = self.cell_of(location)
@@ -325,7 +324,7 @@ class H3GeoIndex:
         self,
         location: Location,
         k: int,
-        exclude: frozenset[str] = frozenset(),
+        exclude: Set[str] = frozenset(),
     ) -> list[tuple[str, float]]:
         """The ``k`` nearest idle dashers to ``location``, nearest first.
 

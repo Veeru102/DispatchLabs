@@ -9,7 +9,7 @@ from dispatch_sim.matching.hungarian_batch import HungarianBatchStrategy
 from dispatch_sim.matching.naive_greedy import NaiveGreedyStrategy
 from dispatch_sim.travel import TravelModel
 
-#: Strategy name -> factory. All four core strategies (spec §17) are now present.
+#: Strategy name -> factory.
 _REGISTRY: dict[str, type[MatchingStrategy]] = {
     NaiveGreedyStrategy.name: NaiveGreedyStrategy,
     H3GreedyStrategy.name: H3GreedyStrategy,

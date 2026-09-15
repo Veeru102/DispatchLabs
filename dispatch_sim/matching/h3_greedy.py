@@ -1,6 +1,6 @@
 """H3-indexed greedy matching: same decision as the naive scan, a fraction of the work.
 
-Spec Flow B. The only thing that changes from :class:`NaiveGreedyStrategy` is *how* the
+The only thing that changes from :class:`NaiveGreedyStrategy` is *how* the
 nearest idle dasher is found — an expanding H3 ring search instead of a full pool scan. The
 dasher chosen is the same one, and there is a test asserting exactly that over hundreds of
 randomised layouts, because an index that quietly returns second-best would invalidate every

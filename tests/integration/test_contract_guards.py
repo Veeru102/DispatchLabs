@@ -1,4 +1,4 @@
-"""The guards that catch a broken strategy or a malformed event list (Milestone 6).
+"""The guards that catch a broken strategy or a malformed event list.
 
 These raise paths exist so that a bug surfaces loudly instead of quietly corrupting a run.
 An untested guard is a guess that it fires at all, and a guard that cannot fire is dead

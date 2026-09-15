@@ -150,8 +150,8 @@ def test_p95_reports_the_tail_and_ignores_a_lone_outlier() -> None:
 
     One pathological order drags the mean up but leaves p95 where the bulk of the
     distribution actually is; a genuinely slow 10% tail moves p95 and barely moves nothing
-    else. Reporting only a mean would hide the first case and understate the second — which
-    is exactly why the spec's throughput claim insists on an explicit p95.
+    else. Reporting only a mean would hide the first case and understate the second, which
+    is why the throughput figures carry an explicit p95.
     """
     # 99 instant assignments, one very slow: 95% of orders really were instant.
     avg, p95 = _latency_summary([0.0] * 99 + [1000.0])

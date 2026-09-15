@@ -24,7 +24,7 @@ from dispatch_sim.config import AreaBounds
 from dispatch_sim.models import Dasher, DasherStatus, Location
 from dispatch_sim.world import UniformBoxWorld, World
 
-# Self-transitions are the batched trip (Milestone 4): a dasher carrying two orders visits
+# Self-transitions are the batched trip: a dasher carrying two orders visits
 # two pickups in a row, then two dropoffs, and stays in the same phase in between. Every
 # other transition is still rejected.
 _ALLOWED_TRANSITIONS: dict[DasherStatus, frozenset[DasherStatus]] = {
@@ -158,9 +158,9 @@ class DasherPool:
             raise ValueError(f"dasher {dasher_id!r}: dispatch needs at least one order")
         if len(set(order_ids)) != len(order_ids):
             raise ValueError(f"dasher {dasher_id!r}: duplicate order in {order_ids}")
-        # Explicit, because EN_ROUTE_PICKUP -> EN_ROUTE_PICKUP is a legal transition now that
-        # batched trips make several pickups in a row. Leaning on the transition table alone
-        # would let a second dispatch quietly double-book a dasher already on a trip.
+        # Explicit, because EN_ROUTE_PICKUP -> EN_ROUTE_PICKUP is a legal transition (batched
+        # trips make several pickups in a row). Leaning on the transition table alone would
+        # let a second dispatch quietly double-book a dasher already on a trip.
         current = self.get(dasher_id).status
         if current is not DasherStatus.IDLE:
             raise InvalidTransitionError(

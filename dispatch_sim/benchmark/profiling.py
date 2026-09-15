@@ -150,7 +150,7 @@ def _bucket_for(entry: str) -> str:
 
 
 def profile_run(spec: ProfileSpec, *, top: int = 12) -> ProfileResult:
-    """Run one scenario twice: once clean for honest wall time, once under the profiler."""
+    """Run one scenario twice: once clean for the wall time, once under the profiler."""
     config = spec.to_config()
 
     # Unprofiled first, so the headline wall time is not the inflated one.

@@ -1,4 +1,4 @@
-"""Configuration validation (Milestone 6).
+"""Configuration validation.
 
 A scenario that is rejected is a minor inconvenience. A scenario that is *accepted* and then
 misbehaves is a debugging session, so the boundary between the two is worth pinning down.

@@ -57,6 +57,7 @@ from dispatch_sim.models import (
     RouteStop,
     RunSummary,
     StopKind,
+    solo_route,
 )
 from dispatch_sim.rng import RandomStreams
 from dispatch_sim.travel import HaversineTravelModel, TravelModel, build_travel_model
@@ -78,14 +79,6 @@ class UnknownOrderError(KeyError):
 def _dumps(obj: Any) -> str:
     """Canonical JSON: sorted keys, no whitespace, so output can be byte-compared."""
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False)
-
-
-def _solo_route(order: Order) -> tuple[RouteStop, ...]:
-    """The implied route of a plain single-order assignment: collect it, deliver it."""
-    return (
-        RouteStop(StopKind.PICKUP, order.id, order.pickup_location),
-        RouteStop(StopKind.DROPOFF, order.id, order.dropoff_location),
-    )
 
 
 @dataclass(slots=True)
@@ -229,7 +222,7 @@ class SimulationEngine:
         self.orders: dict[str, Order] = {}
         #: Orders that have arrived but have no dasher yet, in arrival order. Batch
         #: strategies read the whole list each window, so an order the solver could not
-        #: place simply stays here for the next one (spec Flow C step 4).
+        #: place simply stays here for the next one.
         self.pending: list[Order] = []
         self.batch_window = BatchWindow(batch_window_seconds)
         self._observers: list[EventObserver] = []
@@ -288,8 +281,8 @@ class SimulationEngine:
     def from_config(cls, config: ScenarioConfig, **kwargs: Any) -> SimulationEngine:
         """Build a pool, generator and strategy from ``config`` using named RNG streams.
 
-        Pass ``strategy=None`` explicitly to run the substrate with no matching at all
-        (the Milestone-1 behaviour: every order ends ``UNFULFILLED``).
+        Pass ``strategy=None`` explicitly to run with no matching at all, in which case
+        every order ends ``UNFULFILLED``.
         """
         # One model instance, shared by the engine, the strategy and the index. They must
         # agree: a strategy choosing the nearest dasher by one metric while the engine
@@ -576,7 +569,7 @@ class SimulationEngine:
         if self.strategy is not None:
             self.pending.append(order)
             if self.strategy.batch_mode:
-                # Flow C step 1: hold the order so the solver sees a batch, not one order.
+                # Hold the order so the solver sees a batch, not one order.
                 self._open_batch_window()
             else:
                 self._match()
@@ -627,7 +620,7 @@ class SimulationEngine:
         if self.strategy is not None:
             # Realised distance: what the dasher actually covered getting here. Under
             # straight-line travel this equals the projection made at assignment time, but
-            # recording it separately keeps the two honest if movement ever gains detail.
+            # recording it separately keeps the two apart if movement ever gains detail.
             self.metrics.record_delivery(
                 order=order,
                 dasher_id=event.dasher_id,
@@ -638,17 +631,17 @@ class SimulationEngine:
                 final=event.final,
             )
         self.metrics.record_leg(event.leg_distance)
-        # Spec Flow A step 6: completing a delivery emits DasherIdle for strategies to react
-        # to — but only once the dasher has actually finished its whole trip.
+        # Completing a delivery emits DasherIdle for strategies to react to — but only
+        # once the dasher has actually finished its whole trip.
         if event.final:
             self.schedule(DasherIdle(time=event.time, dasher_id=event.dasher_id))
 
     def _on_dasher_idle(self, event: DasherIdle) -> None:
         # Validate the referenced dasher so hand-built lists fail loudly on typos.
         self.pool.get(event.dasher_id)
-        # A dasher freeing up is the other moment matching can make progress (spec Flow A
-        # step 6); without it, orders that arrived while every dasher was busy would never
-        # be revisited and an undersupplied run would look far worse than it is.
+        # A dasher freeing up is the other moment matching can make progress; without it,
+        # orders that arrived while every dasher was busy would never be revisited and an
+        # undersupplied run would look far worse than it is.
         if self.strategy is not None and self.pending:
             if self.strategy.batch_mode:
                 # Without this, orders that arrived while every dasher was busy would wait
@@ -658,7 +651,7 @@ class SimulationEngine:
                 self._match()
 
     def _on_batch_window_closed(self, event: Event) -> None:
-        """The window's orders go to the solver as one batch (spec Flow C step 2)."""
+        """The window's orders go to the solver as one batch."""
         if not self.batch_window.is_open:
             return
         self.batch_window.close(batch_size=len(self.pending))
@@ -735,7 +728,7 @@ class SimulationEngine:
             )
         dasher_id = assignment.dasher_id
         origin = self.pool.get(dasher_id).current_location
-        stops = assignment.route or _solo_route(self.get_order(assignment.order_id))
+        stops = assignment.route or solo_route(self.get_order(assignment.order_id))
 
         # Transitions the dasher to EN_ROUTE_PICKUP and stamps every order on the trip, now.
         self._emit(

@@ -136,7 +136,7 @@ def test_waiting_order_is_matched_when_a_dasher_frees_up() -> None:
 
 
 def test_orders_queue_rather_than_erroring_when_supply_runs_out() -> None:
-    """Spec §12 edge case: a pool that never has enough capacity must degrade, not raise."""
+    """A pool that never has enough capacity must degrade, not raise."""
     pickup, dropoff = Location(37.80, -122.45), Location(37.82, -122.45)
     pool = DasherPool([_dasher("d0", 37.70)])
     # Horizon far too short for even one trip to complete.
@@ -191,7 +191,7 @@ def supplied_config(bounds: AreaBounds) -> ScenarioConfig:
 def test_well_supplied_scenario_assigns_every_order_on_arrival(
     supplied_config: ScenarioConfig,
 ) -> None:
-    """Spec §11 M3 acceptance: with sufficient supply nothing goes unmatched."""
+    """With sufficient supply nothing goes unmatched."""
     result = SimulationEngine.from_config(supplied_config).run()
 
     counts = result.stats["order_status_counts"]
@@ -257,7 +257,7 @@ def test_every_order_reaches_a_terminal_or_in_flight_state(
 
 
 def test_metrics_are_internally_consistent(supplied_config: ScenarioConfig) -> None:
-    """Spec §11 M3 acceptance: utilization <= 100%, no negative latencies, counts reconcile."""
+    """Utilization <= 100%, no negative latencies, counts reconcile."""
     engine = SimulationEngine.from_config(supplied_config)
     result = engine.run()
     s, m = result.summary, result.stats["metrics"]

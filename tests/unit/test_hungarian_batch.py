@@ -1,4 +1,4 @@
-"""HungarianBatchStrategy: the optimal assignment, and where it beats greedy (spec M5)."""
+"""HungarianBatchStrategy: the optimal assignment, and where it beats greedy."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ def _total_deadhead(assignments: list, pool: DasherPool, orders: list[Order]) ->
 
 
 def test_finds_the_optimum_greedy_provably_misses() -> None:
-    """Spec §11 M5 acceptance: a hand-built case with a known optimal answer.
+    """A hand-built case with a known optimal answer.
 
     The classic trap for greedy. Order A is near both dashers; order B is near only one of
     them. Taking A's nearest dasher first is locally right and globally wrong, because it
@@ -164,7 +164,7 @@ def test_non_candidate_pairs_are_marked_unreachable_and_never_chosen() -> None:
         _order("far", Location(37.8189, -122.37)),
     ]
 
-    columns, cost = strategy._build_cost_matrix(orders, index)
+    columns, cost = strategy._cost_matrix([o.pickup_location for o in orders], index)
     assert columns == ["d0", "d1"]
     # Each order reached exactly one dasher; the other entry in its row is a hole.
     assert cost[0, 1] >= _UNREACHABLE and cost[1, 0] >= _UNREACHABLE

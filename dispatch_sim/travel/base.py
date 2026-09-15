@@ -52,9 +52,9 @@ class TravelModel(ABC):
         twice. Under straight-line travel that is only tidiness; under a road network the
         second call would be a second shortest-path search.
 
-        This shape assumes travel time is a function of distance alone, which is true of every
-        model currently in scope (spec §6: road *distance* at constant speed). A per-road-class
-        or traffic-aware model would need time to depend on the route, not just its length.
+        This shape assumes travel time is a function of distance alone, which is true of both
+        models here (road *distance* at constant speed). A per-road-class or traffic-aware
+        model would need time to depend on the route, not just its length.
         """
         return metres / self.speed_ms
 
@@ -93,7 +93,7 @@ class TravelModel(ABC):
         """Full projected trip: ``origin -> pickup -> dropoff``, in metres.
 
         The repositioning leg plus the delivery leg, since a dasher travels both because of
-        this order (spec Flow A step 5).
+        this order.
         """
         return self.distance(origin, pickup) + self.distance(pickup, dropoff)
 

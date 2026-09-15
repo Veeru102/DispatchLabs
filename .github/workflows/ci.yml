@@ -1,7 +1,5 @@
 name: CI
 
-# Runs on every push and PR. The Python and web suites are independent, so they run as
-# separate jobs and both report even when one fails.
 on:
   push:
     branches: [main]
@@ -19,9 +17,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          # The declared floor in pyproject.toml, and what mypy is configured to target.
-          # Developing on a newer interpreter than this is fine; shipping syntax it cannot
-          # parse is not, which is what pinning the floor here catches.
+          # The minimum version declared in pyproject.toml.
           python-version: "3.12"
           cache: pip
 
@@ -63,9 +59,6 @@ jobs:
       - name: Tests
         run: npm test
 
-      # The production build is its own check: the replay UI has already shipped a bundle
-      # that type-checked and tested clean but rendered a blank map, because MapLibre
-      # resolves its tile worker relative to its own module URL. Building in CI catches the
-      # class of failure that only exists after bundling.
+      # Some MapLibre bundling problems only show up in a production build.
       - name: Build
         run: npm run build

@@ -1,4 +1,4 @@
-"""Haversine distance against known coordinate pairs (spec §12)."""
+"""Haversine distance against known coordinate pairs."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from dispatch_sim.geo.distance import EARTH_RADIUS_M, haversine, trip_distance
+from dispatch_sim.geo.distance import EARTH_RADIUS_M, haversine
 from dispatch_sim.models import Location
 
 # One degree of arc on a sphere of radius EARTH_RADIUS_M. Exact for this model, so it makes
@@ -68,14 +68,3 @@ def test_small_city_scale_distance() -> None:
     """Sanity at the scale the simulation actually runs at."""
     d = haversine(Location(37.7500, -122.4500), Location(37.7600, -122.4500))
     assert d == pytest.approx(DEG_M / 100.0, rel=1e-6)  # 0.01 deg latitude ~ 1112 m
-
-
-def test_trip_distance_is_both_legs() -> None:
-    origin = Location(37.70, -122.40)
-    pickup = Location(37.75, -122.45)
-    dropoff = Location(37.76, -122.40)
-    assert trip_distance(origin, pickup, dropoff) == pytest.approx(
-        haversine(origin, pickup) + haversine(pickup, dropoff)
-    )
-    # A dasher already standing on the pickup only travels the delivery leg.
-    assert trip_distance(pickup, pickup, dropoff) == pytest.approx(haversine(pickup, dropoff))

@@ -1,4 +1,4 @@
-"""The command line the demo actually runs (spec §14)."""
+"""The command line entry point."""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
-"""Running many scenarios and reducing them to numbers with error bars (spec M7).
+"""Running many scenarios and reducing them to numbers with error bars.
 
-The methodology spec §10.4 asks for is enforced here rather than left to the caller:
+The methodology is enforced here rather than left to the caller:
 
 * **Every headline number is a mean over several seeds with its spread**, never a single
   run. One lucky scenario can make any strategy look good.
@@ -148,9 +148,8 @@ def run_many(
     """
     # Starting a process pool costs several seconds — every worker re-imports the package —
     # so it only pays on a substantial workload. The caller decides, because the caller knows
-    # the size: an earlier version tried to infer it by timing the first spec, which guessed
-    # badly whenever the cheapest configurations happened to come first, as they do in these
-    # suites. A predictable rule beats a clever one when being wrong costs minutes.
+    # the size; inferring it by timing the first spec guesses badly when the cheapest
+    # configurations come first, as they do in these suites.
     if not specs:
         return []
     if not parallel or workers == 1 or len(specs) <= MIN_SPECS_FOR_A_POOL:
@@ -201,7 +200,7 @@ def aggregate(values: Iterable[float]) -> Aggregate:
     return Aggregate(
         n=len(data),
         mean=statistics.fmean(data),
-        # One sample has no spread to report; saying 0.0 is honest, guessing is not.
+        # One sample has no spread to report.
         stdev=statistics.stdev(data) if len(data) > 1 else 0.0,
         minimum=min(data),
         maximum=max(data),
@@ -210,7 +209,7 @@ def aggregate(values: Iterable[float]) -> Aggregate:
 
 @dataclass(frozen=True, slots=True)
 class PairedComparison:
-    """One strategy against another on the *same* seeds (spec Flow D)."""
+    """One strategy against another on the *same* seeds."""
 
     metric: str
     baseline: str

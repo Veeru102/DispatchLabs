@@ -55,8 +55,8 @@ def test_every_arm_of_a_group_shares_its_scenario(profile: Profile) -> None:
             assert len(scenarios) == 1, f"{group} mixes scenarios: {scenarios}"
 
 
-def test_full_profile_meets_the_specs_methodology_requirements() -> None:
-    """Spec §10.4: 5-10 seeds per headline number, and a 100-10,000 dasher range."""
+def test_full_profile_meets_the_methodology_requirements() -> None:
+    """5-10 seeds per headline number, and a 100-10,000 dasher range."""
     assert 5 <= len(FULL.seeds) <= 10
     assert min(FULL.lookup_sizes) <= 100
     assert max(FULL.lookup_sizes) >= 10_000

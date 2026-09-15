@@ -3,7 +3,7 @@
 Every random draw in the simulation comes from a named stream derived from a single root
 seed. Streams are independent of each other, so e.g. changing ``num_dashers`` re-seeds the
 "dashers" stream without perturbing the "orders" stream. That property is what lets the
-benchmark compare strategies on *identical* order sequences (spec Flow D).
+benchmark compare strategies on *identical* order sequences.
 
 ``random.Random`` (Mersenne Twister) is used rather than numpy so results are stable across
 platforms and numpy versions.
