@@ -586,6 +586,11 @@ input[type='range'] {
   z-index: 4;
 }
 
+/* Compare stacks a per-pane footer above the playback bar; sit above that. */
+.legend-compare {
+  bottom: calc(var(--playback-height) + 38px);
+}
+
 .legend-item {
   display: flex;
   align-items: center;
@@ -612,7 +617,12 @@ input[type='range'] {
   background: #ec4899;
 }
 .dot-assigned {
-  background: #a855f7;
+  background: transparent;
+  border: 1.5px solid #a855f7;
+  box-sizing: border-box;
+}
+.dot-delivered {
+  background: #22c55e;
 }
 .dot-waiting {
   background: #ef4444;

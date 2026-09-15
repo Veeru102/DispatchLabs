@@ -56,15 +56,17 @@ export function dasherPoints(dashers: DasherState[]): PointCollection {
 }
 
 /**
- * Orders still waiting or in progress, drawn at their pickup.
+ * Orders that are still sitting at their pickup: waiting for a dasher, or claimed by one
+ * that is on its way.
  *
- * Delivered orders are dropped: at the end of a busy run they would be most of the points on
- * the map, all of them describing something that already finished.
+ * Once an order is picked up it travels with the dasher, so its pickup marker is dropped —
+ * drawing it would leave a dot at a restaurant nothing is happening at. Delivered orders are
+ * dropped for the same reason; at the end of a busy run they would be most of the map.
  */
 export function orderPoints(orders: OrderState[]): PointCollection {
   const features: PointCollection['features'] = []
   for (const order of orders) {
-    if (order.status === 'delivered') continue
+    if (order.status === 'in_transit' || order.status === 'delivered') continue
     features.push({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: toLngLat(order.pickup) },
@@ -73,6 +75,32 @@ export function orderPoints(orders: OrderState[]): PointCollection {
         status: order.status,
         waitingSince: order.createdAt,
       },
+    })
+  }
+  return { type: 'FeatureCollection', features }
+}
+
+/**
+ * Deliveries completed within the last `windowSeconds` of simulated time, at their dropoff.
+ *
+ * `age` runs 0 → 1 over the window so the map can fade the marker out: a brief flash where
+ * the order landed, without accumulating a permanent dot.
+ */
+export function recentDeliveries(
+  orders: OrderState[],
+  t: number,
+  windowSeconds: number,
+): PointCollection {
+  const features: PointCollection['features'] = []
+  if (windowSeconds <= 0) return { type: 'FeatureCollection', features }
+  for (const order of orders) {
+    if (order.status !== 'delivered' || order.deliveredAt === null) continue
+    const age = (t - order.deliveredAt) / windowSeconds
+    if (age < 0 || age >= 1) continue
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: toLngLat(order.dropoff) },
+      properties: { id: order.id, age },
     })
   }
   return { type: 'FeatureCollection', features }
@@ -125,6 +153,35 @@ function remainingLegPath(
   let start = leg.cumulative.findIndex((d) => d > travelled)
   if (start < 0) start = leg.path.length
   return [toLngLat(dasher.location), ...leg.path.slice(start).map(toLngLat)]
+}
+
+/**
+ * Each busy dasher's path to its next stop only — the current leg from where it stands.
+ *
+ * A lighter version of `activeRoutes` for drawing on by default: it answers "where is that
+ * dot going?" without the full itinerary, which past a few hundred dashers is unreadable.
+ */
+export function nextLegPaths(dashers: DasherState[], t: number): LineCollection {
+  const features: LineCollection['features'] = []
+  for (const dasher of dashers) {
+    if (!dasher.trip || !dasher.nextStop) continue
+    const legIndex = dasher.trip.stops.findIndex((stop) => stop.at >= dasher.nextStop!.at)
+    const coordinates = remainingLegPath(dasher, legIndex, t)
+    const end = toLngLat(dasher.nextStop.location)
+    const last = coordinates.at(-1)
+    if (!last || last[0] !== end[0] || last[1] !== end[1]) coordinates.push(end)
+    if (coordinates.length < 2) continue
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates },
+      properties: {
+        dasherId: dasher.id,
+        status: dasher.status,
+        batched: dasher.trip.isBatched,
+      },
+    })
+  }
+  return { type: 'FeatureCollection', features }
 }
 
 export function activeRoutes(dashers: DasherState[], t: number): LineCollection {

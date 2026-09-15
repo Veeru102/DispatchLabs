@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, ApiError } from '../api/client'
 import type { CityPreset, LoadPreset, RunBundle, SimulationRequest, StrategyInfo } from '../api/types'
 import { Inspector, SolverTiming } from '../components/Inspector'
+import { Legend } from '../components/Legend'
 import { MetricsPanel } from '../components/MetricsPanel'
 import { PlaybackBar } from '../components/PlaybackBar'
 import { ScenarioForm } from '../components/ScenarioForm'
@@ -38,6 +39,7 @@ export function SimulateMode({
   const [error, setError] = useState<string | null>(null)
   const [selection, setSelection] = useState<MapSelection | null>(null)
   const [showDelivered, setShowDelivered] = useState(false)
+  const [showHeadings, setShowHeadings] = useState(true)
   const [showAllRoutes, setShowAllRoutes] = useState(false)
   const [showH3, setShowH3] = useState(true)
   const [showHotspots, setShowHotspots] = useState(true)
@@ -157,6 +159,8 @@ export function SimulateMode({
               selectedOrder={selectedOrder}
               h3Overlay={h3Overlay}
               showDelivered={showDelivered}
+              flashSeconds={playback.speed * 1.2}
+              showHeadings={showHeadings}
               routeMode={showAllRoutes ? 'all' : 'selected'}
               demand={showHotspots ? demand : null}
               onSelect={setSelection}
@@ -169,6 +173,14 @@ export function SimulateMode({
                   onChange={(e) => setShowDelivered(e.target.checked)}
                 />
                 <span>Delivered</span>
+              </label>
+              <label className="checkbox inline" title="A line from each busy dasher to its next stop">
+                <input
+                  type="checkbox"
+                  checked={showHeadings}
+                  onChange={(e) => setShowHeadings(e.target.checked)}
+                />
+                <span>Headings</span>
               </label>
               <label className="checkbox inline" title="Every active route at once; the selected trip is always drawn">
                 <input
@@ -234,52 +246,6 @@ function EmptyStage({ running }: { running: boolean }): React.JSX.Element {
           ? 'The Python engine is processing the event queue.'
           : 'Configure a scenario and press Run simulation. The run executes in the real discrete-event engine; what you see here is a replay of its recorded event log.'}
       </p>
-    </div>
-  )
-}
-
-interface LegendProps {
-  hasTraces: boolean
-  hasHotspots: boolean
-  isRoad: boolean
-  selectionOnly: boolean
-}
-
-function Legend({ hasTraces, hasHotspots, isRoad, selectionOnly }: LegendProps): React.JSX.Element {
-  return (
-    <div className="legend">
-      <span className="legend-item">
-        <i className="dot dot-idle" /> idle
-      </span>
-      <span className="legend-item">
-        <i className="dot dot-pickup" /> to pickup
-      </span>
-      <span className="legend-item">
-        <i className="dot dot-dropoff" /> delivering
-      </span>
-      <span className="legend-item">
-        <i className="dot dot-batched" /> shared trip
-      </span>
-      <span className="legend-item">
-        <i className="dot dot-assigned" /> assigned order
-      </span>
-      <span className="legend-item">
-        <i className="dot dot-waiting" /> waiting order
-      </span>
-      {hasTraces && (
-        <span className="legend-item">
-          <i className="dot dot-cell" /> searched H3 cells (select an order)
-        </span>
-      )}
-      {hasHotspots && (
-        <span className="legend-item">
-          <i className="dot dot-hotspot" /> demand hotspots
-        </span>
-      )}
-      {isRoad && <span className="legend-item legend-note">routes follow the road network</span>}
-      {selectionOnly && (
-        <span className="legend-item legend-note">click a dasher or order to see its route</span>
-      )}
     </div>
   )
 }

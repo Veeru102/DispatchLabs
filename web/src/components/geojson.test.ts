@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { activeRoutes, dasherPoints, orderPoints, hotspotDisks } from './geojson'
+import {
+  activeRoutes,
+  dasherPoints,
+  hotspotDisks,
+  nextLegPaths,
+  orderPoints,
+  recentDeliveries,
+} from './geojson'
 import type { DasherState, OrderState } from '../replay/state'
 
 describe('hotspotDisks', () => {
@@ -31,6 +38,79 @@ describe('activeRoutes', () => {
       nextStop: null,
     } as unknown as DasherState
     expect(activeRoutes([idle], 0).features).toEqual([])
+  })
+})
+
+describe('nextLegPaths', () => {
+  const stop = { kind: 'pickup', orderId: 'order-1', location: [43.08, -89.3], at: 100, final: true }
+  const busy = {
+    id: 'dasher-1',
+    status: 'en_route_pickup',
+    location: [43.07, -89.4],
+    orderIds: ['order-1'],
+    nextStop: stop,
+    completedTrips: 0,
+    trip: {
+      id: 'trip-1',
+      dasherId: 'dasher-1',
+      orderIds: ['order-1'],
+      dispatchedAt: 0,
+      origin: [43.07, -89.4],
+      stops: [stop],
+      legs: [],
+      completedAt: null,
+      deadheadM: 0,
+      distanceM: 0,
+      isBatched: false,
+      plannedFirstStop: null,
+    },
+  } as unknown as DasherState
+
+  it('draws one line from a busy dasher to the stop it is heading for', () => {
+    const lines = nextLegPaths([busy], 50)
+    expect(lines.features).toHaveLength(1)
+    const coords = lines.features[0]!.geometry.coordinates
+    expect(coords[0]).toEqual([-89.4, 43.07])
+    expect(coords.at(-1)).toEqual([-89.3, 43.08])
+    expect(lines.features[0]!.properties.status).toBe('en_route_pickup')
+  })
+
+  it('draws nothing for an idle dasher', () => {
+    const idle = { ...busy, status: 'idle', trip: null, nextStop: null } as unknown as DasherState
+    expect(nextLegPaths([idle], 0).features).toEqual([])
+  })
+})
+
+describe('recentDeliveries', () => {
+  const delivered: OrderState = {
+    id: 'order-1',
+    status: 'delivered',
+    pickup: [43.07, -89.4],
+    dropoff: [43.08, -89.3],
+    createdAt: 0,
+    assignedAt: 10,
+    pickedUpAt: 20,
+    deliveredAt: 100,
+    dasherId: 'dasher-1',
+    tripId: 'trip-1',
+  }
+
+  it('flashes at the dropoff with an age that grows across the window', () => {
+    const early = recentDeliveries([delivered], 105, 20)
+    expect(early.features).toHaveLength(1)
+    expect(early.features[0]!.geometry.coordinates).toEqual([-89.3, 43.08])
+    expect(early.features[0]!.properties.age).toBeCloseTo(0.25)
+    const late = recentDeliveries([delivered], 118, 20)
+    expect(late.features[0]!.properties.age).toBeCloseTo(0.9)
+  })
+
+  it('is gone once the window has passed, and absent before the delivery', () => {
+    expect(recentDeliveries([delivered], 120, 20).features).toEqual([])
+    expect(recentDeliveries([delivered], 99, 20).features).toEqual([])
+  })
+
+  it('is disabled by a zero window', () => {
+    expect(recentDeliveries([delivered], 101, 0).features).toEqual([])
   })
 })
 
@@ -75,10 +155,10 @@ describe('order rendering', () => {
       },
     ]
     const points = orderPoints(orders)
-    expect(points.features).toHaveLength(3)
-    // Check statuses are preserved in the GeoJSON properties
+    // The in-transit order travels with its dasher, so its pickup marker is gone.
+    expect(points.features).toHaveLength(2)
     const statuses = points.features.map((f) => f.properties.status)
-    expect(statuses).toEqual(['assigned', 'in_transit', 'pending'])
+    expect(statuses).toEqual(['assigned', 'pending'])
   })
 
   it('does not render delivered orders', () => {

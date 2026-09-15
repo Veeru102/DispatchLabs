@@ -22,6 +22,7 @@ import type {
   StrategyInfo,
   StrategyName,
 } from '../api/types'
+import { Legend } from '../components/Legend'
 import { PlaybackBar } from '../components/PlaybackBar'
 import { ScenarioForm } from '../components/ScenarioForm'
 import { SimulationMap } from '../components/SimulationMap'
@@ -170,6 +171,7 @@ export function CompareMode({
                 timeline={timelineA}
                 camera={camera}
                 onCamera={setCamera}
+                flashSeconds={playback.speed * 1.2}
               />
               <ComparePane
                 bundle={comparison.b}
@@ -177,9 +179,11 @@ export function CompareMode({
                 timeline={timelineB}
                 camera={camera}
                 onCamera={setCamera}
+                flashSeconds={playback.speed * 1.2}
               />
             </div>
             <PlaybackBar playback={playback} horizon={horizon} />
+            <Legend className="legend-compare" isRoad={comparison.a.travel_model.kind === 'road'} />
           </>
         ) : (
           <div className="empty-stage">
@@ -256,12 +260,14 @@ function ComparePane({
   timeline,
   camera,
   onCamera,
+  flashSeconds,
 }: {
   bundle: RunBundle
   state: ReplayState
   timeline: Timeline
   camera: Camera | null
   onCamera: (camera: Camera) => void
+  flashSeconds: number
 }): React.JSX.Element {
   return (
     <section className="compare-pane">
@@ -283,6 +289,7 @@ function ComparePane({
         selectedOrder={null}
         h3Overlay={null}
         showDelivered={false}
+        flashSeconds={flashSeconds}
         onSelect={() => undefined}
         camera={camera}
         onCameraMove={onCamera}

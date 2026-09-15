@@ -40,8 +40,10 @@ import {
   dasherPoints,
   deliveredPoints,
   hotspotDisks,
+  nextLegPaths,
   orderEndpoints,
   orderPoints,
+  recentDeliveries,
   tripRoute,
   tripStops,
 } from './geojson'
@@ -84,6 +86,14 @@ interface Props {
   h3Overlay: H3Overlay | null
   showDelivered: boolean
   /**
+   * How long, in simulated seconds, a completed delivery flashes at its dropoff. Callers
+   * scale this by playback speed so the flash lasts about a real second whatever the speed;
+   * `0` disables it.
+   */
+  flashSeconds?: number
+  /** Draw each busy dasher's path to its next stop. Ignored when `routeMode` is `all`. */
+  showHeadings?: boolean
+  /**
    * `selected` draws only the selected trip's route, which is the default: every active
    * route at once is unreadable past a few hundred dashers and says nothing the dasher
    * markers do not. `all` is the old behaviour, behind a toggle.
@@ -103,6 +113,8 @@ const SOURCES = {
   dashers: 'dashers',
   orders: 'orders',
   delivered: 'delivered',
+  flash: 'delivery-flash',
+  headings: 'headings',
   routes: 'routes',
   selectedRoute: 'selected-route',
   selectedStops: 'selected-stops',
@@ -120,6 +132,8 @@ export function SimulationMap({
   selectedOrder,
   h3Overlay,
   showDelivered,
+  flashSeconds = 0,
+  showHeadings = true,
   routeMode = 'selected',
   demand = null,
   onSelect,
@@ -167,7 +181,10 @@ export function SimulationMap({
       for (const id of Object.values(SOURCES)) {
         instance.addSource(id, {
           type: 'geojson',
-          data: id === SOURCES.routes || id === SOURCES.selectedRoute ? EMPTY_LINES : EMPTY_POINTS,
+          data:
+            id === SOURCES.routes || id === SOURCES.selectedRoute || id === SOURCES.headings
+              ? EMPTY_LINES
+              : EMPTY_POINTS,
         })
       }
 
@@ -210,6 +227,27 @@ export function SimulationMap({
         paint: { 'line-color': COLORS.selection, 'line-width': 0.6, 'line-opacity': 0.5 },
       })
 
+      // A thin line from each busy dasher to the stop it is driving toward, so the map
+      // answers "where is that one going?" without a click. Kept faint: under load most of
+      // the fleet is busy and every line crosses half the city.
+      instance.addLayer({
+        id: 'headings',
+        type: 'line',
+        source: SOURCES.headings,
+        paint: {
+          'line-color': [
+            'case',
+            ['get', 'batched'],
+            COLORS.batched,
+            ['==', ['get', 'status'], 'en_route_pickup'],
+            COLORS.enRoutePickup,
+            COLORS.enRouteDropoff,
+          ],
+          'line-width': 0.8,
+          'line-opacity': 0.22,
+        },
+      })
+
       instance.addLayer({
         id: 'routes',
         type: 'line',
@@ -246,24 +284,23 @@ export function SimulationMap({
         },
       })
 
+      // Waiting orders are solid red; an assigned one becomes a hollow purple ring, so
+      // "claimed, someone is coming" reads differently from "nobody has taken this yet".
       instance.addLayer({
         id: 'orders',
         type: 'circle',
         source: SOURCES.orders,
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 2.5, 14, 5],
-          'circle-color': [
-            'match',
-            ['get', 'status'],
-            'assigned',
+          'circle-color': COLORS.waiting,
+          'circle-opacity': ['case', ['==', ['get', 'status'], 'assigned'], 0, 0.85],
+          'circle-stroke-width': ['case', ['==', ['get', 'status'], 'assigned'], 1.5, 0.5],
+          'circle-stroke-color': [
+            'case',
+            ['==', ['get', 'status'], 'assigned'],
             COLORS.assigned,
-            'in_transit',
-            COLORS.assigned,
-            COLORS.waiting,
+            '#ffffff',
           ],
-          'circle-opacity': 0.85,
-          'circle-stroke-width': 0.5,
-          'circle-stroke-color': '#ffffff',
         },
       })
 
@@ -292,6 +329,22 @@ export function SimulationMap({
           'circle-opacity': ['case', ['==', ['get', 'status'], 'idle'], 0.5, 0.95],
           'circle-stroke-width': ['case', ['==', ['get', 'status'], 'idle'], 0, 0.6],
           'circle-stroke-color': '#ffffff',
+        },
+      })
+
+      // A delivery that just completed: a green pulse at the dropoff that grows and fades
+      // over the flash window, then is gone. Sits above the dashers so it is not buried.
+      instance.addLayer({
+        id: 'delivery-flash',
+        type: 'circle',
+        source: SOURCES.flash,
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['get', 'age'], 0, 4, 1, 11],
+          'circle-color': COLORS.delivered,
+          'circle-opacity': ['interpolate', ['linear'], ['get', 'age'], 0, 0.85, 1, 0],
+          'circle-stroke-width': 1,
+          'circle-stroke-color': COLORS.delivered,
+          'circle-stroke-opacity': ['interpolate', ['linear'], ['get', 'age'], 0, 0.9, 1, 0],
         },
       })
 
@@ -414,8 +467,13 @@ export function SimulationMap({
   useEffect(() => {
     if (!ready.current) return
     setData(SOURCES.dashers, dasherPoints(dashers))
+    // Full routes already include the current leg, so the headings step aside for them.
     setData(SOURCES.routes, routeMode === 'all' ? activeRoutes(dashers, time) : EMPTY_LINES)
-  }, [dashers, time, routeMode, setData, loaded])
+    setData(
+      SOURCES.headings,
+      showHeadings && routeMode !== 'all' ? nextLegPaths(dashers, time) : EMPTY_LINES,
+    )
+  }, [dashers, time, routeMode, showHeadings, setData, loaded])
 
   useEffect(() => {
     if (!ready.current) return
@@ -435,7 +493,8 @@ export function SimulationMap({
     if (!ready.current) return
     setData(SOURCES.orders, orderPoints(orders))
     setData(SOURCES.delivered, showDelivered ? deliveredPoints(orders) : EMPTY_POINTS)
-  }, [orders, showDelivered, setData, loaded])
+    setData(SOURCES.flash, recentDeliveries(orders, time, flashSeconds))
+  }, [orders, time, flashSeconds, showDelivered, setData, loaded])
 
   useEffect(() => {
     if (!ready.current) return
