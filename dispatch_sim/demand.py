@@ -38,7 +38,12 @@ from dispatch_sim.geo.distance import haversine
 from dispatch_sim.models import Location
 from dispatch_sim.world import RoadNetworkWorld, World
 
-DemandName = Literal["uniform", "clustered"]
+DemandName = Literal["uniform", "clustered", "local"]
+
+#: Spread of a ``local`` delivery around its pickup. The straight-line delivery distance is
+#: then Rayleigh-distributed with mean sigma * sqrt(pi / 2), about 2.5 km, which on a road
+#: network is a 3-4 km drive: the range a food-delivery market actually serves.
+LOCAL_DELIVERY_SIGMA_M: Final = 2_000.0
 
 #: What a scenario gets when it does not name one.
 DEFAULT_DEMAND: Final = "uniform"
@@ -234,6 +239,57 @@ class ClusteredWorld(World):
         return f"ClusteredWorld({self.base!r}, {self.profile!r})"
 
 
+class LocalDeliveryWorld(World):
+    """Pickups from the base world; each dropoff a short drive from its own pickup.
+
+    The other demand profiles draw pickup and dropoff independently, which on a city box is
+    harmless but on a metropolitan graph makes the typical delivery tens of kilometres —
+    a workload no dispatcher sees, and one that would make every routing measurement on a
+    large graph a measurement of cross-region queries. This profile keeps delivery local
+    however large the world is.
+
+    Each dropoff is the pickup moved by an isotropic Gaussian offset — a Rayleigh radius and
+    a uniform angle, exactly two draws — then snapped to the nearest junction in road mode
+    or clamped to the box otherwise. Dashers spawn from the base world, as in every profile.
+    """
+
+    name = "local"
+
+    def __init__(self, base: World, sigma_m: float = LOCAL_DELIVERY_SIGMA_M) -> None:
+        super().__init__(base.bounds)
+        self.base = base
+        self.sigma_m = sigma_m
+        self._graph = base.graph if isinstance(base, RoadNetworkWorld) else None
+
+    def sample(self, rng: random.Random) -> Location:
+        return self.base.sample(rng)
+
+    def sample_pickup(self, rng: random.Random) -> Location:
+        return self.base.sample_pickup(rng)
+
+    def sample_dropoff(self, rng: random.Random) -> Location:
+        raise TypeError("local demand places a dropoff relative to its pickup: sample_dropoff_for")
+
+    def sample_dropoff_for(self, rng: random.Random, pickup: Location) -> Location:
+        u, v = rng.random(), rng.random()
+        radius = self.sigma_m * math.sqrt(-2.0 * math.log(1.0 - u))
+        angle = 2.0 * math.pi * v
+        lat = pickup.lat + radius * math.cos(angle) / _M_PER_DEG_LAT
+        lon = pickup.lon + radius * math.sin(angle) / (
+            _M_PER_DEG_LAT * math.cos(math.radians(pickup.lat))
+        )
+        if self._graph is not None:
+            return self._graph.location_of(self._graph.nearest_node(Location(lat, lon)))
+        b = self.bounds
+        return Location(min(max(lat, b.min_lat), b.max_lat), min(max(lon, b.min_lon), b.max_lon))
+
+    def to_record(self) -> dict[str, Any]:
+        return {"delivery_sigma_m": self.sigma_m}
+
+    def __repr__(self) -> str:
+        return f"LocalDeliveryWorld({self.base!r}, sigma_m={self.sigma_m})"
+
+
 def apply_demand(
     world: World,
     demand: str,
@@ -246,7 +302,9 @@ def apply_demand(
         return world
     if demand == "clustered":
         return ClusteredWorld(world, profile or DEFAULT_PROFILE, rng)
-    raise ValueError(f"unknown demand {demand!r}; available: clustered, uniform")
+    if demand == "local":
+        return LocalDeliveryWorld(world)
+    raise ValueError(f"unknown demand {demand!r}; available: clustered, local, uniform")
 
 
 def concentration(points: list[Location], hotspots: list[Hotspot]) -> float:

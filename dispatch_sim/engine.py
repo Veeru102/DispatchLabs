@@ -42,7 +42,7 @@ from dispatch_sim.clock import (
 )
 from dispatch_sim.config import ScenarioConfig
 from dispatch_sim.dashers import DasherPool, spawn_dashers
-from dispatch_sim.demand import ClusteredWorld, apply_demand
+from dispatch_sim.demand import ClusteredWorld, LocalDeliveryWorld, apply_demand
 from dispatch_sim.generator import OrderGenerator
 from dispatch_sim.geo import GeoIndex
 from dispatch_sim.geo.h3_index import H3GeoIndex
@@ -532,7 +532,7 @@ class SimulationEngine:
                     "occupied_cells": self.geo.occupied_cells,
                     "truncated_queries": self.geo.truncated_queries,
                 }
-            if isinstance(self.world, ClusteredWorld):
+            if isinstance(self.world, ClusteredWorld | LocalDeliveryWorld):
                 # Seed-derived, so deterministic — safe inside the byte-compared output.
                 # Absent for uniform demand, so those runs serialize exactly as before.
                 stats["demand"] = self.world.to_record()

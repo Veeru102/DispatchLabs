@@ -62,6 +62,15 @@ class World(ABC):
         """Where an order is delivered."""
         return self.sample(rng)
 
+    def sample_dropoff_for(self, rng: random.Random, pickup: Location) -> Location:
+        """Where an order collected at ``pickup`` is delivered.
+
+        What the generator calls. Most worlds draw dropoffs independently of the pickup, so
+        the default ignores it; a world modelling local delivery places the dropoff relative
+        to it. Same fixed-draw contract as :meth:`sample`.
+        """
+        return self.sample_dropoff(rng)
+
     def __repr__(self) -> str:
         return f"{type(self).__name__}()"
 
@@ -98,7 +107,7 @@ class RoadNetworkWorld(World):
 
     Sampling *on* the network rather than sampling a box and snapping afterwards. That choice
     came out of a measurement: uniform points in Madison's bounding box snap to the road
-    network with a p95 offset of 1,577 m and a worst case of 2,351 m, because the box contains
+    network with a p95 offset of 1,513 m and a worst case of 2,609 m, because the box contains
     Lakes Mendota and Monona. Snapping would have quietly relocated a fifth of the demand to
     the nearest shoreline. Drawing from the junctions makes the offset zero by construction,
     and it is also faster — nothing has to be snapped at all.
@@ -109,8 +118,8 @@ class RoadNetworkWorld(World):
     concentrate everything downtown.
 
     One consequence worth stating: no entity is ever placed on a cul-de-sac circle, because
-    the build step drops loop chains that return to their own junction (62.9 km of Madison's
-    3,609 km). Those roads cannot lie on a shortest path, so routing is unaffected.
+    the build step drops loop chains that return to their own junction (14.1 km of Madison's
+    2,148 km). Those roads cannot lie on a shortest path, so routing is unaffected.
     """
 
     name = "road"
