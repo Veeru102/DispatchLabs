@@ -51,8 +51,8 @@ caveats is in [`docs/benchmark_results.md`](docs/benchmark_results.md).
 
 **Indexing.** At 10,000 dashers the naive scan compares against all 10,000 per decision;
 the H3 index compares against about 11 and picks the same dasher. On my machine that is
-about **253× less time per matching decision** (3.4 ms → 14 µs). End to end a
-10-minute run is only ~**25× faster**, because building the index is a fixed cost
+about **262× less time per matching decision** (3.9 ms → 15 µs). End to end a
+10-minute run is only ~**26× faster**, because building the index is a fixed cost
 that dominates a short run.
 
 ![lookup cost](docs/plots/lookup_scaling.png)
@@ -77,8 +77,13 @@ pickups are easier to pair.
 ![clustered vs uniform](docs/plots/clustered_vs_uniform.png)
 
 **Road distance.** On Madison's road network, with dashers and orders on the same junctions
-in both arms, road deadhead is 1.16× the straight line at 100 dashers and 2.06× at 2,000:
-the denser the fleet, the nearer the chosen dasher, and short trips are the most circuitous.
+in both arms, road deadhead is 1.19× the straight line at 100 dashers, peaks at 1.75× at 300
+and falls to 1.36× at 2,000. It is not a simple density effect: on this graph circuity is
+highest for trips of a few hundred metres to a kilometre, and where a fleet's typical
+deadhead lands on that curve decides the ratio. (An earlier version of this project reported
+a ratio that kept growing to 2.06×. That was mostly an artifact of a bug in which direction
+the index measured trips, plus a road filter that let driveways and parking aisles into the
+graph; [`docs/corrections.md`](docs/corrections.md) separates the two.)
 
 | strategy (400 dashers, 35 orders/min) | deadhead/order | km per delivered order | orders/trip | p95 assign delay |
 |---|---:|---:|---:|---:|
@@ -110,17 +115,49 @@ Each run writes `config.json`, `summary.json`, the final state and an event log 
 ### Road-network mode
 
 ```bash
-python scripts/build_road_graph.py --city madison            # once, ~10 s; writes data/madison.roadgraph.npz
 python scripts/run_scenario.py --config configs/madison_road.yaml
 python scripts/run_scenario.py --config configs/madison_road.yaml --travel-model haversine   # same geography, straight-line cost
 ```
 
-The graph is built from an OpenStreetMap extract with the standard library (no osmnx or
-geopandas) and contracted from 93k nodes to 23k junctions; routing uses
-`scipy.sparse.csgraph`. Dashers and orders are sampled on the graph rather than snapped to
-it, since a uniform box over Madison puts a lot of points in the lakes. The built graph for
-Madison is committed in `data/`. Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright)
-contributors, ODbL.
+The Madison graph is committed in `data/`, so road mode needs nothing beyond the base install.
+Building a graph from OpenStreetMap needs the `build` extra (pyosmium):
+
+```bash
+uv pip install -e ".[build]"
+python scripts/build_road_graph.py --city madison          # ~7 s; the committed artifact
+python scripts/build_road_graph.py --city chicago_metro    # benchmark graph, 209k junctions
+python scripts/build_road_graph.py --city il_in_wi         # benchmark graph, three states
+```
+
+The build keeps the public street network (the highway classes osmnx's `drive` network
+admits; no driveways, parking aisles or bus-only roads), keeps the largest *strongly*
+connected component so no position is a one-way trap, and contracts chains of shape points
+into single edges carrying their geometry: Madison goes from 53k OSM nodes to 6.5k junctions.
+Edge weights are **integer centimetres**, rounded up from the stored coordinates, so a road
+path is provably never shorter than the straight line (the H3 index's exactness rests on
+that) and any two correct routing algorithms agree on every distance to the bit. A free-flow
+travel time from `maxspeed` or the road class is stored alongside, for a later time-based
+metric. Dashers and orders are sampled on the graph rather than snapped to it, since a
+uniform box over Madison puts a lot of points in the lakes. Map data ©
+[OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
+
+`demand: local` places each dropoff a short drive (≈2.5 km straight-line on average) from its
+own pickup, which is what keeps metropolitan-scale runs realistic: with independent draws, a
+delivery across a 100 km region would be tens of kilometres.
+
+### Routing benchmark
+
+```bash
+python scripts/bench_routing.py                    # regenerates docs/routing_baseline.md
+python scripts/bench_routing.py --profile quick    # Madison only, seconds
+```
+
+Measures road routing on its own: random pairs, queries by Dijkstra rank, and **traces of
+every routing query a real simulation run issued**, replayed in order, against each backend.
+It reports p50/p95/p99/p99.9 latency, throughput, preprocessing time and memory, checks
+every answer for exact equality against plain Dijkstra, and runs the simulation end to end
+for the share of wall time spent routing. [`docs/routing_baseline.md`](docs/routing_baseline.md)
+is the current baseline.
 
 ### Web UI
 
@@ -141,12 +178,14 @@ npm --prefix web test               # replay-reconstruction tests (vitest)
 ## Tests
 
 ```bash
-pytest                              # ~600 tests, unit / integration / e2e
+pytest                              # ~650 tests, unit / integration / e2e
 ruff check . && ruff format --check . && mypy
 ```
 
 A few worth knowing about: a 300-configuration test that `h3_greedy` picks the same dasher a
-brute-force scan would; a whole-run byte-equality test between `naive` and `h3_greedy`; an
+brute-force scan would; a whole-run byte-equality test between `naive` and `h3_greedy`, in
+straight-line mode and on the directed road graph (where one-way streets make the direction
+of a query observable); a hand-built OSM extract with one case per graph-build rule; an
 invariants suite that replays the event log independently of the engine and checks the two
 agree; and tests that the committed benchmark write-up and the numbers quoted in this README
 match what the harness produces.
@@ -162,16 +201,17 @@ dispatch_sim/
   geo/            haversine, H3 index, road graph (OSM build + router)
   travel/         TravelModel: haversine, road
   world.py        where entities are placed: uniform box or road graph
-  demand.py       uniform vs clustered demand
+  demand.py       uniform, clustered or local demand
   matching/       the four strategies
   batching/       batch window, pairing heuristic
   metrics/        collector and summary statistics
   benchmark/      harness, suites, report and plot generation
+    routing/      routing benchmark: backends, workloads and traces, report
   api/            FastAPI server (run, replay, compare, serve the report)
 web/              React + MapLibre replay UI
 scripts/          entry points
 configs/          example scenarios
-data/             committed road graph
-docs/             generated benchmark, profiling and preset write-ups
+data/             committed Madison road graph (larger graphs are built, not committed)
+docs/             generated benchmark, routing, profiling and preset write-ups; corrections
 tests/            unit, integration, e2e
 ```

@@ -1,0 +1,129 @@
+# Corrections
+
+Correctness problems found by auditing road mode, what each one changed, and how the effect
+was measured. These are fixes, not optimisations: where a fix also made road mode faster,
+that speed-up is recorded here and is **not** counted towards any later routing technique.
+[`routing_baseline.md`](routing_baseline.md) is measured *after* all of them.
+
+"Before" numbers come from commit `d67d41a`, the last commit before these fixes, on the
+graph committed with it. They were measured once, on an Apple M3 Pro, and are not
+regenerated; the method is given so they can be.
+
+## C1. The H3 index ranked dashers by the wrong direction of travel
+
+`H3GeoIndex.nearest_with_cost` and `k_nearest` computed `travel.distance(pickup, dasher)`.
+The engine charges `travel.distance(dasher, pickup)`, the trip the dasher actually drives.
+Straight-line distance is symmetric, so every straight-line test passed. Madison's road graph
+is not: 98.7% of random junction pairs have different distances in the two directions
+(median 0.9%, p95 6.6%).
+
+**Effect on decisions.** In road mode, `h3_greedy` chose a different dasher from the exact
+full scan (`naive`) on 30–38% of orders, across 5 seeds at 300 dashers. The README's
+statement that the two choose the same dasher held only in straight-line mode. The batch
+strategies built their cost matrices from the same reversed distances.
+
+**Effect on speed.** The router caches one backward search per *target*. Reversing the query
+made each candidate dasher a separate target, so instead of one search per pickup there was
+one per candidate:
+
+| strategy (20-min Madison run, seed 0) | dashers | before | direction fixed | full searches |
+|---|---:|---:|---:|---:|
+| `h3_greedy` | 300 | 4.51 s | 1.35 s | 2,724 → 799 |
+| `h3_greedy` | 1,000 | 24.28 s | 1.48 s | 14,454 → 820 |
+| `hungarian_batch` | 1,000 | 77.42 s | 1.54 s | 46,190 → 823 |
+| `batched` | 1,000 | 75.40 s | 1.49 s | 44,086 → 823 |
+
+Measured on `d67d41a` by giving the index a travel model with its arguments swapped, so the
+graph and everything else were unchanged. Before the fix, the O(n) `naive` scan was the
+fastest strategy in road mode.
+
+**Fix and guard.** The index ranks by `distance(dasher, query)`.
+`tests/unit/test_h3_direction.py` uses a deliberately asymmetric travel model, and
+`tests/integration/test_road_mode.py` asserts that `naive` and `h3_greedy` are byte-identical
+on the directed graph and that `k_nearest` reports the distance the engine charges. All of
+these fail on the old index.
+
+## C2. The road filter let driveways, parking aisles and bus-only roads into the graph
+
+The build claimed to mirror osmnx's `drive` network but used a denylist that admitted every
+`highway=service` way (driveways, parking aisles, drive-throughs), `highway=busway`, and
+mis-tagged `bus_stop`/`platform` ways. In Madison those service ways were **22.9% of all
+drivable node references**. Routes could cut through car parks, and dashers and orders were
+placed in parking aisles.
+
+**Fix.** An allowlist of the classes osmnx's `drive` network admits, plus `area=yes`
+excluded. Madison goes from 22,968 to 6,491 junctions: every public street is kept, and the
+car-park and driveway clutter is gone (checked visually as well as by tests).
+
+## C1 + C2: a published conclusion that did not hold
+
+The README said road deadhead grows steadily relative to the straight line as the fleet
+densifies, reaching 2.06× at 2,000 dashers. Both bugs above fed into that number. To separate
+them, the road sweep (`h3_greedy`, uniform demand, 15 minutes, 20 orders/min, seeds 101–105;
+mean of per-seed road ÷ straight deadhead) was re-run with the fixed code on the *old* graph,
+converted to the new artifact format with each weight rounded up to the centimetre:
+
+| | 100 dashers | 300 | 1,000 | 2,000 |
+|---|---:|---:|---:|---:|
+| as published (C1 and C2 present) | 1.16× | 1.74× | 1.90× | 2.06× |
+| old graph, C1 fixed | 1.19× | 1.68× | 1.63× | 1.56× |
+| new graph, all fixes | 1.19× | 1.75× | 1.44× | 1.36× |
+
+The direction bug produced most of the apparent growth: ranking by the reverse direction
+picks the wrong dasher more often when candidates are close together, which is the dense-fleet
+case. The road filter accounts for the rest. Once C1 is fixed the ratio is not monotonic on
+either graph.
+
+The report generator had "the ratio grows with the fleet" as fixed prose, so it went on
+asserting the conclusion over data that no longer supported it. That sentence is now computed
+from the data (`_trend_sentence`, tested on rising, falling and peaked series), and so are
+the circuity-by-distance figures that had been typed in.
+
+## C3. Road distance could be shorter than the straight line
+
+Edge lengths were measured on float64 coordinates, and the coordinates were then stored as
+float32. As a result, **35% of edges were shorter than the straight line between their
+stored endpoints**, by up to 0.67 m. The `TravelModel` contract, and the H3 index's
+exactness proof, require road distance to be at least the straight line, always. The H3
+bound's 0.5× safety margin absorbed it, so no result changed. The existing test allowed
+1 mm of slack and sampled paths rather than edges, so it never saw the violation.
+
+**Fix.** Coordinates are rounded to float32 *before* anything is measured. Each edge's
+weight is stored as integer centimetres, rounded strictly up with 1e-9 relative headroom
+for `math` and `numpy` disagreeing in the last bit. The property now holds by construction
+and is tested exactly, on every edge. Integer weights also make every routing algorithm
+agree to the bit, which the routing benchmark relies on. Rounding up costs at most 1 cm per
+edge: measured against the uncontracted graph, junction-to-junction distances are a median
+0.35 m and at most 1.2 m long, never short.
+
+## C4. Clipping to the bounding box created roads that do not exist
+
+Nodes outside the box were dropped first and the surviving nodes of each way were then
+paired up. A way that left the box and came back therefore gained a straight chord edge
+across the gap. Madison had 7. Now only consecutive node pairs with both ends inside the box
+become edges.
+
+## C5–C7. Smaller items
+
+- **C5.** `graph.py` quoted "0.34 ms for a bounded backward field", but no search was ever
+  bounded. It also had an unused `CIRCUITY_ALLOWANCE = 2.5` claiming road distance "is never
+  more than" 2.5× the straight line and describing a fallback that did not exist; on the
+  corrected graph, 10% of trips under 250 m exceed 4.4×. Both are gone; the docstring now says
+  what the code does.
+- **C6.** `highway=motorway` without a `oneway` tag is now one-way, as OSM tagging defines it
+  (1 way in Madison).
+- **C7.** `nearest_node` compared squared differences in degrees. At Madison's latitude a
+  degree of longitude is 0.73 of a degree of latitude, so the nearest junction in degrees is
+  not always the nearest on the ground. It now uses a k-d tree on a local metric projection,
+  which also removes an O(n) scan per call.
+
+## Not fixed: known limitations
+
+- **Turn restrictions and turn costs** are not modelled. Handling them properly means
+  routing on an edge-based graph.
+- **Travel time** is stored per edge (free-flow, from `maxspeed` or the road class, using
+  OSRM car-profile defaults) but not yet used: the simulation still costs road *distance* at
+  a constant speed.
+- **Service roads are excluded as a class**, including the occasional public access road
+  that is tagged `service`. That matches osmnx's `drive` network; osmnx's `drive_service`
+  would keep them.

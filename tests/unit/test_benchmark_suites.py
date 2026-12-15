@@ -132,7 +132,7 @@ def test_road_sweep_pairs_both_travel_models_on_identical_geography(profile: Pro
 
 
 def test_road_sweep_stays_well_below_the_scaling_sweep() -> None:
-    """A road run is ~100x a straight-line one; the sweep is capped and says so."""
+    """A road run costs many straight-line runs; the sweep is capped and says so."""
     assert max(FULL.road_sizes) < max(FULL.scaling_sizes)
     assert max(QUICK.road_sizes) <= max(FULL.road_sizes)
 

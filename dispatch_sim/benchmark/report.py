@@ -8,6 +8,7 @@ next to the number rather than left to a footnote.
 
 from __future__ import annotations
 
+import itertools
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -313,12 +314,73 @@ def _plural(n: int, noun: str) -> str:
 
 
 def _trend_sentence(ratios: dict[str, float], groups: Sequence[str]) -> str:
+    """Describe how the road/straight ratio moves with fleet size, from the data alone."""
+    groups = [g for g in groups if g in ratios]
     if len(groups) < 2:
         return ""
-    first, last = groups[0], groups[-1]
+    values = [ratios[g] for g in groups]
+    listing = ", ".join(f"{ratios[g]:.2f}x at {int(g):,}" for g in groups)
+    if all(b > a for a, b in itertools.pairwise(values)):
+        shape = "It grows with the fleet"
+    elif all(b < a for a, b in itertools.pairwise(values)):
+        shape = "It shrinks as the fleet grows"
+    else:
+        peak = groups[values.index(max(values))]
+        shape = f"It is not monotonic in fleet size: it peaks at {int(peak):,} dashers"
+    return f"{shape} — {listing} dashers."
+
+
+def circuity_by_band(city: str = "madison", seed: int = 0) -> list[tuple[str, float, float]]:
+    """(band, median, p90) of road distance over straight-line distance on ``city``'s graph.
+
+    Pairs are drawn the way the road world places entities (weighted by road length), so
+    the bands describe the trips the sweep actually makes. Measured from the committed
+    graph each time the report is generated, never typed in.
+    """
+    import numpy as np
+    from scipy.sparse.csgraph import dijkstra
+
+    from dispatch_sim.geo.road import RoadGraph
+    from dispatch_sim.geo.road.build import WEIGHT_SCALE, haversine_m
+
+    graph = RoadGraph.for_city(city)
+    weights = graph.outgoing_length()
+    rng = np.random.default_rng(seed)
+    p = weights / weights.sum()
+    src = rng.choice(len(graph), 150, p=p)
+    dst = rng.choice(len(graph), 3000, p=p)
+    road = dijkstra(graph._csr, directed=True, indices=src)[:, dst] / WEIGHT_SCALE
+    straight = haversine_m(
+        graph.lat[src][:, None],
+        graph.lon[src][:, None],
+        graph.lat[dst][None, :],
+        graph.lon[dst][None, :],
+    )
+    keep = straight > 1.0
+    ratio, metres = road[keep] / straight[keep], straight[keep]
+    bands = [
+        ("under 250 m", 0, 250),
+        ("250 m-1 km", 250, 1000),
+        ("1-5 km", 1000, 5000),
+        ("over 5 km", 5000, np.inf),
+    ]
+    out = []
+    for label, lo, hi in bands:
+        sel = (metres >= lo) & (metres < hi)
+        if sel.any():
+            out.append((label, float(np.median(ratio[sel])), float(np.percentile(ratio[sel], 90))))
+    return out
+
+
+def _circuity_sentence(bands: list[tuple[str, float, float]]) -> str:
+    if not bands:
+        return ""
+    listing = "; ".join(f"{label} {median:.2f}x (p90 {p90:.2f}x)" for label, median, p90 in bands)
     return (
-        f"At {int(first):,} dashers the nearest one is far away and road distance is "
-        f"{ratios[first]:.2f}x the straight line; at {int(last):,} it is {ratios[last]:.2f}x."
+        f"On this graph the median road/straight-line ratio by trip length is: {listing}. "
+        "Short trips have the widest spread — two junctions on one street are nearly a straight "
+        "line apart, two across a one-way block are not — so where a fleet's typical deadhead "
+        "falls on that curve decides the ratio, not fleet size alone."
     )
 
 
@@ -382,6 +444,15 @@ def road_section(
         )
 
     largest = groups[-1] if groups else "0"
+    cost_multiple = (
+        sum(r for _, r in walls.values()) / max(sum(s for s, _ in walls.values()), 1e-9)
+        if walls
+        else 0.0
+    )
+    try:
+        circuity = _circuity_sentence(circuity_by_band())
+    except FileNotFoundError:
+        circuity = ""
     seeds = _plural(len({r.spec.seed for r in records}), "seed")
     heading = "Straight-line vs road distance"
     if demand != "uniform":
@@ -406,16 +477,14 @@ junction in both — so the difference is the travel model and nothing else.
         )
     }
 
-**The ratio grows with the fleet.** {_trend_sentence(ratios, groups)} That is circuity
-being distance-dependent: on this graph a road path is 1.21x the straight line beyond 5 km
-but 1.93x under 250 m, and a denser fleet means a nearer dasher, so the straight line is least
-accurate exactly where a well-supplied dispatch system operates. The nearest dasher by road is
-also often not the nearest by air, so the road arm chooses differently too — this table is
-the combined effect.
+**How the ratio moves with the fleet.** {_trend_sentence(ratios, groups)} {circuity} The
+nearest dasher by road is also often not the nearest by air, so the road arm chooses
+differently too — this table is the combined effect.
 
-**This sweep stops at {int(largest):,} dashers on purpose.** A road run costs roughly 100x a
-straight-line one; the 10,000-dasher scaling claim above is a straight-line result and is not
-reproduced here. No figure is quoted across the two travel models.
+**This sweep stops at {int(largest):,} dashers on purpose.** A road run here costs about
+{cost_multiple:.0f}x a straight-line one; the 10,000-dasher scaling claim above is a
+straight-line result and is not reproduced here. No figure is quoted across the two travel
+models.
 """
     return text, {"road_over_straight_ratio": ratios, "road_wall_seconds": walls}
 
