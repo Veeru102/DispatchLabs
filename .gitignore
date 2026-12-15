@@ -40,3 +40,9 @@ data/*.roadgraph.npz
 data/*.buildstats.json
 !data/madison.roadgraph.npz
 !data/madison.buildstats.json
+
+# Native build output and fetched third-party baselines
+native/build/
+.deps/
+# Contraction hierarchies are rebuilt from the graph on demand
+data/*.ch
