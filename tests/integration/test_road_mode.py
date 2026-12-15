@@ -196,6 +196,44 @@ def test_clustered_road_and_straight_line_runs_share_their_geography() -> None:
     assert road.stats["demand"] == straight.stats["demand"]
 
 
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_the_two_greedy_strategies_stay_byte_identical_on_a_directed_graph(seed: int) -> None:
+    """The index is a lookup optimisation under road costs too, not a different policy.
+
+    Straight-line travel is symmetric, so the straight-line version of this test cannot
+    catch an index that measures pickup -> dasher instead of dasher -> pickup. Madison's
+    one-way streets can: before the fix, a third of orders went to a different dasher.
+    """
+    config = _config(seed=seed, num_dashers=150, arrival_rate_per_min=15.0)
+    naive = SimulationEngine.from_config(config.model_copy(update={"strategy": "naive"})).run()
+    indexed = SimulationEngine.from_config(config).run()
+    assert naive.orders == indexed.orders
+    assert naive.dashers == indexed.dashers
+    assert naive.events == indexed.events
+
+
+def test_k_nearest_ranks_by_the_distance_the_engine_charges(graph: RoadGraph) -> None:
+    """The batch solvers cost a pair with whatever ``k_nearest`` reports, so it must be the
+    deadhead the engine will actually charge: road distance from the dasher to the pickup."""
+    from dispatch_sim.geo.h3_index import H3GeoIndex
+    from dispatch_sim.models import Dasher
+
+    model = RoadNetworkTravelModel(graph=graph)
+    rng = random.Random(17)
+    for _ in range(15):
+        dashers = [
+            Dasher(id=f"d{i}", current_location=graph.location_of(rng.randrange(len(graph))))
+            for i in range(rng.randint(5, 120))
+        ]
+        index = H3GeoIndex.for_scenario(MADISON, len(dashers), travel=model)
+        for dasher in dashers:
+            index.index_dasher(dasher)
+        query = graph.location_of(rng.randrange(len(graph)))
+        scan = sorted(model.distance(d.current_location, query) for d in dashers)
+        got = [distance for _, distance in index.k_nearest(query, 12)]
+        assert got == scan[:12]
+
+
 def test_every_trip_the_engine_schedules_is_routable() -> None:
     """An unroutable leg would surface as an infinite travel time and an event scheduled at
     the end of the universe, so the graph's strong connectivity has to hold in practice."""

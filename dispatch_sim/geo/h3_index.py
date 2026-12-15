@@ -75,9 +75,14 @@ class H3GeoIndex:
             raise ValueError("max_ring must be non-negative")
         self.resolution = resolution
         self.max_ring = max_ring
-        #: Ranks candidates by ``travel.distance`` but stops expanding on
+        #: Ranks candidates by ``travel.distance(dasher, query)`` but stops expanding on
         #: ``travel.lower_bound``, which is what keeps the search exact when the two
         #: differ. See the Exactness note above.
+        #:
+        #: The direction matters. Deadhead is driven *from* the dasher *to* the pickup, and
+        #: a road network with one-way streets is asymmetric, so ranking by the reverse
+        #: direction picks a different dasher than a full scan on about a third of orders
+        #: in Madison. ``tests/unit/test_h3_direction.py`` pins it down.
         self.travel = travel or HaversineTravelModel()
         self.edge_m: float = h3.average_hexagon_edge_length(resolution, unit="m")
         # cell -> insertion-ordered ids. A plain dict, never a set: set iteration order
@@ -253,7 +258,7 @@ class H3GeoIndex:
         return found
 
     def nearest(self, location: Location, exclude: Set[str] = frozenset()) -> str | None:
-        """The idle dasher nearest ``location``, or ``None`` if the index holds none.
+        """The idle dasher with the shortest trip *to* ``location``, or ``None`` if none.
 
         Expands ring by ring, and keeps expanding past the first hit until the best distance
         found is provably shorter than anything still unexplored (see the module docstring).
@@ -278,7 +283,7 @@ class H3GeoIndex:
                 if dasher_id in exclude:
                     continue
                 examined += 1
-                distance = self.travel.distance(location, self._locations[dasher_id])
+                distance = self.travel.distance(self._locations[dasher_id], location)
                 if distance < best_distance:
                     best_distance, best_id = distance, dasher_id
             # Stop only once everything still unexplored is provably farther than the best
@@ -326,7 +331,7 @@ class H3GeoIndex:
         k: int,
         exclude: Set[str] = frozenset(),
     ) -> list[tuple[str, float]]:
-        """The ``k`` nearest idle dashers to ``location``, nearest first.
+        """The ``k`` idle dashers with the shortest trips *to* ``location``, nearest first.
 
         Batch solvers need a candidate *set* per order rather than a single winner, so the
         stopping rule generalises: expand until the ``k``-th best distance found is provably
@@ -353,7 +358,7 @@ class H3GeoIndex:
             for dasher_id in self.ring_dashers(cell, ring):
                 if dasher_id not in exclude:
                     found.append(
-                        (self.travel.distance(location, self._locations[dasher_id]), dasher_id)
+                        (self.travel.distance(self._locations[dasher_id], location), dasher_id)
                     )
             if len(found) >= reachable:
                 break  # everything the index holds; no further ring can add to it
