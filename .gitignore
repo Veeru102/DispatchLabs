@@ -34,3 +34,9 @@ web/dist/
 
 # OSM extracts (large, re-downloadable; the built graph in data/ is committed instead)
 .osm-cache/
+
+# Benchmark graphs are large and rebuilt from their extracts; only Madison's is committed.
+data/*.roadgraph.npz
+data/*.buildstats.json
+!data/madison.roadgraph.npz
+!data/madison.buildstats.json

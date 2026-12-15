@@ -30,7 +30,9 @@ def _nodes(graph: RoadGraph, count: int, seed: int = 5) -> list[Location]:
 
 
 def test_graph_loads_with_expected_shape(graph: RoadGraph) -> None:
-    assert len(graph) > 10_000
+    # The public street network only: ~6.5k junctions. Driveways and parking aisles, which
+    # the build excludes, would more than treble it.
+    assert len(graph) > 5_000
     assert graph.edge_count > len(graph)
     assert graph.city == "madison"
     assert "OpenStreetMap" in graph.attribution
@@ -62,8 +64,23 @@ def test_road_distance_is_never_shorter_than_the_straight_line(graph: RoadGraph)
     for a, b in zip(a_points, b_points, strict=True):
         road = graph.distance(a, b)
         if math.isfinite(road):
-            # A millimetre of slack for float32 storage of edge weights.
-            assert road >= haversine(a, b) - 1e-3, f"{road} < {haversine(a, b)}"
+            # Exact, no slack: weights are rounded up from the stored coordinates.
+            assert road >= haversine(a, b), f"{road} < {haversine(a, b)}"
+
+
+def test_no_edge_is_shorter_than_the_straight_line_between_its_ends(graph: RoadGraph) -> None:
+    """The same property at the source, on every edge rather than a sample of paths.
+
+    Before integer weights it failed on a third of Madison's edges, by up to 0.67 m: edge
+    lengths were measured on float64 coordinates and the coordinates then stored as float32.
+    Every path is a sum of edges, so this is what makes the path-level property hold.
+    """
+    csr = graph._csr
+    for u in range(len(graph)):
+        here = graph.location_of(u)
+        for i in range(int(csr.indptr[u]), int(csr.indptr[u + 1])):
+            metres = float(csr.data[i]) / 100.0
+            assert metres >= haversine(here, graph.location_of(int(csr.indices[i])))
 
 
 def test_distance_to_self_is_zero(graph: RoadGraph) -> None:

@@ -22,7 +22,7 @@ jobs:
           cache: pip
 
       - name: Install
-        run: pip install -e ".[dev,bench,web]"
+        run: pip install -e ".[dev,bench,web,build]"
 
       - name: Lint
         run: ruff check .

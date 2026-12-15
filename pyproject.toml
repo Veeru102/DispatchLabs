@@ -33,6 +33,10 @@ web = [
     "fastapi>=0.111",
     "uvicorn[standard]>=0.30",
 ]
+# Only for building road graphs from OpenStreetMap; running road mode needs none of it.
+build = [
+    "osmium>=4.0",
+]
 
 [project.scripts]
 dispatch-sim = "dispatch_sim.cli:main"
@@ -67,5 +71,5 @@ warn_unreachable = true
 packages = ["dispatch_sim"]
 
 [[tool.mypy.overrides]]
-module = ["h3", "h3.*", "scipy", "scipy.*"]
+module = ["h3", "h3.*", "scipy", "scipy.*", "osmium", "osmium.*"]
 ignore_missing_imports = true

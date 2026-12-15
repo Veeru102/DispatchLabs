@@ -11,14 +11,16 @@ every candidate's distance at once. Because the interface is still pairwise
 ``distance(a, b)``, the cache is what turns a loop of pairwise calls into that single search:
 the first call for a given target computes the field, and the rest are array lookups.
 
-Measured on Madison (22,968 junctions, 56,560 edges): 1.58 ms for an uncached route, 0.34 ms
-for a bounded backward field, ~7 ms to load the graph.
+Every search is a full single-source search over the whole graph: there is no radius bound,
+so a cache miss costs the same however short the trip. ``docs/routing_baseline.md`` has the
+measured cost.
 """
 
 from __future__ import annotations
 
 import itertools
 from collections import OrderedDict
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -27,19 +29,16 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
 from dispatch_sim.geo.distance import haversine
+from dispatch_sim.geo.road.build import FORMAT_VERSION, WEIGHT_SCALE
 from dispatch_sim.models import Location
 
 #: Where ``scripts/build_road_graph.py`` writes, and where road mode looks.
 DATA_DIR = Path("data")
 
-#: How many single-source distance fields to keep. Each is one float64 per junction — about
-#: 184 KB for Madison — so 128 is roughly 24 MB, traded against a 1.6 ms search per miss.
+#: How many single-source distance fields to keep. Each is one float64 per junction — 52 KB
+#: for Madison, so 128 is under 7 MB, traded against a ~0.5 ms search per miss. The same cache
+#: costs 214 MB on the 209k-junction metro graph, which is part of why it does not scale.
 DEFAULT_CACHE_FIELDS = 128
-
-#: Road distance between two points is never more than this multiple of the straight line,
-#: in any real city. Used only to bound a search; too small silently makes pairs unreachable,
-#: so it is deliberately generous and the fallback below re-runs uncapped.
-CIRCUITY_ALLOWANCE = 2.5
 
 
 class UnreachableError(RuntimeError):
@@ -51,14 +50,24 @@ class RoadGraph:
 
     def __init__(self, path: str | Path, *, cache_fields: int = DEFAULT_CACHE_FIELDS) -> None:
         blob = np.load(Path(path), allow_pickle=False)
+        meta = blob["meta"] if "meta" in blob.files else np.array([])
+        version = int(meta[5]) if len(meta) > 5 else 1
+        if version != FORMAT_VERSION:
+            raise ValueError(
+                f"{path} is road graph format {version}; this code reads format "
+                f"{FORMAT_VERSION}. Rebuild it with python scripts/build_road_graph.py"
+            )
         self.lat = blob["lat"].astype(np.float64)
         self.lon = blob["lon"].astype(np.float64)
         n = len(self.lat)
+        # Weights stay in integer centimetres inside the router (held as float64, which
+        # represents every such sum exactly) and become metres only on the way out. Any two
+        # correct shortest-path algorithms therefore return bit-identical answers.
         self._csr = csr_matrix(
             (
-                blob["weight"].astype(np.float64),
+                blob["weight_cm"].astype(np.float64),
                 blob["indices"].astype(np.int32),
-                blob["indptr"].astype(np.int32),
+                blob["indptr"].astype(np.int64),
             ),
             shape=(n, n),
         )
@@ -67,7 +76,6 @@ class RoadGraph:
         self._geom_lat = blob["geom_lat"].astype(np.float64)
         self._geom_lon = blob["geom_lon"].astype(np.float64)
         self._geom_offsets = blob["geom_offsets"].astype(np.int64)
-        meta = blob["meta"] if "meta" in blob.files else np.array(["", "", "", "", ""])
         self.city = str(meta[0])
         self.attribution = str(meta[4]) if len(meta) > 4 else ""
         self.source_url = str(meta[2]) if len(meta) > 2 else ""
@@ -78,10 +86,16 @@ class RoadGraph:
         self._by_coord: dict[tuple[float, float], int] = {
             (float(self.lat[i]), float(self.lon[i])): i for i in range(n)
         }
+        self._kdtree: Any = None
+        self._cos_lat0 = float(np.cos(np.radians(np.mean(self.lat)))) if n else 1.0
         self._cache_fields = max(1, cache_fields)
         self._backward: OrderedDict[int, np.ndarray] = OrderedDict()
         self.field_computations = 0
         self.field_hits = 0
+        #: Called with ``(source, target, kind)`` for every query, when set. This is how the
+        #: routing benchmark records the queries a real simulation issues; it observes only,
+        #: and ``None`` costs one attribute check per query.
+        self.on_query: Callable[[int, int, str], None] | None = None
 
     # -- construction -------------------------------------------------------------------
 
@@ -121,7 +135,7 @@ class RoadGraph:
         junctions would pile every order downtown.
         """
         indptr = self._csr.indptr
-        sums = np.add.reduceat(np.concatenate([self._csr.data, [0.0]]), indptr[:-1])
+        sums = np.add.reduceat(np.concatenate([self._csr.data, [0.0]]), indptr[:-1]) / WEIGHT_SCALE
         # A dead end has outgoing length but could legitimately be zero after contraction;
         # give it a floor so it stays reachable by the sampler.
         return np.maximum(sums[: len(self.lat)], 1.0)
@@ -141,14 +155,25 @@ class RoadGraph:
         return self.nearest_node(location)
 
     def nearest_node(self, location: Location) -> int:
-        """Nearest junction by straight-line distance.
+        """Nearest junction by straight-line distance, via a k-d tree built on first use.
 
-        A full scan. Only reached for positions that did not come from this graph — every
-        dasher and order in a road-mode run is placed *on* a junction, which is what keeps
-        this off the hot path. Ties break on the lower index, so it is deterministic.
+        Measured in metres on a local equirectangular projection, not in raw degrees: at
+        Madison's latitude a degree of longitude is 0.73 of a degree of latitude, so nearest
+        in degrees is not nearest on the ground. Over a few hundred kilometres the
+        projection's distortion is a fraction of a percent, far below junction spacing.
         """
-        d2 = (self.lat - location.lat) ** 2 + (self.lon - location.lon) ** 2
-        return int(np.argmin(d2))
+        if self._kdtree is None:
+            from scipy.spatial import cKDTree
+
+            self._kdtree = cKDTree(self._project(self.lat, self.lon))
+        _, index = self._kdtree.query(
+            self._project(np.array([location.lat]), np.array([location.lon]))[0]
+        )
+        return int(index)
+
+    def _project(self, lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
+        metres_per_degree = 111_320.0
+        return np.column_stack([lon * metres_per_degree * self._cos_lat0, lat * metres_per_degree])
 
     # -- routing ------------------------------------------------------------------------
 
@@ -169,17 +194,19 @@ class RoadGraph:
     def distance(self, origin: Location, destination: Location) -> float:
         """Shortest-path road distance in metres."""
         source, target = self.node_for(origin), self.node_for(destination)
+        if self.on_query is not None:
+            self.on_query(source, target, "distance")
         if source == target:
             return 0.0
         value = float(self._backward_field(target)[source])
         if not np.isfinite(value):
             raise UnreachableError(f"no route from {origin} to {destination}")
-        return value
+        return value / WEIGHT_SCALE
 
     def distances_to(self, destination: Location, origins: list[Location]) -> list[float]:
         """Every origin's distance to one destination, from a single search."""
         field = self._backward_field(self.node_for(destination))
-        return [float(field[self.node_for(o)]) for o in origins]
+        return [float(field[self.node_for(o)]) / WEIGHT_SCALE for o in origins]
 
     def route(self, origin: Location, destination: Location) -> tuple[float, list[int]]:
         """Distance and the junction sequence along the shortest path.
@@ -188,6 +215,8 @@ class RoadGraph:
         the cached fields are backwards. Only called when the geometry is actually wanted.
         """
         source, target = self.node_for(origin), self.node_for(destination)
+        if self.on_query is not None:
+            self.on_query(source, target, "path")
         if source == target:
             return 0.0, [source]
         distances, predecessors = dijkstra(
@@ -201,7 +230,7 @@ class RoadGraph:
             if step < 0:
                 raise UnreachableError(f"broken predecessor chain from {origin} to {destination}")
             path.append(step)
-        return float(distances[target]), path[::-1]
+        return float(distances[target]) / WEIGHT_SCALE, path[::-1]
 
     def path_geometry(self, origin: Location, destination: Location) -> list[Location]:
         """The polyline actually driven, shape points included."""

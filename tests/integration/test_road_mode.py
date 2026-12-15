@@ -61,12 +61,12 @@ def test_lower_bound_stays_straight_line(graph: RoadGraph) -> None:
         a = graph.location_of(rng.randrange(len(graph)))
         b = graph.location_of(rng.randrange(len(graph)))
         assert model.lower_bound(a, b) == haversine(a, b)
-        assert model.lower_bound(a, b) <= model.distance(a, b) + 1e-3
+        assert model.lower_bound(a, b) <= model.distance(a, b)
 
 
 def test_road_travel_is_slower_than_straight_line_travel(graph: RoadGraph) -> None:
     model = RoadNetworkTravelModel(graph=graph, speed_ms=10.0)
-    a, b = graph.location_of(100), graph.location_of(9000)
+    a, b = graph.location_of(100), graph.location_of(len(graph) - 100)
     assert model.duration(a, b) == pytest.approx(model.distance(a, b) / 10.0)
     assert model.duration(a, b) > haversine(a, b) / 10.0
 
@@ -74,7 +74,7 @@ def test_road_travel_is_slower_than_straight_line_travel(graph: RoadGraph) -> No
 def test_path_is_a_polyline_not_two_endpoints(graph: RoadGraph) -> None:
     """Replay draws whatever this returns, so it has to be the road, not the crow's line."""
     model = RoadNetworkTravelModel(graph=graph)
-    a, b = graph.location_of(100), graph.location_of(9000)
+    a, b = graph.location_of(100), graph.location_of(len(graph) - 100)
     path = list(model.path(a, b))
     assert len(path) > 2
     assert path[0] == a and path[-1] == b
@@ -100,7 +100,7 @@ def test_registry_builds_the_road_model(graph: RoadGraph) -> None:
 
 def test_every_sampled_position_is_on_the_graph(graph: RoadGraph) -> None:
     """The reason this world exists. Uniform points in Madison's box snap with a p95 offset
-    of 1,577 m because the box contains two lakes; sampling the network makes it zero."""
+    of 1,513 m because the box contains two lakes; sampling the network makes it zero."""
     world = RoadNetworkWorld(MADISON, graph=graph)
     rng = random.Random(1)
     for _ in range(500):

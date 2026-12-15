@@ -8,13 +8,13 @@ stops expanding rings once the best candidate found is nearer than
 ``min_distance_outside_disk(k)``, a bound on the straight-line distance to anything still
 unexplored. A road path is never shorter than the great-circle line between its endpoints, so
 
-    road(q, u) >= haversine(q, u) >= min_distance_outside_disk(k)
+    road(u, q) >= haversine(u, q) >= min_distance_outside_disk(k)
 
 for every unexplored ``u``, and a candidate whose *road* distance already beats that bound
 still provably beats everything outside the disk. The stopping rule survives the change of
-metric untouched; it simply expands further, because road distance runs about 1.31x the
-straight line (measured on Madison, median over 120 random pairs), so the inequality takes
-longer to satisfy.
+metric untouched; it simply expands further, because road distance runs 1.2-1.35x the
+straight line at the median on Madison (by trip length: ``docs/benchmark_results.md``), so
+the inequality takes longer to satisfy.
 """
 
 from __future__ import annotations
