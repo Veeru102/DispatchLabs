@@ -9,12 +9,16 @@ import pytest
 from scipy.sparse.csgraph import dijkstra
 
 from dispatch_sim.benchmark.routing.backends import (
+    NATIVE_BACKENDS,
+    NullBackend,
     ScipyDijkstra,
     ScipyFieldCache,
+    backend_available,
     build_backend,
 )
-from dispatch_sim.benchmark.routing.measure import LatencySummary, run_workload
+from dispatch_sim.benchmark.routing.measure import LatencySummary, run_repeated, run_workload
 from dispatch_sim.benchmark.routing.suite import TraceSpec, scenario
+from dispatch_sim.benchmark.routing.tables import TableSpec, measure_tables
 from dispatch_sim.benchmark.routing.workloads import (
     QUERY_KINDS,
     Workload,
@@ -143,3 +147,113 @@ def test_the_quick_profile_writes_a_report(tmp_path: Path) -> None:
     for heading in ("## Method", "## Graphs", "### Query latency", "### End to end"):
         assert heading in text
     assert "wrong**" not in text
+
+
+# -- native backends, tables, the native profile -------------------------------------------
+
+needs_native = pytest.mark.skipif(
+    not backend_available("ch"), reason="native routing core not installed"
+)
+
+
+@needs_native
+@pytest.mark.parametrize("native_timing", [False, True])
+def test_every_native_backend_matches_the_reference(graph: RoadGraph, native_timing: bool) -> None:
+    workload = random_pairs(graph, 80, seed=5)
+    reference = reference_distances(graph, workload.sources, workload.targets)
+    names = [n for n in NATIVE_BACKENDS if backend_available(n)]
+    assert {"native-dijkstra", "ch", "ch-fieldcache", "ch-adaptive"} <= set(names)
+    for name in names:
+        backend = build_backend(name, graph)
+        backend.prepare()
+        measurement, _ = run_repeated(
+            backend, workload, reference, repeats=2, native_timing=native_timing
+        )
+        assert measurement.mismatches == 0, name
+        expected = (
+            "c++" if native_timing and callable(getattr(backend, "time_batch", None)) else "python"
+        )
+        assert measurement.timing == expected
+
+
+def test_repeats_keep_each_querys_fastest_time(graph: RoadGraph) -> None:
+    workload = random_pairs(graph, 3, seed=6)
+    reference = reference_distances(graph, workload.sources, workload.targets)
+    passes = iter([[50, 1000, 9000], [3000, 400, 9000], [700, 2000, 8000]])
+
+    class Scripted(NullBackend):
+        name = "scripted"
+
+        def time_batch(self, s: np.ndarray, t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            return reference.copy(), np.array(next(passes), dtype=np.int64)
+
+    measurement, fastest = run_repeated(
+        Scripted(graph), workload, reference, repeats=3, native_timing=True
+    )
+    assert fastest.tolist() == [50, 400, 8000]
+    assert measurement.latency.max_us == 8.0
+    assert measurement.mismatches == 0 and measurement.counters["repeats"] == 3
+
+
+@needs_native
+def test_the_adaptive_backend_buys_fields_for_popular_targets(graph: RoadGraph) -> None:
+    backend = build_backend("ch-adaptive", graph)
+    backend.prepare()
+    target = 123
+    sources = np.arange(1, 400) * 13 % len(graph)
+    for s in sources.tolist():
+        backend.distance(s, target)
+    assert backend.misses == 1  # bought once
+    assert backend.hits > 0 and backend.point_queries < len(sources)
+
+
+@needs_native
+def test_every_table_method_reproduces_scipy(graph: RoadGraph) -> None:
+    ch = build_backend("ch", graph)
+    ch.prepare()
+    rk = None
+    if backend_available("routingkit-ch"):
+        rk = build_backend("routingkit-ch", graph)
+        rk.prepare()
+    specs = (TableSpec(1, 30), TableSpec(30, 1), TableSpec(12, 17))
+    results = measure_tables(graph, specs, ch, rk, repeats=1, log=lambda _m: None)
+    methods = {r.method for r in results}
+    assert {"scipy", "ch-buckets", "ch-phast", "ch-p2p"} <= methods
+    assert all(r.exact for r in results)
+
+
+@needs_native
+def test_a_wrong_table_is_caught(graph: RoadGraph) -> None:
+    ch = build_backend("ch", graph)
+    ch.prepare()
+    honest = ch.table
+
+    def off(sources: np.ndarray, targets: np.ndarray) -> np.ndarray:
+        table = honest(sources, targets)
+        table[0, 0] += 1
+        return table
+
+    ch.table = off  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError, match="ch-buckets disagrees"):
+        measure_tables(graph, (TableSpec(3, 3),), ch, None, repeats=1, log=lambda _m: None)
+
+
+@needs_native
+def test_the_native_quick_profile_writes_a_report(tmp_path: Path) -> None:
+    from dispatch_sim.benchmark.routing.cli import main
+
+    docs = tmp_path / "native.md"
+    args = ["--profile", "native-quick", "--out", str(tmp_path), "--docs", str(docs), "--quiet"]
+    assert main(args) == 0
+    text = docs.read_text()
+    for heading in (
+        "## Headline",
+        "## Preprocessing",
+        "### Witness-search limit",
+        "## Does the field cache still pay?",
+        "### Trace replay",
+        "### Distance tables",
+        "### End to end, per router",
+    ):
+        assert heading in text, heading
+    assert "wrong**" not in text and "**NO**" not in text

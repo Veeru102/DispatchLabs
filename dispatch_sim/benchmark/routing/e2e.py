@@ -9,6 +9,8 @@ instrumented run is only used for the share, never for the wall time.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -22,6 +24,7 @@ from dispatch_sim.geo.road import RoadGraph
 @dataclass(slots=True)
 class EndToEnd:
     graph: str
+    router: str
     strategy: str
     dashers: int
     seed: int
@@ -33,6 +36,9 @@ class EndToEnd:
     assigned: int
     delivered: int
     deadhead_per_trip_m: float
+    #: sha256 of the run's serialized output. Equal across routers or the run is wrong.
+    digest: str
+    point_queries: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -64,7 +70,7 @@ def _instrument(graph: RoadGraph) -> tuple[list[float], Callable[[], None]]:
 
 
 def run_once(config: ScenarioConfig, graph: RoadGraph) -> tuple[float, Any]:
-    graph._backward.clear()
+    graph.clear_cache()
     graph.reset_stats()
     engine = SimulationEngine.from_config(config, road_graph=graph, record_events=False)
     started = time.perf_counter()
@@ -73,12 +79,16 @@ def run_once(config: ScenarioConfig, graph: RoadGraph) -> tuple[float, Any]:
 
 
 def measure(config: ScenarioConfig, graph: RoadGraph, *, repeats: int = 3) -> EndToEnd:
+    if graph.router != "scipy":
+        graph._native_query()  # load the hierarchy now: preprocessing is reported separately
     walls: list[float] = []
     result: Any = None
     for _ in range(repeats):
         wall, result = run_once(config, graph)
         walls.append(wall)
     full_searches = graph.field_computations
+    point_queries = graph.point_queries
+    digest = hashlib.sha256(json.dumps(result.to_dict(), sort_keys=True).encode()).hexdigest()
 
     queries = [0]
 
@@ -97,6 +107,7 @@ def measure(config: ScenarioConfig, graph: RoadGraph, *, repeats: int = 3) -> En
     summary = result.summary
     return EndToEnd(
         graph=graph.city,
+        router=graph.router,
         strategy=config.strategy,
         dashers=config.num_dashers,
         seed=config.seed,
@@ -108,4 +119,6 @@ def measure(config: ScenarioConfig, graph: RoadGraph, *, repeats: int = 3) -> En
         assigned=summary.total_assigned,
         delivered=metrics["total_delivered"],
         deadhead_per_trip_m=metrics["total_deadhead"] / max(metrics["total_trips"], 1),
+        digest=digest,
+        point_queries=point_queries,
     )

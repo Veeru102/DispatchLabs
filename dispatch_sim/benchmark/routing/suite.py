@@ -10,7 +10,9 @@ same name.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
+from dispatch_sim.benchmark.routing.tables import TableSpec
 from dispatch_sim.config import AreaBounds, ScenarioConfig
 from dispatch_sim.geo.road.build import GRAPH_SOURCES
 
@@ -39,10 +41,34 @@ class GraphPlan:
     e2e_spec: TraceSpec | None = None
     e2e_repeats: int = 3
     notes: tuple[str, ...] = field(default=())
+    #: Routers each end-to-end configuration is run under (``RoadGraph(router=...)``).
+    e2e_routers: tuple[str, ...] = ("scipy",)
+    #: Engines whose preprocessing is measured, each in a fresh process.
+    preprocess: tuple[str, ...] = ()
+    #: Distance tables to time (sources x targets).
+    tables: tuple[TableSpec, ...] = ()
+    #: Witness-search limits to build and query with, for the trade-off table.
+    witness_sweep: tuple[int, ...] = ()
+    #: Passes per workload; each query keeps its fastest (see ``measure.run_repeated``).
+    repeats: int = 1
+    #: Time native backends inside C++ on the synthetic workloads.
+    native_timing: bool = False
 
 
 ALL_STRATEGIES = ("naive", "h3_greedy", "hungarian_batch", "batched")
 SCIPY = ("scipy-dijkstra", "scipy-fieldcache")
+#: Point-to-point engines, compared on the synthetic workloads.
+P2P = ("native-dijkstra", "ch", "routingkit-ch")
+#: Every way of answering a trace: the old cache, no cache, the cache on PHAST, rent-or-buy.
+CACHES = ("scipy-fieldcache", "ch", "ch-fieldcache", "ch-adaptive", "routingkit-ch")
+ROUTERS = ("scipy", "ch", "ch-fields", "ch-adaptive")
+_SQUARE_TABLES = (
+    TableSpec(1, 1000),
+    TableSpec(1000, 1),
+    TableSpec(10, 10),
+    TableSpec(100, 100),
+    TableSpec(1000, 1000),
+)
 
 _MADISON_TRACES = tuple(
     TraceSpec(strategy, 300, 20.0, 20.0) for strategy in ("h3_greedy", "hungarian_batch", "batched")
@@ -94,6 +120,81 @@ PROFILES: dict[str, tuple[GraphPlan, ...]] = {
             notes=("Synthetic workloads only: no dispatch scenario spans three states.",),
         ),
     ),
+    "native": (
+        GraphPlan(
+            graph="madison",
+            random_pairs=5000,
+            rank_sources=60,
+            synthetic_backends=("scipy-fieldcache", *P2P),
+            traces=_MADISON_TRACES,
+            trace_backends=(*CACHES, "native-dijkstra"),
+            e2e=tuple((s, n) for s in ALL_STRATEGIES for n in (300, 2000)),
+            e2e_spec=TraceSpec("h3_greedy", 300, 20.0, 20.0),
+            e2e_routers=ROUTERS,
+            preprocess=("ch", "routingkit-ch"),
+            tables=_SQUARE_TABLES,
+            repeats=3,
+            native_timing=True,
+        ),
+        GraphPlan(
+            graph="chicago_metro",
+            random_pairs=1000,
+            rank_sources=20,
+            synthetic_backends=("scipy-fieldcache", *P2P),
+            traces=(_METRO_SPEC, TraceSpec("hungarian_batch", 3000, 150.0, 10.0, "local")),
+            trace_backends=CACHES,
+            e2e=(("h3_greedy", 3000), ("hungarian_batch", 3000)),
+            e2e_spec=_METRO_SPEC,
+            e2e_repeats=1,
+            e2e_routers=ROUTERS,
+            preprocess=("ch", "routingkit-ch"),
+            tables=_SQUARE_TABLES,
+            witness_sweep=(25, 50, 100, 200, 500, 1000),
+            repeats=3,
+            native_timing=True,
+            notes=(
+                "Traces use `local` demand: on a metropolitan graph, independent pickup and "
+                "dropoff draws would make the typical delivery tens of kilometres.",
+                "`native-dijkstra` is not run on the traces here: tens of thousands of "
+                "multi-millisecond searches per replay add nothing the random pairs do not show.",
+            ),
+        ),
+        GraphPlan(
+            graph="il_in_wi",
+            random_pairs=1000,
+            rank_sources=10,
+            synthetic_backends=("scipy-fieldcache", *P2P),
+            preprocess=("ch", "routingkit-ch"),
+            tables=(
+                TableSpec(1, 1000),
+                TableSpec(1000, 1),
+                TableSpec(100, 100),
+                TableSpec(1000, 1000),
+            ),
+            repeats=3,
+            native_timing=True,
+            notes=("Synthetic workloads only: no dispatch scenario spans three states.",),
+        ),
+    ),
+    "native-quick": (
+        GraphPlan(
+            graph="madison",
+            random_pairs=300,
+            rank_sources=4,
+            synthetic_backends=("scipy-fieldcache", *P2P),
+            traces=(TraceSpec("h3_greedy", 100, 10.0, 4.0),),
+            trace_backends=CACHES,
+            e2e=(("h3_greedy", 100),),
+            e2e_spec=TraceSpec("h3_greedy", 100, 10.0, 4.0),
+            e2e_repeats=1,
+            e2e_routers=ROUTERS,
+            preprocess=("ch",),
+            tables=(TableSpec(1, 50), TableSpec(20, 20)),
+            witness_sweep=(100, 500),
+            repeats=2,
+            native_timing=True,
+        ),
+    ),
     "quick": (
         GraphPlan(
             graph="madison",
@@ -136,3 +237,12 @@ def scenario(
         city=graph,
         demand=spec.demand,  # type: ignore[arg-type]
     )
+
+
+#: Where each profile writes its report by default.
+PROFILE_DOCS: dict[str, Path] = {
+    "full": Path("docs/routing_baseline.md"),
+    "quick": Path("docs/routing_baseline.md"),
+    "native": Path("docs/routing_native.md"),
+    "native-quick": Path("docs/routing_native.md"),
+}

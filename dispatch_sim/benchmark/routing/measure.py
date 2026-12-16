@@ -60,6 +60,9 @@ class RunMeasurement:
     mismatches: int
     #: Backend-specific counters (cache hits and misses, settled nodes, ...).
     counters: dict[str, Any]
+    #: Where each query was timed: "python" (one Python call per query, as the simulation
+    #: makes them) or "c++" (a loop inside the native module, no interpreter in the way).
+    timing: str = "python"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -84,10 +87,33 @@ def run_workload(
     *,
     prepare_seconds: float = 0.0,
     prepare_peak_bytes: int = 0,
+    native_timing: bool = False,
 ) -> tuple[RunMeasurement, np.ndarray]:
     """Replay ``workload`` in order against a cold backend. Returns the measurement and the
-    per-query latencies in nanoseconds."""
+    per-query latencies in nanoseconds.
+
+    With ``native_timing``, a backend that offers ``time_batch`` runs the whole workload in
+    one native call that times each query itself.
+    """
     backend.reset()
+    batch = getattr(backend, "time_batch", None) if native_timing else None
+    if callable(batch):
+        gc.collect()
+        started_ns = time.perf_counter_ns()
+        got, lat = batch(workload.sources, workload.targets)
+        total_ns = time.perf_counter_ns() - started_ns
+        return _measurement(
+            backend,
+            workload,
+            reference,
+            got,
+            lat,
+            total_ns,
+            prepare_seconds,
+            prepare_peak_bytes,
+            "c++",
+        ), np.asarray(lat, dtype=np.int64)
+
     sources = workload.sources.tolist()
     targets = workload.targets.tolist()
     n = len(sources)
@@ -112,27 +138,52 @@ def run_workload(
 
     got = np.array(answers, dtype=np.int64)
     lat = np.array(latency, dtype=np.int64)
+    return _measurement(
+        backend,
+        workload,
+        reference,
+        got,
+        lat,
+        total_ns,
+        prepare_seconds,
+        prepare_peak_bytes,
+        "python",
+    ), lat
+
+
+def _measurement(
+    backend: RoutingBackend,
+    workload: Workload,
+    reference: np.ndarray,
+    got: np.ndarray,
+    lat: np.ndarray,
+    total_ns: int,
+    prepare_seconds: float,
+    prepare_peak_bytes: int,
+    timing: str,
+) -> RunMeasurement:
+    n = len(workload)
+    got = np.asarray(got, dtype=np.int64)
+    lat = np.asarray(lat, dtype=np.int64)
     mismatches = int(np.count_nonzero(got != reference)) if backend.name != "null" else 0
     counters = {
         k: getattr(backend, k)
-        for k in ("hits", "misses")
+        for k in ("hits", "misses", "point_queries")
         if isinstance(getattr(backend, k, None), int)
     }
-    return (
-        RunMeasurement(
-            backend=backend.name,
-            workload=workload.name,
-            queries=n,
-            prepare_seconds=prepare_seconds,
-            prepare_peak_bytes=prepare_peak_bytes,
-            memory_bytes=backend.memory_bytes(),
-            total_seconds=total_ns / 1e9,
-            throughput_qps=n / (total_ns / 1e9) if total_ns else float("inf"),
-            latency=LatencySummary.of(lat),
-            mismatches=mismatches,
-            counters=counters,
-        ),
-        lat,
+    return RunMeasurement(
+        backend=backend.name,
+        workload=workload.name,
+        queries=n,
+        prepare_seconds=prepare_seconds,
+        prepare_peak_bytes=prepare_peak_bytes,
+        memory_bytes=backend.memory_bytes(),
+        total_seconds=total_ns / 1e9,
+        throughput_qps=n / (total_ns / 1e9) if total_ns else float("inf"),
+        latency=LatencySummary.of(lat),
+        mismatches=mismatches,
+        counters=counters,
+        timing=timing,
     )
 
 
@@ -176,3 +227,44 @@ def environment() -> dict[str, Any]:
         "scipy": scipy.__version__,
         "commit": commit + ("+dirty" if dirty else ""),
     }
+
+
+def run_repeated(
+    backend: RoutingBackend,
+    workload: Workload,
+    reference: np.ndarray,
+    *,
+    repeats: int,
+    prepare_seconds: float = 0.0,
+    prepare_peak_bytes: int = 0,
+    native_timing: bool = False,
+) -> tuple[RunMeasurement, np.ndarray]:
+    """``run_workload`` ``repeats`` times, each from cold; each query keeps its fastest time.
+
+    A single pass puts whatever else the machine did during it into the tail: on our first
+    three-state runs that alone moved a p99 by 40%. The minimum over passes is the standard
+    estimate of what the code costs; every pass is still checked for exact answers.
+    """
+    best: RunMeasurement | None = None
+    fastest: np.ndarray | None = None
+    for _ in range(max(1, repeats)):
+        measurement, latency = run_workload(
+            backend,
+            workload,
+            reference,
+            prepare_seconds=prepare_seconds,
+            prepare_peak_bytes=prepare_peak_bytes,
+            native_timing=native_timing,
+        )
+        fastest = latency if fastest is None else np.minimum(fastest, latency)
+        if best is None:
+            best = measurement
+        else:
+            best.mismatches = max(best.mismatches, measurement.mismatches)
+            best.total_seconds = min(best.total_seconds, measurement.total_seconds)
+            best.counters = measurement.counters
+    assert best is not None and fastest is not None
+    best.latency = LatencySummary.of(fastest)
+    best.throughput_qps = best.queries / best.total_seconds if best.total_seconds else float("inf")
+    best.counters = {**best.counters, "repeats": max(1, repeats)}
+    return best, fastest

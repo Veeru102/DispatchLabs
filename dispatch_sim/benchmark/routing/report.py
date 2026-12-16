@@ -200,5 +200,10 @@ def render(results: dict[str, Any]) -> str:
 
 def write_report(results: dict[str, Any], path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render(results))
+    if str(results["profile"]).startswith("native"):
+        from dispatch_sim.benchmark.routing import report_native
+
+        path.write_text(report_native.render(results))
+    else:
+        path.write_text(render(results))
     return path

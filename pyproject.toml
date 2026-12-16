@@ -63,6 +63,8 @@ ignore = ["RUF012"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["B011"]
+# Report text uses the multiplication sign on purpose ("12×", "100 × 100").
+"dispatch_sim/benchmark/routing/report_native.py" = ["RUF001"]
 
 [tool.mypy]
 python_version = "3.12"
