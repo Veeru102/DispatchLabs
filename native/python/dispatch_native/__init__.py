@@ -1,26 +1,31 @@
 """Native routing core for dispatch-sim.
 
-Contraction hierarchies (point-to-point, many-to-many, one-to-all) and a plain Dijkstra
-baseline over the road graph's integer-centimetre weights. Optional: the simulation falls
+Contraction hierarchies (point-to-point, many-to-many, one-to-all), exact k-nearest
+neighbour indexes over a changing set of nodes, and a plain Dijkstra baseline, over the road
+graph's integer-centimetre weights. Optional: the simulation falls
 back to its SciPy router when this package is not installed.
 """
 
 from dispatch_native._core import (
     UNREACHABLE,
     UNREACHABLE_U32,
+    BucketKNN,
     CHQuery,
     ContractionHierarchy,
     Dijkstra,
     Graph,
+    NetworkExpansionKNN,
 )
 
 __all__ = [
     "UNREACHABLE",
     "UNREACHABLE_U32",
+    "BucketKNN",
     "CHQuery",
     "ContractionHierarchy",
     "Dijkstra",
     "Graph",
+    "NetworkExpansionKNN",
 ]
 
 

@@ -11,7 +11,7 @@ endif()
 # comparison measures algorithms rather than compiler settings.
 set(DISPATCH_OPT_FLAGS -O3)
 
-add_library(dispatch_routing STATIC src/ch_build.cpp src/ch_io.cpp src/ch_query.cpp)
+add_library(dispatch_routing STATIC src/ch_build.cpp src/ch_io.cpp src/ch_query.cpp src/knn.cpp)
 target_include_directories(dispatch_routing PUBLIC src)
 target_compile_options(dispatch_routing PRIVATE ${DISPATCH_OPT_FLAGS} -Wall -Wextra -Wpedantic)
 set_target_properties(dispatch_routing PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -19,7 +19,7 @@ set_target_properties(dispatch_routing PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # Standalone randomized cross-check against Dijkstra; built with sanitizers when asked.
 option(DISPATCH_NATIVE_CHECKS "Build the standalone check program" OFF)
 if(DISPATCH_NATIVE_CHECKS)
-  add_executable(check_ch tests/check_ch.cpp src/ch_build.cpp src/ch_io.cpp src/ch_query.cpp)
+  add_executable(check_ch tests/check_ch.cpp src/ch_build.cpp src/ch_io.cpp src/ch_query.cpp src/knn.cpp)
   target_include_directories(check_ch PRIVATE src)
   target_compile_options(check_ch PRIVATE -O1 -g -Wall -Wextra -fsanitize=address,undefined
                                           -fno-omit-frame-pointer -fno-sanitize-recover=all)

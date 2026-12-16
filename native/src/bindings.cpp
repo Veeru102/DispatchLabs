@@ -13,6 +13,7 @@
 #include "ch.h"
 #include "ch_query.h"
 #include "dijkstra.h"
+#include "knn.h"
 
 namespace nb = nanobind;
 using namespace nb::literals;
@@ -108,6 +109,112 @@ nb::dict stats_dict(const ContractionHierarchy& ch) {
 }
 
 }  // namespace
+
+// The two kNN indexes share one Python interface.
+template <typename Index>
+void bind_knn(nb::class_<Index>& cls) {
+  cls.def(
+         "add",
+         [](Index& x, NodeId v) {
+           check_node(v, x.node_count());
+           x.add(v);
+         },
+         "node"_a)
+      .def(
+          "add_many",
+          [](Index& x, Array1<std::uint32_t> nodes) {
+            for (std::size_t i = 0; i < nodes.shape(0); ++i) check_node(nodes(i), x.node_count());
+            nb::gil_scoped_release release;
+            for (std::size_t i = 0; i < nodes.shape(0); ++i) x.add(nodes(i));
+          },
+          "nodes"_a)
+      .def(
+          "remove",
+          [](Index& x, NodeId v) {
+            check_node(v, x.node_count());
+            x.remove(v);
+          },
+          "node"_a)
+      .def("count", [](const Index& x, NodeId v) {
+        check_node(v, x.node_count());
+        return x.count(v);
+      })
+      .def("__len__", [](const Index& x) { return x.size(); })
+      .def(
+          "nearest",
+          [](Index& x, NodeId q, std::uint32_t k, Array1<std::uint32_t> excluded) {
+            check_node(q, x.node_count());
+            for (std::size_t i = 0; i < excluded.shape(0); ++i) {
+              check_node(excluded(i), x.node_count());
+            }
+            std::vector<Neighbour> found;
+            x.nearest(q, k, excluded.data(), excluded.shape(0), found);
+            std::vector<std::uint32_t> nodes(found.size());
+            std::vector<std::int64_t> dist(found.size());
+            for (std::size_t i = 0; i < found.size(); ++i) {
+              nodes[i] = found[i].node;
+              dist[i] = found[i].dist;
+            }
+            return nb::make_tuple(to_numpy(std::move(nodes), {found.size()}),
+                                  to_numpy(std::move(dist), {found.size()}));
+          },
+          "query"_a, "k"_a, "excluded"_a)
+      .def(
+          "replay",
+          // Runs a recorded stream of operations entirely in C++ and times each one, so two
+          // indexes can be compared without the interpreter in the measurement. kinds: 0 add,
+          // 1 remove, 2 query (k from ks, exclusions excluded[offsets[i]:offsets[i+1]]).
+          // Returns per-op nanoseconds and every query's answer, flattened.
+          [](Index& x, Array1<std::uint8_t> kinds, Array1<std::uint32_t> nodes,
+             Array1<std::uint32_t> ks, Array1<std::uint64_t> offsets,
+             Array1<std::uint32_t> excluded) {
+            const std::size_t n = kinds.shape(0);
+            if (nodes.shape(0) != n || ks.shape(0) != n || offsets.shape(0) != n + 1) {
+              throw std::invalid_argument("replay arrays differ in length");
+            }
+            for (std::size_t i = 0; i < n; ++i) check_node(nodes(i), x.node_count());
+            std::vector<std::uint64_t> ns(n);
+            std::vector<std::uint64_t> answer_offsets(1, 0);
+            std::vector<std::uint32_t> answer_nodes;
+            std::vector<std::int64_t> answer_dist;
+            std::vector<std::uint64_t> settled(n, 0);
+            {
+              nb::gil_scoped_release release;
+              std::vector<Neighbour> found;
+              for (std::size_t i = 0; i < n; ++i) {
+                const auto start = std::chrono::steady_clock::now();
+                if (kinds(i) == 0) {
+                  x.add(nodes(i));
+                } else if (kinds(i) == 1) {
+                  x.remove(nodes(i));
+                } else {
+                  x.nearest(nodes(i), ks(i), excluded.data() + offsets(i),
+                            offsets(i + 1) - offsets(i), found);
+                }
+                const auto stop = std::chrono::steady_clock::now();
+                ns[i] = static_cast<std::uint64_t>(
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count());
+                if (kinds(i) == 2) {
+                  settled[i] = x.settled();
+                  for (const Neighbour& f : found) {
+                    answer_nodes.push_back(f.node);
+                    answer_dist.push_back(f.dist);
+                  }
+                  answer_offsets.push_back(answer_nodes.size());
+                }
+              }
+            }
+            const std::size_t queries = answer_offsets.size() - 1;
+            const std::size_t total = answer_nodes.size();
+            return nb::make_tuple(to_numpy(std::move(ns), {n}), to_numpy(std::move(settled), {n}),
+                                  to_numpy(std::move(answer_offsets), {queries + 1}),
+                                  to_numpy(std::move(answer_nodes), {total}),
+                                  to_numpy(std::move(answer_dist), {total}));
+          },
+          "kinds"_a, "nodes"_a, "ks"_a, "offsets"_a, "excluded"_a)
+      .def_prop_ro("settled", &Index::settled)
+      .def_prop_ro("memory_bytes", &Index::memory_bytes);
+}
 
 NB_MODULE(_core, m) {
   m.doc() = "Native routing core: contraction hierarchies and a Dijkstra baseline.";
@@ -256,4 +363,14 @@ NB_MODULE(_core, m) {
           "sources"_a, "targets"_a)
       .def_prop_ro("settled", &Dijkstra::settled)
       .def_prop_ro("memory_bytes", &Dijkstra::memory_bytes);
+
+  nb::class_<NetworkExpansionKNN> ine(m, "NetworkExpansionKNN");
+  ine.def(nb::init<const Graph&>(), "graph"_a);
+  bind_knn(ine);
+
+  nb::class_<BucketKNN> buckets(m, "BucketKNN");
+  buckets.def(nb::init<const ContractionHierarchy&>(), "hierarchy"_a, nb::keep_alive<1, 2>())
+      .def_prop_ro("scanned", &BucketKNN::scanned)
+      .def_prop_ro("entries", &BucketKNN::entries);
+  bind_knn(buckets);
 }

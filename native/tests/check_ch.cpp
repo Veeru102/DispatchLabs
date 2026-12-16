@@ -6,6 +6,7 @@
 // shortest paths tie constantly), zero-weight arcs, parallel arcs, self-loops, one-way
 // arcs, several components, and a witness limit of zero (every possible shortcut added)
 // alongside the normal one.
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <random>
@@ -15,6 +16,7 @@
 #include "ch.h"
 #include "ch_query.h"
 #include "dijkstra.h"
+#include "knn.h"
 
 using namespace dispatch;
 
@@ -73,6 +75,74 @@ Weight min_arc(const Graph& g, NodeId u, NodeId v) {
     if (g.head[a] == v && g.weight[a] < best) best = g.weight[a];
   }
   return best;
+}
+
+// Both kNN indexes against a brute-force scan over a random stream of adds, removes and
+// queries with exclusions. Few distinct weights and several objects per node make ties at
+// the k-th distance the common case rather than the exception.
+void check_knn(const Graph& g, const ContractionHierarchy& ch, const std::vector<Weight>& truth,
+               std::uint32_t seed) {
+  const NodeId n = g.node_count();
+  std::mt19937 rng(seed * 7919u + 1);
+  NetworkExpansionKNN ine(g);
+  BucketKNN buckets(ch);
+  std::vector<NodeId> objects;  // one entry per object
+  std::vector<Neighbour> a, b;
+  for (int step = 0; step < 6 * static_cast<int>(n) + 20; ++step) {
+    const std::uint32_t op = rng() % 10;
+    if (op < 4 || objects.empty()) {
+      NodeId v = rng() % n;
+      objects.push_back(v);
+      ine.add(v);
+      buckets.add(v);
+    } else if (op < 6) {
+      std::size_t i = rng() % objects.size();
+      ine.remove(objects[i]);
+      buckets.remove(objects[i]);
+      objects.erase(objects.begin() + static_cast<long>(i));
+    } else {
+      const NodeId q = rng() % n;
+      const std::uint32_t k = 1 + rng() % 6;
+      std::vector<NodeId> excluded;
+      std::vector<bool> taken(objects.size(), false);
+      for (std::size_t i = 0; i < objects.size(); ++i) {
+        if (rng() % 5 == 0) {
+          excluded.push_back(objects[i]);
+          taken[i] = true;
+        }
+      }
+      // Brute force: distance from each remaining object to q, k-th smallest with
+      // multiplicity, then every object node at or within it.
+      std::vector<std::pair<Weight, NodeId>> all;
+      for (std::size_t i = 0; i < objects.size(); ++i) {
+        Weight d = truth[std::size_t{objects[i]} * n + q];
+        if (!taken[i] && d != kInf) all.emplace_back(d, objects[i]);
+      }
+      std::sort(all.begin(), all.end());
+      Weight kth = all.size() >= k ? all[k - 1].first : kInf;
+      std::vector<std::pair<Weight, NodeId>> expected;
+      for (auto& e : all) {
+        if (e.first <= kth && (expected.empty() || expected.back() != e)) expected.push_back(e);
+      }
+      ine.nearest(q, k, excluded.data(), excluded.size(), a);
+      buckets.nearest(q, k, excluded.data(), excluded.size(), b);
+      for (const std::vector<Neighbour>* got : {&a, &b}) {
+        bool same = got->size() == expected.size();
+        for (std::size_t i = 0; same && i < expected.size(); ++i) {
+          same = (*got)[i].dist == expected[i].first && (*got)[i].node == expected[i].second;
+        }
+        if (!same) {
+          for (const Neighbour& f : *got) std::fprintf(stderr, "  got (%u, %u)\n", f.dist, f.node);
+          for (auto& e : expected) std::fprintf(stderr, "  want (%u, %u)\n", e.first, e.second);
+        }
+        CHECK(same, "seed %u: %s nearest(q=%u, k=%u) returned %zu nodes, expected %zu", seed,
+              got == &a ? "network expansion" : "buckets", q, k, got->size(), expected.size());
+      }
+    }
+  }
+  for (NodeId v : objects) buckets.remove(v);
+  CHECK(buckets.entries() == 0, "seed %u: %llu bucket entries left after removing everything",
+        seed, static_cast<unsigned long long>(buckets.entries()));
 }
 
 void check_graph(const Graph& g, std::uint32_t witness_limit, std::uint32_t seed) {
@@ -170,6 +240,8 @@ void check_graph(const Graph& g, std::uint32_t witness_limit, std::uint32_t seed
   CHECK(again.rank == ch.rank && again.forward.head == ch.forward.head &&
             again.forward.weight == ch.forward.weight && again.backward.head == ch.backward.head,
         "seed %u: two builds differ", seed);
+
+  check_knn(g, ch, truth, seed);
 }
 
 }  // namespace
@@ -186,6 +258,6 @@ int main(int argc, char** argv) {
     for (std::uint32_t limit : {0u, 2u, 500u}) check_graph(g, limit, seed);
     if (failures) return 1;
   }
-  std::printf("ok: %u random graphs, all pairs, 3 witness limits\n", graphs);
+  std::printf("ok: %u random graphs, all pairs, 3 witness limits, kNN streams\n", graphs);
   return 0;
 }
