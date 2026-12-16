@@ -104,3 +104,31 @@ def test_a_recording_refuses_another_graph(graph: RoadGraph, tmp_path: Path) -> 
     np.savez(tmp_path / "other.npz", **contents)
     with pytest.raises(ValueError, match="different road graph"):
         load_recorded("other", graph, directory=tmp_path)
+
+
+def test_a_profile_averages_only_the_days_a_segment_reported() -> None:
+    from dispatch_sim.traffic.recorded import RecordedDays
+
+    factor = np.array(
+        [
+            [[1.0, 2.0, 1.0]],  # day 0: segment 2 never reported (free flow)
+            [[1.0, 4.0, 3.0]],
+            [[1.0, 9.0, 9.0]],  # the day being replayed: must not leak into its profile
+        ]
+    )
+    seen = np.array([[False, True, False], [False, True, True], [False, True, True]])
+    days = RecordedDays(
+        name="t",
+        dates=["2023-04-04", "2023-04-11", "2023-04-18"],
+        starts=np.zeros(1),
+        group=np.array([0, 1, 2], dtype=np.int32),
+        factor=factor,
+        seen=seen,
+        start_hour=15.0,
+        report={"local_start": "15:00"},
+    )
+    profile = days.profile([0, 1])
+    assert profile.factor.tolist() == [[1.0, 3.0, 3.0]]
+    assert not profile.simulated and "2023-04-18" not in profile.label
+    assert days.day(2).factor.tolist() == [[1.0, 9.0, 9.0]]
+    assert days.profile([0]).factor.tolist() == [[1.0, 2.0, 1.0]]  # never seen: free flow
