@@ -13,10 +13,12 @@
 #include <string>
 #include <vector>
 
+#include "cch.h"
 #include "ch.h"
 #include "ch_query.h"
 #include "dijkstra.h"
 #include "knn.h"
+#include "nested_dissection.h"
 
 using namespace dispatch;
 
@@ -145,10 +147,9 @@ void check_knn(const Graph& g, const ContractionHierarchy& ch, const std::vector
         seed, static_cast<unsigned long long>(buckets.entries()));
 }
 
-void check_graph(const Graph& g, std::uint32_t witness_limit, std::uint32_t seed) {
-  BuildOptions options;
-  options.witness_settle_limit = witness_limit;
-  ContractionHierarchy ch = ContractionHierarchy::build(g, options);
+// Every query type on `ch` against Dijkstra on `g`, all pairs. Returns the all-pairs truth.
+std::vector<Weight> check_queries(const Graph& g, const ContractionHierarchy& ch,
+                                  std::uint32_t witness_limit, std::uint32_t seed) {
   CHQuery query(ch);
   Dijkstra dijkstra(g);
   const NodeId n = g.node_count();
@@ -215,6 +216,109 @@ void check_graph(const Graph& g, std::uint32_t witness_limit, std::uint32_t seed
     }
   }
 
+  return truth;
+}
+
+// The graph with each arc's weight replaced, and arcs weighted kInf left out: the metric a
+// customized hierarchy must agree with.
+Graph with_metric(const Graph& g, const std::vector<Weight>& w) {
+  Graph out;
+  out.first_out.push_back(0);
+  for (NodeId u = 0; u < g.node_count(); ++u) {
+    for (std::uint32_t a = g.first_out[u]; a < g.first_out[u + 1]; ++a) {
+      if (w[a] == kInf) continue;
+      out.head.push_back(g.head[a]);
+      out.weight.push_back(w[a]);
+    }
+    out.first_out.push_back(static_cast<std::uint32_t>(out.head.size()));
+  }
+  return out;
+}
+
+std::vector<Weight> random_metric(std::mt19937& rng, std::size_t arcs, Weight max_weight) {
+  std::vector<Weight> w(arcs);
+  for (Weight& x : w) x = (rng() % 7 == 0) ? kInf : static_cast<Weight>(rng() % (max_weight + 1));
+  return w;
+}
+
+bool same_customization(const ContractionHierarchy& a, const ContractionHierarchy& b) {
+  return a.forward.weight == b.forward.weight && a.backward.weight == b.backward.weight &&
+         a.forward.middle == b.forward.middle && a.backward.middle == b.backward.middle;
+}
+
+// A CCH under three orders (nested dissection, random, identity) and changing metrics:
+// closures (kInf), reopenings, zero weights, ties. After every full customization and every
+// partial update the hierarchy must answer every query exactly, and a partial update must
+// leave it bit-identical to customizing from scratch with the same metric.
+void check_cch(const Graph& g, std::uint32_t seed, Weight max_weight) {
+  const NodeId n = g.node_count();
+  std::mt19937 rng(seed * 104729u + 3);
+  std::vector<double> x(n), y(n);
+  for (NodeId v = 0; v < n; ++v) {
+    x[v] = static_cast<double>(rng() % 1000);
+    y[v] = static_cast<double>(rng() % 1000);
+  }
+  DissectionOptions dissect;
+  dissect.leaf_size = 1 + rng() % 8;  // small leaves: exercise the cuts on tiny graphs
+  std::vector<NodeId> nd = nested_dissection_order(g, x, y, dissect);
+  std::vector<NodeId> sorted = nd;
+  std::sort(sorted.begin(), sorted.end());
+  bool permutation = sorted.size() == n;
+  for (NodeId v = 0; permutation && v < n; ++v) permutation = sorted[v] == v;
+  CHECK(permutation, "seed %u: nested dissection order is not a permutation", seed);
+  CHECK(nested_dissection_order(g, x, y, dissect) == nd, "seed %u: order not deterministic",
+        seed);
+  std::vector<NodeId> shuffled(n), identity(n);
+  for (NodeId v = 0; v < n; ++v) shuffled[v] = identity[v] = v;
+  std::shuffle(shuffled.begin(), shuffled.end(), rng);
+
+  int which = 0;
+  for (const std::vector<NodeId>* order : {&nd, &shuffled, &identity}) {
+    CustomizableCH cch(g, *order);
+    // Alternate: partial updates all the way, and the default that may switch to full.
+    if (++which % 2 == 1) cch.set_partial_cost(0);
+    std::vector<Weight> metric = g.weight;
+    cch.customize(metric);
+    check_queries(with_metric(g, metric), cch.hierarchy(), 0, seed);
+    for (int round = 0; round < 3; ++round) {
+      std::vector<std::uint32_t> arcs;
+      std::vector<Weight> weights;
+      const std::uint32_t changes = g.arc_count() ? 1 + rng() % (g.arc_count() / 4 + 1) : 0;
+      for (std::uint32_t i = 0; i < changes; ++i) {
+        const std::uint32_t a = rng() % g.arc_count();
+        const int kind = static_cast<int>(rng() % 4);  // close, reopen, slower, faster
+        Weight w = kind == 0   ? kInf
+                   : kind == 1 ? g.weight[a]
+                   : kind == 2 ? static_cast<Weight>(std::min<std::uint64_t>(
+                                     std::uint64_t{metric[a] == kInf ? g.weight[a] : metric[a]} +
+                                         1 + rng() % (max_weight + 1),
+                                     kInf - 1))
+                               : static_cast<Weight>(rng() % (max_weight + 1));
+        arcs.push_back(a);
+        weights.push_back(w);
+        metric[a] = w;  // a repeated arc: the last write wins, in both
+      }
+      cch.update(arcs, weights);
+      CustomizableCH fresh(g, *order);
+      fresh.customize(metric);
+      CHECK(same_customization(cch.hierarchy(), fresh.hierarchy()),
+            "seed %u round %d: partial update differs from full customization", seed, round);
+      CHECK(cch.input_weights() == metric, "seed %u: input weights out of step", seed);
+      std::vector<Weight> truth = check_queries(with_metric(g, metric), cch.hierarchy(), 0, seed);
+      if (round == 2) check_knn(with_metric(g, metric), cch.hierarchy(), truth, seed);
+    }
+    std::vector<Weight> other = random_metric(rng, g.arc_count(), max_weight);
+    cch.customize(other);
+    check_queries(with_metric(g, other), cch.hierarchy(), 0, seed);
+  }
+}
+
+void check_graph(const Graph& g, std::uint32_t witness_limit, std::uint32_t seed) {
+  BuildOptions options;
+  options.witness_settle_limit = witness_limit;
+  ContractionHierarchy ch = ContractionHierarchy::build(g, options);
+  std::vector<Weight> truth = check_queries(g, ch, witness_limit, seed);
+
   // Round trip through a file, and refusal to load against another graph.
   std::string path = "check_ch_" + std::to_string(seed) + ".bin";
   ch.save(path);
@@ -256,8 +360,11 @@ int main(int argc, char** argv) {
     Weight max_weight = (seed % 3 == 0) ? 3 : 1000;  // few distinct weights: many ties
     Graph g = random_graph(rng, n, arcs, max_weight, grid);
     for (std::uint32_t limit : {0u, 2u, 500u}) check_graph(g, limit, seed);
+    check_cch(g, seed, max_weight);
     if (failures) return 1;
   }
-  std::printf("ok: %u random graphs, all pairs, 3 witness limits, kNN streams\n", graphs);
+  std::printf("ok: %u random graphs, all pairs, 3 witness limits, kNN streams, CCH under 3 orders"
+              " and changing metrics\n",
+              graphs);
   return 0;
 }

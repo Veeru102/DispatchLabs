@@ -38,6 +38,60 @@ NodeId CHQuery::settle(Search& s, const UpwardGraph& up, const UpwardGraph& stal
   return x;
 }
 
+void CHQuery::tree_walk(Search& s, NodeId from, const UpwardGraph& up) {
+  s.reset();
+  label(s, from, 0, kInvalidNode);
+  for (NodeId x = from; x != kInvalidNode; x = ch_.elimination_parent[x]) {
+    ++settled_;
+    const Weight d = s.dist[x];
+    if (d == kInf) continue;
+    for (std::uint32_t a = up.first_out[x]; a < up.first_out[x + 1]; ++a) {
+      const Weight nd = add_weights(d, up.weight[a]);
+      if (nd < s.dist[up.head[a]]) label(s, up.head[a], nd, x);
+    }
+  }
+}
+
+Weight CHQuery::tree_bidirectional(NodeId s, NodeId t, NodeId* meet) {
+  const std::vector<NodeId>& parent = ch_.elimination_parent;
+  Weight best = kInf;
+  // Relaxing from x cannot help once its label is no better than the best meeting: every
+  // arc weight is non-negative.
+  auto relax = [&](Search& side, const UpwardGraph& up, NodeId x) {
+    ++settled_;
+    const Weight d = side.dist[x];
+    if (d == kInf || d >= best) return;
+    for (std::uint32_t a = up.first_out[x]; a < up.first_out[x + 1]; ++a) {
+      const Weight nd = add_weights(d, up.weight[a]);
+      if (nd < side.dist[up.head[a]]) label(side, up.head[a], nd, x);
+    }
+  };
+  label(fwd_, s, 0, kInvalidNode);
+  label(bwd_, t, 0, kInvalidNode);
+  // Walk the lower end up until the walks join at the lowest common ancestor; from there
+  // they share every node, and each one's labels are final when it is reached.
+  NodeId x = s, y = t;
+  while (x != y) {
+    if (y == kInvalidNode || (x != kInvalidNode && x < y)) {
+      relax(fwd_, ch_.forward, x);
+      x = parent[x];
+    } else {
+      relax(bwd_, ch_.backward, y);
+      y = parent[y];
+    }
+  }
+  for (; x != kInvalidNode; x = parent[x]) {
+    const Weight through = add_weights(fwd_.dist[x], bwd_.dist[x]);
+    if (through < best) {
+      best = through;
+      *meet = x;
+    }
+    relax(fwd_, ch_.forward, x);
+    relax(bwd_, ch_.backward, x);
+  }
+  return best;
+}
+
 Weight CHQuery::bidirectional(NodeId source, NodeId target, NodeId* meet) {
   fwd_.reset();
   bwd_.reset();
@@ -48,6 +102,7 @@ Weight CHQuery::bidirectional(NodeId source, NodeId target, NodeId* meet) {
     *meet = s;
     return 0;
   }
+  if (tree()) return tree_bidirectional(s, t, meet);
   fwd_.reach(s, 0, kInvalidNode);
   bwd_.reach(t, 0, kInvalidNode);
   Weight best = kInf;
@@ -137,8 +192,18 @@ void CHQuery::distance_table(const NodeId* sources, std::size_t source_count,
 
   buckets_.clear();
   for (std::size_t j = 0; j < target_count; ++j) {
+    const NodeId t = ch_.rank[targets[j]];
+    if (tree()) {
+      tree_walk(bwd_, t, ch_.backward);
+      for (NodeId x = t; x != kInvalidNode; x = ch_.elimination_parent[x]) {
+        if (bwd_.dist[x] != kInf) {
+          buckets_.push_back({x, static_cast<std::uint32_t>(j), bwd_.dist[x]});
+        }
+      }
+      continue;
+    }
     bwd_.reset();
-    bwd_.reach(ch_.rank[targets[j]], 0, kInvalidNode);
+    bwd_.reach(t, 0, kInvalidNode);
     while (!bwd_.heap.empty()) {
       NodeId x = settle(bwd_, ch_.backward, ch_.forward);
       if (x != kInvalidNode) {
@@ -161,6 +226,20 @@ void CHQuery::distance_table(const NodeId* sources, std::size_t source_count,
   const std::size_t refresh = std::max<std::size_t>(1, target_count / 16);
   for (std::size_t i = 0; i < source_count; ++i) {
     Weight* row = out + i * target_count;
+    if (tree()) {
+      const NodeId s = ch_.rank[sources[i]];
+      tree_walk(fwd_, s, ch_.forward);
+      for (NodeId x = s; x != kInvalidNode; x = ch_.elimination_parent[x]) {
+        const Weight dx = fwd_.dist[x];
+        if (dx == kInf || bucket_begin_[x] == kNoBucket) continue;
+        for (std::size_t k = bucket_begin_[x]; k < buckets_.size() && buckets_[k].node == x; ++k) {
+          Weight through = add_weights(dx, buckets_[k].dist);
+          Weight& cell = row[buckets_[k].target];
+          if (through < cell) cell = through;
+        }
+      }
+      continue;
+    }
     fwd_.reset();
     fwd_.reach(ch_.rank[sources[i]], 0, kInvalidNode);
     Weight bound = kInf;
@@ -187,9 +266,13 @@ void CHQuery::distance_table(const NodeId* sources, std::size_t source_count,
 void CHQuery::distances_to_all(NodeId target, Weight* out) {
   const NodeId n = ch_.node_count();
   settled_ = 0;
-  bwd_.reset();
-  bwd_.reach(ch_.rank[target], 0, kInvalidNode);
-  while (!bwd_.heap.empty()) settle(bwd_, ch_.backward, ch_.forward);
+  if (tree()) {
+    tree_walk(bwd_, ch_.rank[target], ch_.backward);
+  } else {
+    bwd_.reset();
+    bwd_.reach(ch_.rank[target], 0, kInvalidNode);
+    while (!bwd_.heap.empty()) settle(bwd_, ch_.backward, ch_.forward);
+  }
   // d(x, target) = min(label from the upward search, min over upward arcs x -> y of
   // w + d(y, target)). Every y is higher than x, so a descending sweep has it ready.
   field_.resize(n);
@@ -208,9 +291,13 @@ void CHQuery::distances_to_all(NodeId target, Weight* out) {
 void CHQuery::distances_from_all(NodeId source, Weight* out) {
   const NodeId n = ch_.node_count();
   settled_ = 0;
-  fwd_.reset();
-  fwd_.reach(ch_.rank[source], 0, kInvalidNode);
-  while (!fwd_.heap.empty()) settle(fwd_, ch_.forward, ch_.backward);
+  if (tree()) {
+    tree_walk(fwd_, ch_.rank[source], ch_.forward);
+  } else {
+    fwd_.reset();
+    fwd_.reach(ch_.rank[source], 0, kInvalidNode);
+    while (!fwd_.heap.empty()) settle(fwd_, ch_.forward, ch_.backward);
+  }
   field_.resize(n);
   const UpwardGraph& down = ch_.backward;  // arcs y -> x from higher y, stored at x
   for (NodeId x = n; x-- > 0;) {

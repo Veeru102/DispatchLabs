@@ -11,16 +11,22 @@ endif()
 # comparison measures algorithms rather than compiler settings.
 set(DISPATCH_OPT_FLAGS -O3)
 
-add_library(dispatch_routing STATIC src/ch_build.cpp src/ch_io.cpp src/ch_query.cpp src/knn.cpp)
+add_library(dispatch_routing STATIC src/ch_build.cpp src/ch_io.cpp src/ch_query.cpp src/knn.cpp
+            src/cch.cpp src/nested_dissection.cpp)
 target_include_directories(dispatch_routing PUBLIC src)
+# Nested dissection tries its four cut directions on separate threads.
+find_package(Threads REQUIRED)
+target_link_libraries(dispatch_routing PUBLIC Threads::Threads)
 target_compile_options(dispatch_routing PRIVATE ${DISPATCH_OPT_FLAGS} -Wall -Wextra -Wpedantic)
 set_target_properties(dispatch_routing PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Standalone randomized cross-check against Dijkstra; built with sanitizers when asked.
 option(DISPATCH_NATIVE_CHECKS "Build the standalone check program" OFF)
 if(DISPATCH_NATIVE_CHECKS)
-  add_executable(check_ch tests/check_ch.cpp src/ch_build.cpp src/ch_io.cpp src/ch_query.cpp src/knn.cpp)
+  add_executable(check_ch tests/check_ch.cpp src/ch_build.cpp src/ch_io.cpp src/ch_query.cpp src/knn.cpp
+                 src/cch.cpp src/nested_dissection.cpp)
   target_include_directories(check_ch PRIVATE src)
+  target_link_libraries(check_ch PRIVATE Threads::Threads)
   target_compile_options(check_ch PRIVATE -O1 -g -Wall -Wextra -fsanitize=address,undefined
                                           -fno-omit-frame-pointer -fno-sanitize-recover=all)
   target_link_options(check_ch PRIVATE -fsanitize=address,undefined)
@@ -40,11 +46,15 @@ if(SKBUILD OR DISPATCH_NATIVE_PYTHON)
 
   if(DISPATCH_ROUTINGKIT_DIR)
     # RoutingKit, compiled from source with the same flags. Only the files its contraction
-    # hierarchy needs: no OSM loader, so no zlib or protobuf.
+    # hierarchies (static and customizable) need: no OSM loader, so no zlib or protobuf.
+    # Without OpenMP (Apple clang has none) its parallel customization runs on one thread.
     set(RK ${DISPATCH_ROUTINGKIT_DIR})
     add_library(routingkit STATIC
       ${RK}/src/contraction_hierarchy.cpp
+      ${RK}/src/customizable_contraction_hierarchy.cpp
+      ${RK}/src/nested_dissection.cpp
       ${RK}/src/bit_vector.cpp
+      ${RK}/src/bit_select.cpp
       ${RK}/src/graph_util.cpp
       ${RK}/src/id_mapper.cpp
       ${RK}/src/timer.cpp)

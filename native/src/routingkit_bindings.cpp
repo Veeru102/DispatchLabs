@@ -11,6 +11,8 @@
 #include <chrono>
 #include <routingkit/constants.h>
 #include <routingkit/contraction_hierarchy.h>
+#include <routingkit/customizable_contraction_hierarchy.h>
+#include <routingkit/nested_dissection.h>
 #include <vector>
 
 #include "graph.h"
@@ -111,6 +113,72 @@ class RoutingKitCH {
   RoutingKit::ContractionHierarchyQuery query_;
 };
 
+double seconds_since(std::chrono::steady_clock::time_point t) {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count();
+}
+
+std::vector<unsigned> tails_of(const Graph& g) {
+  std::vector<unsigned> tail;
+  tail.reserve(g.arc_count());
+  for (NodeId u = 0; u < g.node_count(); ++u) {
+    for (std::uint32_t a = g.first_out[u]; a < g.first_out[u + 1]; ++a) tail.push_back(u);
+  }
+  return tail;
+}
+
+// RoutingKit's customizable CH: its own order (inertial flow), customization, partial
+// customization and query, given the same graph and weights as ours.
+class RoutingKitCCH {
+ public:
+  RoutingKitCCH(const Graph& g, std::vector<unsigned> order) {
+    auto started = std::chrono::steady_clock::now();
+    cch_ = RoutingKit::CustomizableContractionHierarchy(
+        std::move(order), tails_of(g), std::vector<unsigned>(g.head.begin(), g.head.end()));
+    build_seconds_ = seconds_since(started);
+    weights_.assign(g.arc_count(), RoutingKit::inf_weight);
+    metric_ = RoutingKit::CustomizableContractionHierarchyMetric(cch_, weights_);
+    partial_ = RoutingKit::CustomizableContractionHierarchyPartialCustomization(cch_);
+  }
+
+  double customize(const std::vector<unsigned>& weights) {
+    if (weights.size() != weights_.size()) throw std::invalid_argument("one weight per arc");
+    weights_ = weights;
+    auto started = std::chrono::steady_clock::now();
+    metric_.reset(cch_, weights_);
+    metric_.customize();
+    query_.reset(metric_);
+    return seconds_since(started);
+  }
+
+  double update(const std::vector<unsigned>& arcs, const std::vector<unsigned>& weights) {
+    auto started = std::chrono::steady_clock::now();
+    partial_.reset();
+    for (std::size_t i = 0; i < arcs.size(); ++i) {
+      weights_.at(arcs[i]) = weights[i];
+      partial_.update_arc(arcs[i]);
+    }
+    partial_.customize(metric_);
+    return seconds_since(started);
+  }
+
+  unsigned distance(NodeId s, NodeId t) {
+    query_.reset().add_source(s).add_target(t).run();
+    return query_.get_distance();
+  }
+
+  std::size_t arc_count() const { return cch_.cch_arc_count(); }
+  double build_seconds() const { return build_seconds_; }
+  NodeId node_count() const { return cch_.node_count(); }
+
+ private:
+  RoutingKit::CustomizableContractionHierarchy cch_;
+  std::vector<unsigned> weights_;
+  RoutingKit::CustomizableContractionHierarchyMetric metric_;
+  RoutingKit::CustomizableContractionHierarchyPartialCustomization partial_;
+  RoutingKit::CustomizableContractionHierarchyQuery query_;
+  double build_seconds_ = 0;
+};
+
 std::vector<unsigned> checked(const RoutingKitCH& rk, const Array1<std::uint32_t>& ids) {
   std::vector<unsigned> out(ids.data(), ids.data() + ids.shape(0));
   for (unsigned v : out) rk.check(v);
@@ -187,4 +255,87 @@ NB_MODULE(_routingkit, m) {
       .def_prop_ro("build_seconds", &RoutingKitCH::seconds)
       .def_prop_ro("upward_arcs", &RoutingKitCH::upward_arcs)
       .def_prop_ro("node_count", &RoutingKitCH::node_count);
+
+  m.def(
+      "inertial_flow_order",
+      [](const Graph& g, Array1<float> latitude, Array1<float> longitude) {
+        std::vector<float> lat(latitude.data(), latitude.data() + latitude.shape(0));
+        std::vector<float> lon(longitude.data(), longitude.data() + longitude.shape(0));
+        std::vector<unsigned> head(g.head.begin(), g.head.end()), tail = tails_of(g);
+        std::vector<unsigned> order;
+        double seconds;
+        {
+          nb::gil_scoped_release release;
+          auto started = std::chrono::steady_clock::now();
+          order = RoutingKit::compute_nested_node_dissection_order_using_inertial_flow(
+              g.node_count(), tail, head, lat, lon);
+          seconds = seconds_since(started);
+        }
+        const std::size_t n = order.size();
+        return nb::make_tuple(to_numpy(std::move(order), {n}), seconds);
+      },
+      "graph"_a, "latitude"_a, "longitude"_a);
+
+  nb::class_<RoutingKitCCH>(m, "RoutingKitCCH")
+      .def(
+          "__init__",
+          [](RoutingKitCCH* self, const Graph& g, Array1<std::uint32_t> order) {
+            std::vector<unsigned> o(order.data(), order.data() + order.shape(0));
+            nb::gil_scoped_release release;
+            new (self) RoutingKitCCH(g, std::move(o));
+          },
+          "graph"_a, "order"_a)
+      .def(
+          "customize",
+          [](RoutingKitCCH& c, Array1<std::uint32_t> weights) {
+            std::vector<unsigned> w(weights.data(), weights.data() + weights.shape(0));
+            nb::gil_scoped_release release;
+            return c.customize(w);
+          },
+          "weights"_a)
+      .def(
+          "update",
+          [](RoutingKitCCH& c, Array1<std::uint32_t> arcs, Array1<std::uint32_t> weights) {
+            std::vector<unsigned> a(arcs.data(), arcs.data() + arcs.shape(0));
+            std::vector<unsigned> w(weights.data(), weights.data() + weights.shape(0));
+            nb::gil_scoped_release release;
+            return c.update(a, w);
+          },
+          "arcs"_a, "weights"_a)
+      .def(
+          "distance",
+          [](RoutingKitCCH& c, NodeId s, NodeId t) {
+            if (s >= c.node_count() || t >= c.node_count()) throw nb::index_error("node id");
+            return as_signed(c.distance(s, t));
+          },
+          "source"_a, "target"_a)
+      .def(
+          "time_distances",
+          [](RoutingKitCCH& c, Array1<std::uint32_t> sources, Array1<std::uint32_t> targets) {
+            if (sources.shape(0) != targets.shape(0)) throw std::invalid_argument("lengths");
+            const std::size_t k = sources.shape(0);
+            for (std::size_t i = 0; i < k; ++i) {
+              if (sources.data()[i] >= c.node_count() || targets.data()[i] >= c.node_count()) {
+                throw nb::index_error("node id out of range");
+              }
+            }
+            std::vector<std::int64_t> dist(k);
+            std::vector<std::uint64_t> ns(k);
+            {
+              nb::gil_scoped_release release;
+              for (std::size_t i = 0; i < k; ++i) {
+                auto started = std::chrono::steady_clock::now();
+                unsigned d = c.distance(sources.data()[i], targets.data()[i]);
+                auto finished = std::chrono::steady_clock::now();
+                dist[i] = as_signed(d);
+                ns[i] = static_cast<std::uint64_t>(
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(finished - started)
+                        .count());
+              }
+            }
+            return nb::make_tuple(to_numpy(std::move(dist), {k}), to_numpy(std::move(ns), {k}));
+          },
+          "sources"_a, "targets"_a)
+      .def_prop_ro("arc_count", &RoutingKitCCH::arc_count)
+      .def_prop_ro("build_seconds", &RoutingKitCCH::build_seconds);
 }

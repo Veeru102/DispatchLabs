@@ -1,8 +1,9 @@
 """Native routing core for dispatch-sim.
 
-Contraction hierarchies (point-to-point, many-to-many, one-to-all), exact k-nearest
-neighbour indexes over a changing set of nodes, and a plain Dijkstra baseline, over the road
-graph's integer-centimetre weights. Optional: the simulation falls
+Contraction hierarchies (point-to-point, many-to-many, one-to-all), customizable contraction
+hierarchies for weights that change (with a nested-dissection order), exact k-nearest
+neighbour indexes over a changing set of nodes, and a plain Dijkstra baseline, over integer
+weights (road centimetres, or centiseconds of travel time). Optional: the simulation falls
 back to its SciPy router when this package is not installed.
 """
 
@@ -12,9 +13,11 @@ from dispatch_native._core import (
     BucketKNN,
     CHQuery,
     ContractionHierarchy,
+    CustomizableCH,
     Dijkstra,
     Graph,
     NetworkExpansionKNN,
+    nested_dissection_order,
 )
 
 __all__ = [
@@ -23,9 +26,11 @@ __all__ = [
     "BucketKNN",
     "CHQuery",
     "ContractionHierarchy",
+    "CustomizableCH",
     "Dijkstra",
     "Graph",
     "NetworkExpansionKNN",
+    "nested_dissection_order",
 ]
 
 

@@ -10,10 +10,12 @@
 #include <stdexcept>
 #include <vector>
 
+#include "cch.h"
 #include "ch.h"
 #include "ch_query.h"
 #include "dijkstra.h"
 #include "knn.h"
+#include "nested_dissection.h"
 
 namespace nb = nanobind;
 using namespace nb::literals;
@@ -216,6 +218,21 @@ void bind_knn(nb::class_<Index>& cls) {
       .def_prop_ro("memory_bytes", &Index::memory_bytes);
 }
 
+nb::dict customization_dict(const CustomizationStats& s) {
+  nb::dict d;
+  d["seconds"] = s.seconds;
+  d["triangles"] = s.triangles;
+  d["arcs_reevaluated"] = s.arcs_reevaluated;
+  d["arcs_changed"] = s.arcs_changed;
+  d["full"] = s.full;
+  return d;
+}
+
+template <typename T>
+std::vector<T> to_vector(const Array1<T>& a) {
+  return std::vector<T>(a.data(), a.data() + a.shape(0));
+}
+
 NB_MODULE(_core, m) {
   m.doc() = "Native routing core: contraction hierarchies and a Dijkstra baseline.";
   m.attr("UNREACHABLE") = -1;
@@ -364,8 +381,85 @@ NB_MODULE(_core, m) {
       .def_prop_ro("settled", &Dijkstra::settled)
       .def_prop_ro("memory_bytes", &Dijkstra::memory_bytes);
 
+  m.def(
+      "nested_dissection_order",
+      [](const Graph& g, Array1<double> x, Array1<double> y, double balance,
+         std::uint32_t leaf_size, bool threads) {
+        std::vector<double> xs = to_vector(x), ys = to_vector(y);
+        DissectionOptions options;
+        options.balance = balance;
+        options.leaf_size = leaf_size;
+        options.threads = threads;
+        DissectionStats stats;
+        std::vector<NodeId> order;
+        {
+          nb::gil_scoped_release release;
+          order = nested_dissection_order(g, xs, ys, options, &stats);
+        }
+        nb::dict d;
+        d["seconds"] = stats.seconds;
+        d["cuts"] = stats.cuts;
+        d["separator_nodes"] = stats.separator_nodes;
+        d["augmenting_paths"] = stats.augmenting_paths;
+        d["top_separator"] = stats.top_separator;
+        const std::size_t n = order.size();
+        return nb::make_tuple(to_numpy(std::move(order), {n}), d);
+      },
+      "graph"_a, "x"_a, "y"_a, "balance"_a = DissectionOptions{}.balance,
+      "leaf_size"_a = DissectionOptions{}.leaf_size, "threads"_a = true,
+      "Metric-independent rank order (order[r] = node) by nested dissection.");
+
+  nb::class_<CustomizableCH>(m, "CustomizableCH")
+      .def(
+          "__init__",
+          [](CustomizableCH* self, const Graph& g, Array1<std::uint32_t> order) {
+            std::vector<NodeId> o = to_vector(order);
+            nb::gil_scoped_release release;
+            new (self) CustomizableCH(g, o);
+          },
+          "topology"_a, "order"_a)
+      .def(
+          "customize",
+          [](CustomizableCH& c, Array1<std::uint32_t> weights) {
+            std::vector<Weight> w = to_vector(weights);
+            nb::gil_scoped_release release;
+            c.customize(w);
+          },
+          "weights"_a, "Full customization: one uint32 weight per topology arc.")
+      .def(
+          "update",
+          [](CustomizableCH& c, Array1<std::uint32_t> arcs, Array1<std::uint32_t> weights) {
+            std::vector<std::uint32_t> a = to_vector(arcs);
+            std::vector<Weight> w = to_vector(weights);
+            CustomizationStats stats;
+            {
+              nb::gil_scoped_release release;
+              stats = c.update(a, w);
+            }
+            return customization_dict(stats);
+          },
+          "arcs"_a, "weights"_a, "Change some input arcs; re-evaluate only what depends on them.")
+      // The hierarchy the customization writes into, for CHQuery and the kNN indexes. It is
+      // the same object after every customization: queries built on it see new weights.
+      .def_prop_ro(
+          "hierarchy", [](CustomizableCH& c) { return &c.hierarchy(); },
+          nb::rv_policy::reference_internal)
+      .def_prop_ro("customized", &CustomizableCH::customized)
+      .def_prop_ro("arc_count", &CustomizableCH::arc_count)
+      .def_prop_ro("input_arc_count", &CustomizableCH::input_arc_count)
+      .def_prop_ro("triangle_count", &CustomizableCH::triangle_count)
+      .def_prop_ro("build_seconds", &CustomizableCH::build_seconds)
+      .def_prop_ro("memory_bytes", &CustomizableCH::memory_bytes)
+      .def_prop_ro("last", [](const CustomizableCH& c) { return customization_dict(c.last()); });
+
   nb::class_<NetworkExpansionKNN> ine(m, "NetworkExpansionKNN");
-  ine.def(nb::init<const Graph&>(), "graph"_a);
+  ine.def(nb::init<const Graph&>(), "graph"_a)
+      .def(
+          "set_weights",
+          [](NetworkExpansionKNN& x, Array1<std::uint32_t> weights) {
+            x.set_weights(weights.data(), weights.shape(0));
+          },
+          "weights"_a, "Replace every arc weight (original arc order); 2**32 - 1 closes it.");
   bind_knn(ine);
 
   nb::class_<BucketKNN> buckets(m, "BucketKNN");

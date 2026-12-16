@@ -46,14 +46,21 @@ NetworkExpansionKNN::NetworkExpansionKNN(const Graph& graph)
   for (NodeId v = 0; v < n; ++v) reverse_.first_out[v + 1] += reverse_.first_out[v];
   reverse_.head.resize(graph.head.size());
   reverse_.weight.resize(graph.head.size());
+  slot_of_.resize(graph.head.size());
   std::vector<std::uint32_t> fill(reverse_.first_out.begin(), reverse_.first_out.end() - 1);
   for (NodeId u = 0; u < n; ++u) {
     for (std::uint32_t a = graph.first_out[u]; a < graph.first_out[u + 1]; ++a) {
       std::uint32_t slot = fill[graph.head[a]]++;
       reverse_.head[slot] = u;
       reverse_.weight[slot] = graph.weight[a];
+      slot_of_[a] = slot;
     }
   }
+}
+
+void NetworkExpansionKNN::set_weights(const Weight* weights, std::size_t count) {
+  if (count != slot_of_.size()) throw std::invalid_argument("one weight per arc is required");
+  for (std::size_t a = 0; a < count; ++a) reverse_.weight[slot_of_[a]] = weights[a];
 }
 
 void NetworkExpansionKNN::add(NodeId v) {
@@ -119,7 +126,7 @@ void NetworkExpansionKNN::nearest(NodeId q, std::uint32_t k, const NodeId* exclu
 std::size_t NetworkExpansionKNN::memory_bytes() const {
   return reverse_.first_out.capacity() * 4 + reverse_.head.capacity() * 4 +
          reverse_.weight.capacity() * 4 + count_.capacity() * 4 + dist_.capacity() * 4 +
-         touched_.capacity() * 4 + heap_.memory_bytes();
+         touched_.capacity() * 4 + slot_of_.capacity() * 4 + heap_.memory_bytes();
 }
 
 // -- buckets on a contraction hierarchy ---------------------------------------------------

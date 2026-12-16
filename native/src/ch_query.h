@@ -79,6 +79,16 @@ class CHQuery {
   // label is not a shortest distance. Returns the node, or kInvalidNode if it was stalled.
   NodeId settle(Search& s, const UpwardGraph& up, const UpwardGraph& stall);
   Weight bidirectional(NodeId source, NodeId target, NodeId* meet);
+  // Customizable hierarchies: the same searches as walks up the elimination tree. Every
+  // node a walk visits is final when it is reached, so no queue is needed.
+  bool tree() const { return !ch_.elimination_parent.empty(); }
+  Weight tree_bidirectional(NodeId s, NodeId t, NodeId* meet);
+  void tree_walk(Search& s, NodeId from, const UpwardGraph& up);
+  static void label(Search& s, NodeId x, Weight d, NodeId from) {
+    if (s.dist[x] == kInf) s.touched.push_back(x);
+    s.dist[x] = d;
+    s.parent[x] = from;
+  }
   NodeId middle_of(NodeId from, NodeId to) const;
   void unpack(NodeId from, NodeId to, std::vector<NodeId>& out);
 

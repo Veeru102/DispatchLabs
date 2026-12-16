@@ -70,6 +70,11 @@ class ContractionHierarchy {
   // backward: arcs y -> x with rank y > rank x, stored at x with head y. A backward search
   // walks them from x up to y; a forward search uses them to stall x.
   UpwardGraph backward;
+  // Set only for a customizable hierarchy (cch.h), whose upward graph is chordal: the
+  // nodes reachable upward from x are exactly x's ancestors in this tree (parent = lowest
+  // upper neighbour). Queries then walk the tree instead of running Dijkstra. Empty for a
+  // hierarchy built by contraction, which has no such guarantee.
+  std::vector<NodeId> elimination_parent;
   std::uint64_t graph_fingerprint = 0;
   BuildOptions options;
   BuildStats stats;

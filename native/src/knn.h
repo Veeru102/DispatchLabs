@@ -53,12 +53,17 @@ class NetworkExpansionKNN {
   void nearest(NodeId q, std::uint32_t k, const NodeId* excluded, std::size_t excluded_count,
                std::vector<Neighbour>& out);
 
+  // Replace every arc's weight, given in the original graph's arc order; kInf closes an
+  // arc. The objects stay where they are: the index is exact for the new metric at once.
+  void set_weights(const Weight* weights, std::size_t count);
+
   std::uint64_t settled() const { return settled_; }
   NodeId node_count() const { return static_cast<NodeId>(count_.size()); }
   std::size_t memory_bytes() const;
 
  private:
   Graph reverse_;
+  std::vector<std::uint32_t> slot_of_;  // original arc -> its slot in reverse_
   std::vector<std::int32_t> count_;
   std::uint64_t size_ = 0;
   std::vector<Weight> dist_;

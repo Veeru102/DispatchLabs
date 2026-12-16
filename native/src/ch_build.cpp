@@ -332,7 +332,7 @@ ContractionHierarchy ContractionHierarchy::build(const Graph& graph, const Build
 
 std::size_t ContractionHierarchy::memory_bytes() const {
   return rank.capacity() * 4 + order.capacity() * 4 + forward.memory_bytes() +
-         backward.memory_bytes();
+         backward.memory_bytes() + elimination_parent.capacity() * 4;
 }
 
 }  // namespace dispatch
