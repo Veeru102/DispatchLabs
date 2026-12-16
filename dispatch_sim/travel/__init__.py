@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any, Final
 
-from dispatch_sim.travel.base import TravelModel
+from dispatch_sim.travel.base import DistanceTable, TravelModel
 from dispatch_sim.travel.haversine import HaversineTravelModel
 from dispatch_sim.travel.road import RoadNetworkTravelModel
 
@@ -27,6 +27,7 @@ DEFAULT_TRAVEL_MODEL: Final = "haversine"
 
 __all__ = [
     "DEFAULT_TRAVEL_MODEL",
+    "DistanceTable",
     "HaversineTravelModel",
     "RoadNetworkTravelModel",
     "TravelModel",

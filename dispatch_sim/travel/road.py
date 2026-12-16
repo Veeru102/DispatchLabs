@@ -55,6 +55,16 @@ class RoadNetworkTravelModel(TravelModel):
     def distance(self, a: Location, b: Location) -> float:
         return self.graph.distance(a, b)
 
+    def distance_matrix(
+        self, origins: Sequence[Location], destinations: Sequence[Location]
+    ) -> list[list[float]]:
+        return self.graph.distance_matrix(origins, destinations).tolist()  # type: ignore[no-any-return]
+
+    def distances_to(self, destination: Location, origins: Sequence[Location]) -> list[float]:
+        if not origins:
+            return []
+        return self.graph.distance_matrix(origins, (destination,))[:, 0].tolist()  # type: ignore[no-any-return]
+
     def lower_bound(self, a: Location, b: Location) -> float:
         """Straight-line distance — admissible, and far cheaper than the real thing.
 

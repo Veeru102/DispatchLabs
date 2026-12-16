@@ -279,11 +279,11 @@ class H3GeoIndex:
         examined = 0
         k = 0
         while k <= self.max_ring:
-            for dasher_id in self.ring_dashers(cell, k):
-                if dasher_id in exclude:
-                    continue
-                examined += 1
-                distance = self.travel.distance(self._locations[dasher_id], location)
+            ring = [d for d in self.ring_dashers(cell, k) if d not in exclude]
+            examined += len(ring)
+            # One call per ring: on a road network, a many-to-one table. Scanned in ring order
+            # with a strict comparison, so ties resolve exactly as one query at a time did.
+            for dasher_id, distance in zip(ring, self._distances_to(location, ring), strict=True):
                 if distance < best_distance:
                     best_distance, best_id = distance, dasher_id
             # Stop only once everything still unexplored is provably farther than the best
@@ -355,11 +355,8 @@ class H3GeoIndex:
         found: list[tuple[float, str]] = []
         ring = 0
         while ring <= self.max_ring:
-            for dasher_id in self.ring_dashers(cell, ring):
-                if dasher_id not in exclude:
-                    found.append(
-                        (self.travel.distance(self._locations[dasher_id], location), dasher_id)
-                    )
+            ids = [d for d in self.ring_dashers(cell, ring) if d not in exclude]
+            found.extend(zip(self._distances_to(location, ids), ids, strict=True))
             if len(found) >= reachable:
                 break  # everything the index holds; no further ring can add to it
             if len(found) >= target:
@@ -373,6 +370,11 @@ class H3GeoIndex:
                 self.truncated_queries += 1
         found.sort()
         return [(did, dist) for dist, did in found[:target]]
+
+    def _distances_to(self, location: Location, dasher_ids: list[str]) -> list[float]:
+        if not dasher_ids:
+            return []
+        return self.travel.distances_to(location, [self._locations[d] for d in dasher_ids])
 
     def location_of(self, dasher_id: str) -> Location:
         """The position recorded when ``dasher_id`` was last indexed."""

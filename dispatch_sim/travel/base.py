@@ -44,6 +44,24 @@ class TravelModel(ABC):
     def distance(self, a: Location, b: Location) -> float:
         """Travel distance from ``a`` to ``b``, in metres."""
 
+    def distance_matrix(
+        self, origins: Sequence[Location], destinations: Sequence[Location]
+    ) -> list[list[float]]:
+        """``distance(o, d)`` for every origin (rows) and destination (columns).
+
+        Every cell must equal what :meth:`distance` returns for that pair, exactly: callers
+        switch between the two freely and the simulation's output must not notice. The
+        default simply loops; a model whose distances share work (a road network answering a
+        whole table from one search per row and column) overrides it.
+        """
+        return [[self.distance(o, d) for d in destinations] for o in origins]
+
+    def distances_to(self, destination: Location, origins: Sequence[Location]) -> list[float]:
+        """``distance(o, destination)`` for each origin: one column of a matrix."""
+        if not origins:
+            return []
+        return [row[0] for row in self.distance_matrix(origins, (destination,))]
+
     def duration_for_distance(self, metres: float) -> float:
         """Seconds to cover ``metres`` of travel.
 
@@ -108,3 +126,37 @@ class TravelModel(ABC):
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(speed_ms={self.speed_ms})"
+
+
+class DistanceTable(TravelModel):
+    """A travel model answering from a precomputed matrix over a fixed set of points.
+
+    For code that asks many questions about a small set of points it knows in advance (the
+    pairing step compares every order in a window with every other): one
+    :meth:`TravelModel.distance_matrix` call up front, then lookups. A pair outside the set
+    falls through to the underlying model, so it is never wrong, only slower.
+    """
+
+    def __init__(self, model: TravelModel, points: Sequence[Location]) -> None:
+        super().__init__(speed_ms=model.speed_ms)
+        self.model = model
+        self.name = model.name
+        self.has_routes = model.has_routes
+        unique = list(dict.fromkeys(points))
+        self._index = {p: i for i, p in enumerate(unique)}
+        self._matrix = model.distance_matrix(unique, unique)
+
+    def distance(self, a: Location, b: Location) -> float:
+        i, j = self._index.get(a), self._index.get(b)
+        if i is None or j is None:
+            return self.model.distance(a, b)
+        return float(self._matrix[i][j])
+
+    def lower_bound(self, a: Location, b: Location) -> float:
+        return self.model.lower_bound(a, b)
+
+    def path(self, a: Location, b: Location) -> Sequence[Location]:
+        return self.model.path(a, b)
+
+    def snap(self, location: Location) -> Location:
+        return self.model.snap(location)

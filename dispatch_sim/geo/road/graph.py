@@ -33,7 +33,7 @@ from __future__ import annotations
 import itertools
 import os
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -146,6 +146,7 @@ class RoadGraph:
         self.field_computations = 0
         self.field_hits = 0
         self.point_queries = 0
+        self.table_cells = 0
         # Built on first use: a run that never routes never pays for the hierarchy.
         self._query: Any = None
         self.hierarchy: native.HierarchyInfo | None = None
@@ -201,6 +202,7 @@ class RoadGraph:
         self.field_computations = 0
         self.field_hits = 0
         self.point_queries = 0
+        self.table_cells = 0
 
     def clear_cache(self) -> None:
         """Forget every cached field and every target's rent: the next run starts cold."""
@@ -307,6 +309,47 @@ class RoadGraph:
             for s in sources
         ]
 
+    def distance_matrix(
+        self, origins: Sequence[Location], destinations: Sequence[Location]
+    ) -> np.ndarray:
+        """Road metres from every origin (rows) to every destination (columns).
+
+        Each cell equals what :meth:`distance` returns for that pair, bit for bit: both come
+        from the same integer centimetres, divided the same way. What changes is the work.
+        On the hierarchy, destinations without a cached field go through one bucket
+        many-to-many call, which runs one backward search per destination and one forward
+        search per origin instead of a full bidirectional query per cell. On scipy, each
+        destination costs one cached backward field, as per-pair calls already did.
+        """
+        sources = [self.node_for(o) for o in origins]
+        targets = [self.node_for(d) for d in destinations]
+        if self.on_query is not None:
+            for s in sources:
+                for t in targets:
+                    self.on_query(s, t, "distance")
+        out = np.empty((len(sources), len(targets)), dtype=np.float64)
+        if not sources or not targets:
+            return out
+        src = np.asarray(sources, dtype=np.int64)
+        tabled: list[int] = []  # columns answered by the bucket table
+        for j, t in enumerate(targets):
+            if self.router == "scipy" or self.router == "ch-fields" or t in self._backward:
+                column = self._backward_field(t)[src]
+                if not all(_reachable(v) for v in column):
+                    raise UnreachableError(f"no route to {destinations[j]} from some origin")
+                out[:, j] = column.astype(np.float64) / WEIGHT_SCALE
+            else:
+                tabled.append(j)
+        if tabled:
+            cm = self._native_query().distance_table(
+                src.astype(np.uint32), np.asarray([targets[j] for j in tabled], dtype=np.uint32)
+            )
+            if (cm < 0).any():
+                raise UnreachableError("no route between some origin and destination")
+            self.table_cells += cm.size
+            out[:, tabled] = cm.astype(np.float64) / WEIGHT_SCALE
+        return out
+
     def route(self, origin: Location, destination: Location) -> tuple[float, list[int]]:
         """Distance and the junction sequence along the shortest path.
 
@@ -386,6 +429,7 @@ class RoadGraph:
             "field_computations": self.field_computations,
             "field_cache_hits": self.field_hits,
             "point_queries": self.point_queries,
+            "table_cells": self.table_cells,
         }
 
 

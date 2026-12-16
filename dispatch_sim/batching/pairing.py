@@ -28,7 +28,7 @@ import itertools
 from dataclasses import dataclass
 
 from dispatch_sim.models import Order, RouteStop, StopKind
-from dispatch_sim.travel import HaversineTravelModel, TravelModel
+from dispatch_sim.travel import DistanceTable, HaversineTravelModel, TravelModel
 
 #: Default ceiling on how much farther either order may travel because of batching. About
 #: three minutes of extra driving at the simulation's 10 m/s.
@@ -185,6 +185,13 @@ def pair_orders(
     longest-waiting orders are the ones given the chance to share a trip.
     """
     considered = orders[:max_orders_to_pair]
+    if len(considered) > 1:
+        # Every evaluation below asks about the same handful of points, so ask once: on a
+        # road network that is one many-to-many table instead of ~20 queries per pair.
+        travel = DistanceTable(
+            travel or HaversineTravelModel(),
+            [p for o in considered for p in (o.pickup_location, o.dropoff_location)],
+        )
     evaluations = [
         evaluation
         for a, b in itertools.combinations(considered, 2)
