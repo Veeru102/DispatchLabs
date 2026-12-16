@@ -19,6 +19,7 @@
 #include "dijkstra.h"
 #include "knn.h"
 #include "nested_dissection.h"
+#include "td.h"
 
 using namespace dispatch;
 
@@ -313,6 +314,83 @@ void check_cch(const Graph& g, std::uint32_t seed, Weight max_weight) {
   }
 }
 
+// Time-dependent routing against a label-correcting reference: on a FIFO network the
+// earliest arrival at each node is the fixed point of relaxing every open arc from every
+// node's earliest arrival, which needs no queue at all.
+void check_td(const Graph& g, std::uint32_t seed) {
+  const NodeId n = g.node_count();
+  const std::uint32_t m = g.arc_count();
+  std::mt19937 rng(seed * 7919u + 11);
+  const std::uint32_t epochs = 1 + rng() % 6;
+  std::vector<Time> starts{0};
+  for (std::uint32_t e = 1; e < epochs; ++e) starts.push_back(starts.back() + 1 + rng() % 400);
+  std::vector<Weight> times(std::size_t{epochs} * m);
+  std::vector<std::uint8_t> closed(m);
+  std::vector<Weight> lower(m, kInf);
+  for (std::uint32_t a = 0; a < m; ++a) {
+    closed[a] = rng() % 10 == 0;
+    for (std::uint32_t e = 0; e < epochs; ++e) {
+      // A zero-weight arc stays zero throughout, as the expanded graph's arrival arcs do.
+      const Weight w = g.weight[a] == 0 ? 0 : 1 + rng() % (rng() % 2 ? 5 : 900);
+      times[std::size_t{e} * m + a] = w;
+      lower[a] = std::min(lower[a], w);
+    }
+    if (closed[a]) lower[a] = kInf;
+  }
+  TDRouter router(g);
+  router.set_metric(starts, times, closed);
+  std::vector<double> x(n), y(n);
+  for (NodeId v = 0; v < n; ++v) {
+    x[v] = static_cast<double>(rng() % 1000);
+    y[v] = static_cast<double>(rng() % 1000);
+  }
+  CustomizableCH bounds(g, nested_dissection_order(g, x, y, DissectionOptions{}));
+  bounds.customize(lower);
+  std::vector<NodeId> all(n);
+  for (NodeId v = 0; v < n; ++v) all[v] = v;
+  for (NodeId s = 0; s < n; ++s) {
+    const Time depart = static_cast<Time>(rng() % (starts.back() + 300));
+    std::vector<Time> truth(n, kNever);
+    truth[s] = depart;
+    for (bool changed = true; changed;) {
+      changed = false;
+      for (NodeId v = 0; v < n; ++v) {
+        if (truth[v] == kNever) continue;
+        for (std::uint32_t a = g.first_out[v]; a < g.first_out[v + 1]; ++a) {
+          if (closed[a]) continue;
+          const Time at = router.exit(truth[v], a);
+          if (truth[g.head[a]] == kNever || at < truth[g.head[a]]) {
+            truth[g.head[a]] = at;
+            changed = true;
+          }
+        }
+      }
+    }
+    std::vector<Time> many(n);
+    router.one_to_many(s, depart, all.data(), n, many.data());
+    CHECK(many == truth, "seed %u: TD one-to-many from %u differs", seed, s);
+    for (NodeId t = 0; t < n; ++t) {
+      for (int astar = 0; astar < 2; ++astar) {
+        const Time got = astar ? router.astar(s, t, depart, bounds.hierarchy())
+                               : router.dijkstra(s, t, depart);
+        CHECK(got == truth[t], "seed %u: TD %s %u -> %u at %lld: %lld, want %lld", seed,
+              astar ? "A*" : "Dijkstra", s, t, static_cast<long long>(depart),
+              static_cast<long long>(got), static_cast<long long>(truth[t]));
+        if (got == kNever) continue;
+        Time at = depart;
+        NodeId v = s;
+        for (std::uint32_t a : router.path_arcs(s, t)) {
+          CHECK(!closed[a] && a >= g.first_out[v] && a < g.first_out[v + 1],
+                "seed %u: TD path is not an open walk", seed);
+          at = router.exit(at, a);
+          v = g.head[a];
+        }
+        CHECK(v == t && at == got, "seed %u: TD path does not arrive when reported", seed);
+      }
+    }
+  }
+}
+
 void check_graph(const Graph& g, std::uint32_t witness_limit, std::uint32_t seed) {
   BuildOptions options;
   options.witness_settle_limit = witness_limit;
@@ -361,10 +439,11 @@ int main(int argc, char** argv) {
     Graph g = random_graph(rng, n, arcs, max_weight, grid);
     for (std::uint32_t limit : {0u, 2u, 500u}) check_graph(g, limit, seed);
     check_cch(g, seed, max_weight);
+    check_td(g, seed);
     if (failures) return 1;
   }
   std::printf("ok: %u random graphs, all pairs, 3 witness limits, kNN streams, CCH under 3 orders"
-              " and changing metrics\n",
+              " and changing metrics, time-dependent Dijkstra and A*\n",
               graphs);
   return 0;
 }

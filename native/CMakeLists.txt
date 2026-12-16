@@ -12,7 +12,7 @@ endif()
 set(DISPATCH_OPT_FLAGS -O3)
 
 add_library(dispatch_routing STATIC src/ch_build.cpp src/ch_io.cpp src/ch_query.cpp src/knn.cpp
-            src/cch.cpp src/nested_dissection.cpp)
+            src/cch.cpp src/nested_dissection.cpp src/td.cpp)
 target_include_directories(dispatch_routing PUBLIC src)
 # Nested dissection tries its four cut directions on separate threads.
 find_package(Threads REQUIRED)
@@ -24,7 +24,7 @@ set_target_properties(dispatch_routing PROPERTIES POSITION_INDEPENDENT_CODE ON)
 option(DISPATCH_NATIVE_CHECKS "Build the standalone check program" OFF)
 if(DISPATCH_NATIVE_CHECKS)
   add_executable(check_ch tests/check_ch.cpp src/ch_build.cpp src/ch_io.cpp src/ch_query.cpp src/knn.cpp
-                 src/cch.cpp src/nested_dissection.cpp)
+                 src/cch.cpp src/nested_dissection.cpp src/td.cpp)
   target_include_directories(check_ch PRIVATE src)
   target_link_libraries(check_ch PRIVATE Threads::Threads)
   target_compile_options(check_ch PRIVATE -O1 -g -Wall -Wextra -fsanitize=address,undefined

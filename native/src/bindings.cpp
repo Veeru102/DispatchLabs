@@ -16,6 +16,7 @@
 #include "dijkstra.h"
 #include "knn.h"
 #include "nested_dissection.h"
+#include "td.h"
 
 namespace nb = nanobind;
 using namespace nb::literals;
@@ -464,6 +465,102 @@ NB_MODULE(_core, m) {
           },
           "weights"_a, "Replace every arc weight (original arc order); 2**32 - 1 closes it.");
   bind_knn(ine);
+
+  nb::class_<TDRouter>(m, "TDRouter")
+      .def(nb::init<const Graph&>(), "topology"_a)
+      .def(
+          "set_metric",
+          [](TDRouter& r, Array1<std::int64_t> starts, Array1<std::uint32_t> times,
+             Array1<std::uint8_t> closed) {
+            std::vector<Time> s = to_vector(starts);
+            std::vector<Weight> t = to_vector(times);
+            std::vector<std::uint8_t> c = to_vector(closed);
+            nb::gil_scoped_release release;
+            r.set_metric(std::move(s), std::move(t), std::move(c));
+          },
+          "starts"_a, "times"_a, "closed"_a,
+          "Epoch starts (cs), epoch-major arc times (cs) and a closed flag per arc.")
+      .def(
+          "exit",
+          [](const TDRouter& r, Time t, std::uint32_t arc) {
+            if (arc >= r.arc_count()) throw nb::index_error("arc out of range");
+            return r.exit(t, arc);
+          },
+          "t"_a, "arc"_a)
+      .def(
+          "dijkstra",
+          [](TDRouter& r, NodeId s, NodeId t, Time depart) {
+            check_node(s, r.node_count());
+            check_node(t, r.node_count());
+            nb::gil_scoped_release release;
+            return r.dijkstra(s, t, depart);
+          },
+          "source"_a, "target"_a, "depart"_a, "Earliest arrival (cs), or -1.")
+      .def(
+          "astar",
+          [](TDRouter& r, NodeId s, NodeId t, Time depart, const ContractionHierarchy& lower) {
+            check_node(s, r.node_count());
+            check_node(t, r.node_count());
+            nb::gil_scoped_release release;
+            return r.astar(s, t, depart, lower);
+          },
+          "source"_a, "target"_a, "depart"_a, "lower"_a,
+          "Earliest arrival (cs), or -1, by A* with CH-Potentials from `lower`.")
+      .def(
+          "one_to_many",
+          [](TDRouter& r, NodeId s, Time depart, Array1<std::uint32_t> targets) {
+            check_node(s, r.node_count());
+            std::vector<NodeId> t = checked_ids(targets, r.node_count());
+            std::vector<Time> out(t.size());
+            {
+              nb::gil_scoped_release release;
+              r.one_to_many(s, depart, t.data(), t.size(), out.data());
+            }
+            const std::size_t k = out.size();
+            return to_numpy(std::move(out), {k});
+          },
+          "source"_a, "depart"_a, "targets"_a)
+      .def(
+          "path_arcs",
+          [](const TDRouter& r, NodeId s, NodeId t) {
+            std::vector<std::uint32_t> arcs = r.path_arcs(s, t);
+            const std::size_t k = arcs.size();
+            return to_numpy(std::move(arcs), {k});
+          },
+          "source"_a, "target"_a, "Routing arcs of the last query's route.")
+      .def(
+          "time_queries",
+          [](TDRouter& r, Array1<std::uint32_t> sources, Array1<std::uint32_t> targets,
+             Array1<std::int64_t> departs, const ContractionHierarchy* lower) {
+            const std::size_t k = sources.shape(0);
+            if (targets.shape(0) != k || departs.shape(0) != k) {
+              throw std::invalid_argument("sources, targets and departs differ in length");
+            }
+            std::vector<NodeId> s = checked_ids(sources, r.node_count());
+            std::vector<NodeId> t = checked_ids(targets, r.node_count());
+            std::vector<Time> arrive(k);
+            std::vector<std::uint64_t> ns(k), settled(k);
+            {
+              nb::gil_scoped_release release;
+              for (std::size_t i = 0; i < k; ++i) {
+                auto started = std::chrono::steady_clock::now();
+                arrive[i] = lower ? r.astar(s[i], t[i], departs.data()[i], *lower)
+                                  : r.dijkstra(s[i], t[i], departs.data()[i]);
+                auto finished = std::chrono::steady_clock::now();
+                ns[i] = static_cast<std::uint64_t>(
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(finished - started)
+                        .count());
+                settled[i] = r.settled();
+              }
+            }
+            return nb::make_tuple(to_numpy(std::move(arrive), {k}), to_numpy(std::move(ns), {k}),
+                                  to_numpy(std::move(settled), {k}));
+          },
+          "sources"_a, "targets"_a, "departs"_a, "lower"_a = nb::none(),
+          "Arrivals, nanoseconds and settled nodes per query (A* if `lower` is given).")
+      .def_prop_ro("settled", &TDRouter::settled)
+      .def_prop_ro("epochs", &TDRouter::epochs)
+      .def_prop_ro("memory_bytes", &TDRouter::memory_bytes);
 
   nb::class_<BucketKNN> buckets(m, "BucketKNN");
   buckets.def(nb::init<const ContractionHierarchy&>(), "hierarchy"_a, nb::keep_alive<1, 2>())
