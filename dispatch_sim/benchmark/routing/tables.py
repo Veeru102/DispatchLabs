@@ -105,7 +105,8 @@ def measure_tables(
     results: list[TableResult] = []
     for spec in specs:
         sources = rng.integers(0, len(graph), spec.sources)
-        targets = rng.integers(0, len(graph), spec.targets)
+        # Routes end at a junction's target node (itself, unless it has turn restrictions).
+        targets = graph.target_nodes(rng.integers(0, len(graph), spec.targets))
         started = time.perf_counter()
         reference = scipy_table(graph, sources, targets)
         scipy_seconds = time.perf_counter() - started

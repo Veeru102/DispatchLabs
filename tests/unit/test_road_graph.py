@@ -75,12 +75,12 @@ def test_no_edge_is_shorter_than_the_straight_line_between_its_ends(graph: RoadG
     lengths were measured on float64 coordinates and the coordinates then stored as float32.
     Every path is a sum of edges, so this is what makes the path-level property hold.
     """
-    csr = graph._csr
+    offsets, heads, lengths = graph.arc_offsets(), graph.arc_heads(), graph.lengths_cm
     for u in range(len(graph)):
         here = graph.location_of(u)
-        for i in range(int(csr.indptr[u]), int(csr.indptr[u + 1])):
-            metres = float(csr.data[i]) / 100.0
-            assert metres >= haversine(here, graph.location_of(int(csr.indices[i])))
+        for i in range(int(offsets[u]), int(offsets[u + 1])):
+            metres = float(lengths[i]) / 100.0
+            assert metres >= haversine(here, graph.location_of(int(heads[i])))
 
 
 def test_distance_to_self_is_zero(graph: RoadGraph) -> None:

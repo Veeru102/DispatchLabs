@@ -162,7 +162,7 @@ class ScipyFieldCache:
 
 
 def _native_graph(graph: RoadGraph) -> Any:
-    return native.native_graph(graph._csr.indptr, graph._csr.indices, graph._weight_cm)
+    return graph.native_graph()
 
 
 def _ids(values: np.ndarray) -> np.ndarray:

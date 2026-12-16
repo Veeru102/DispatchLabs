@@ -25,8 +25,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from scipy.sparse import csr_matrix
-from scipy.sparse.csgraph import connected_components
+
+from dispatch_sim.geo.road import turns
 
 if TYPE_CHECKING:
     from dispatch_sim.geo.road import RoadGraph
@@ -156,17 +156,11 @@ class TrafficSchedule:
 
 
 def strongly_connected_without(graph: RoadGraph, closed: np.ndarray) -> bool:
-    """Whether every junction can still reach every other with ``closed`` arcs removed."""
-    heads = graph.arc_heads()
-    keep = np.ones(len(heads), dtype=bool)
-    keep[closed] = False
-    tails = graph.arc_tails()
-    n = len(graph)
-    matrix = csr_matrix(
-        (np.ones(int(keep.sum()), dtype=np.int8), (tails[keep], heads[keep])), shape=(n, n)
-    )
-    components, _ = connected_components(matrix, directed=True, connection="strong")
-    return bool(components == 1)
+    """Whether every junction can still reach every other with ``closed`` arcs removed,
+    turning only where the graph's turn restrictions allow."""
+    routing = graph.routing
+    open_arcs = ~np.isin(routing.origin, closed) if len(closed) else None
+    return not len(turns.stranded(routing, open_arcs))
 
 
 def reverse_arcs(graph: RoadGraph, arcs: np.ndarray) -> np.ndarray:

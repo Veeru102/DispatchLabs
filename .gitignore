@@ -47,6 +47,9 @@ native/build/
 # Contraction hierarchies and nested-dissection orders are rebuilt from the graph on demand
 data/*.ch
 data/*.order.npz
+# turn restrictions are built per graph; Madison's is committed with its graph
+data/*.turns.npz
+!data/madison.turns.npz
 
 # Raw downloads and recordings prepared from them (rebuilt by scripts/fetch_chicago_traffic.py)
 .traffic-cache/

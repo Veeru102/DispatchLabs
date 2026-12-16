@@ -67,10 +67,10 @@ def _witness_sweep(graph: RoadGraph, limits: tuple[int, ...], log: Any) -> list[
     from dispatch_sim.geo.road import native
 
     dn = native.module()
-    ng = native.native_graph(graph._csr.indptr, graph._csr.indices, graph._weight_cm)
+    ng = graph.native_graph()
     rng = np.random.default_rng(7)
     s = rng.integers(0, len(graph), 2000).astype(np.uint32)
-    t = rng.integers(0, len(graph), 2000).astype(np.uint32)
+    t = graph.target_nodes(rng.integers(0, len(graph), 2000)).astype(np.uint32)
     rows: list[dict[str, Any]] = []
     answers: np.ndarray | None = None
     for limit in limits:

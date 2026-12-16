@@ -97,6 +97,7 @@ class MetricsCollector:
             "full_customizations": 0,
             "partial_customizations": 0,
             "reroutes": 0,
+            "reroutes_turned_around": 0,
         }
 
     def record_traffic_change(self, report: dict[str, Any]) -> None:
@@ -110,9 +111,13 @@ class MetricsCollector:
             key = "full_customizations" if native["full"] else "partial_customizations"
             self._traffic[key] += 1
 
-    def record_reroute(self) -> None:
+    def record_reroute(self, *, turned_around: bool = False) -> None:
+        """A closed road stopped a dasher mid-leg and it planned again. ``turned_around``:
+        every turn its road allows was closed, so it left the junction as if stopped."""
         assert self._traffic is not None
         self._traffic["reroutes"] += 1
+        if turned_around:
+            self._traffic["reroutes_turned_around"] += 1
 
     def record_eta(self, predicted: float, actual: float) -> None:
         """A leg finished: the time its plan predicted, against the time it took."""

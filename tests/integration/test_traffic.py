@@ -72,6 +72,14 @@ def test_no_arc_is_entered_while_closed() -> None:
             assert travel.actual(travel.schedule.epoch_at(at))[arc] != CLOSED
     for epoch in range(travel.schedule.epochs):
         assert strongly_connected_without(travel.graph, travel.schedule.closed(epoch))
+    # Nor is any forbidden turn ever driven, reroutes included.
+    restrictions = travel.graph.turn_restrictions
+    if restrictions is not None:
+        forbidden = set(
+            zip(restrictions.from_arc.tolist(), restrictions.to_arc.tolist(), strict=True)
+        )
+        for arcs, _ in travel.audit:
+            assert not forbidden & set(zip(arcs[:-1].tolist(), arcs[1:].tolist(), strict=True))
 
 
 def test_free_flow_predictions_are_exact() -> None:

@@ -289,7 +289,7 @@ class _RecordingH3(H3GeoIndex):
         out = super().k_nearest(location, k, exclude)
         self.query_seconds += time.perf_counter() - started
         cms = tuple(round(m * 100) for _, m in out)
-        q = self.graph.node_for(location)
+        q = self.graph.target_node(self.graph.node_for(location))  # where routes end
         self.ops.append((2, q, k, self._excluded(exclude), cms))
         return out
 
@@ -300,7 +300,7 @@ class _RecordingH3(H3GeoIndex):
         out = super().nearest_with_cost(location, exclude)
         self.query_seconds += time.perf_counter() - started
         cms = () if out[0] is None else (round(out[1] * 100),)
-        q = self.graph.node_for(location)
+        q = self.graph.target_node(self.graph.node_for(location))  # where routes end
         self.ops.append((2, q, 1, self._excluded(exclude), cms))
         return out
 
@@ -361,7 +361,7 @@ def replay_stream(
             best = ns if best is None else np.minimum(best, ns)
             memory = index.memory_bytes
         assert best is not None
-        wrong = _check_answers(kinds, nodes, arrays, aoff, anodes, adist, len(graph))
+        wrong = _check_answers(kinds, nodes, arrays, aoff, anodes, adist, graph.routing.nodes)
         if wrong:
             raise RuntimeError(f"{name} disagreed with the H3 index on {wrong} queries")
         qn, un = best[q], best[~q]

@@ -171,19 +171,30 @@ def routingkit() -> Any:
 def bench_routing(name: str, profile: Profile, log: Log) -> dict[str, Any]:
     dn = native.module()
     graph = RoadGraph.for_city(name, metric="time")
-    free = np.ascontiguousarray(graph.free_flow, dtype=np.uint32)
+    routing = graph.routing
+    # Changes are made to roads (original arcs); the engines search the routing graph,
+    # where a road at a restricted junction can be several arcs.
+    free_roads = np.asarray(graph.free_flow)
+    free = np.ascontiguousarray(routing.weights(free_roads), dtype=np.uint32)
     topology = graph.native_graph()
-    n, m = len(graph), len(free)
+    n, m = len(graph), len(free_roads)
+    lat, lon = graph.routing_coordinates()
+
+    def to_routing(arcs: np.ndarray, weights: np.ndarray) -> tuple[Any, Any, Any]:
+        roads = free_roads.copy()
+        roads[arcs] = weights
+        metric = np.ascontiguousarray(routing.weights(roads), dtype=np.uint32)
+        routed = routing.routing_arcs_of(arcs).astype(np.uint32)
+        return routed, metric[routed], metric
+
     rng = np.random.default_rng(7)
     out: dict[str, Any] = {"graph": name, "junctions": n, "arcs": m}
     log(f"[{name}] {n:,} junctions, {m:,} arcs")
 
     # Preprocessing.
-    x = graph.lon * np.cos(np.radians(float(np.mean(graph.lat))))
+    x = lon * np.cos(np.radians(float(np.mean(lat))))
     order_s, (order, nd) = _seconds(
-        lambda: dn.nested_dissection_order(
-            topology, x.astype(np.float64), graph.lat.astype(np.float64)
-        )
+        lambda: dn.nested_dissection_order(topology, x.astype(np.float64), lat.astype(np.float64))
     )
     order = np.asarray(order, dtype=np.uint32)
     structure_s, cch = _seconds(lambda: dn.CustomizableCH(topology, order))
@@ -193,9 +204,7 @@ def bench_routing(name: str, profile: Profile, log: Log) -> dict[str, Any]:
         customize.append(cch.last["seconds"])
     rk = routingkit()
     rk_order_s, (rk_order, _) = _seconds(
-        lambda: rk.inertial_flow_order(
-            topology, graph.lat.astype(np.float32), graph.lon.astype(np.float32)
-        )
+        lambda: rk.inertial_flow_order(topology, lat.astype(np.float32), lon.astype(np.float32))
     )
     rk_structure_s, rkcch = _seconds(lambda: rk.RoutingKitCCH(topology, np.asarray(rk_order)))
     rk_customize = [rkcch.customize(free) for _ in range(profile.repeats)]
@@ -227,7 +236,8 @@ def bench_routing(name: str, profile: Profile, log: Log) -> dict[str, Any]:
     # Updates.
     query = dn.CHQuery(cch.hierarchy)
     sources = rng.integers(0, n, profile.query_pairs).astype(np.uint32)
-    targets = rng.integers(0, n, profile.query_pairs).astype(np.uint32)
+    # A route to a junction ends at its target node (itself, unless it has restrictions).
+    targets = graph.target_nodes(rng.integers(0, n, profile.query_pairs)).astype(np.uint32)
 
     def check(weights: np.ndarray, label: str) -> None:
         ours, _ = query.time_distances(sources[:200], targets[:200])
@@ -245,13 +255,12 @@ def bench_routing(name: str, profile: Profile, log: Log) -> dict[str, Any]:
         for arcs, weights in changes:
             cch.customize(free)
             rkcch.customize(free)
-            stats = cch.update(arcs.astype(np.uint32), weights)
+            routed, routed_weights, metric = to_routing(arcs, weights)
+            stats = cch.update(routed, routed_weights)
             if len(arcs) == m:  # RoutingKit's update is for a few arcs; a new metric is customize
-                rk_s = rkcch.customize(weights)
+                rk_s = rkcch.customize(metric)
             else:
-                rk_s = rkcch.update(arcs.astype(np.uint32), weights)
-            metric = free.copy()
-            metric[arcs] = weights
+                rk_s = rkcch.update(routed, routed_weights)
             check(metric, kind)
             ours_ms.append(1e3 * stats["seconds"])
             rk_ms.append(1e3 * rk_s)
@@ -277,11 +286,12 @@ def bench_routing(name: str, profile: Profile, log: Log) -> dict[str, Any]:
     # Partial against full, by reach: what the switch-over constants rest on.
     crossover = []
     cch.set_partial_cost(0)
+    roads = np.flatnonzero(routing.origin >= 0)  # not the zero-cost arrival arcs
     for k in profile.crossover:
         times = []
         for _ in range(profile.repeats):
             cch.customize(free)
-            arcs = np.sort(rng.choice(m, min(k, m), replace=False)).astype(np.uint32)
+            arcs = np.sort(rng.choice(roads, min(k, len(roads)), replace=False)).astype(np.uint32)
             stats = cch.update(
                 arcs, (free[arcs] * rng.uniform(1.2, 2.5, len(arcs))).astype(np.uint32)
             )
@@ -303,7 +313,8 @@ def bench_routing(name: str, profile: Profile, log: Log) -> dict[str, Any]:
     }
 
     # Queries after a traffic epoch, on every engine.
-    _, weights = _updates(graph, rng, 1)["traffic epoch: every road re-timed"][0]
+    epoch_arcs, epoch_weights = _updates(graph, rng, 1)["traffic epoch: every road re-timed"][0]
+    weights = to_routing(epoch_arcs, epoch_weights)[2]
     cch.customize(weights)
     rkcch.customize(weights)
     rebuilt = dn.ContractionHierarchy.build(_open_graph(graph, weights))
@@ -349,12 +360,14 @@ def bench_routing(name: str, profile: Profile, log: Log) -> dict[str, Any]:
 
 
 def _open_graph(graph: RoadGraph, weights: np.ndarray) -> Any:
-    """The native graph under ``weights``, closed arcs left out (the reference for Dijkstra)."""
+    """The routing graph under routing-arc ``weights``, closed arcs left out (the reference
+    for Dijkstra)."""
+    routing = graph.routing
     keep = weights != CLOSED
-    tails = graph.arc_tails()[keep]
-    indptr = np.zeros(len(graph) + 1, dtype=np.int64)
-    np.cumsum(np.bincount(tails, minlength=len(graph)), out=indptr[1:])
-    return native.native_graph(indptr, graph.arc_heads()[keep], weights[keep])
+    tails = np.repeat(np.arange(routing.nodes), np.diff(routing.indptr))[keep]
+    indptr = np.zeros(routing.nodes + 1, dtype=np.int64)
+    np.cumsum(np.bincount(tails, minlength=routing.nodes), out=indptr[1:])
+    return native.native_graph(indptr, routing.heads[keep], weights[keep])
 
 
 def _latency(ns: np.ndarray) -> dict[str, float]:

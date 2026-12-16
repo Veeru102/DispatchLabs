@@ -90,7 +90,7 @@ class TrafficTravelModel(TravelModel):
         self._lengths = graph.lengths_cm
         self.epoch = -1
         self.updates: list[dict[str, Any]] = []
-        self._plans: dict[tuple[int, int], tuple[float, np.ndarray]] = {}
+        self._plans: dict[tuple[int, int, int | None], tuple[float, np.ndarray]] = {}
         self._plans_version = -1
         #: Every arc entered and when, if ``audit``: what the closure invariant is checked on.
         self.audit: list[tuple[np.ndarray, np.ndarray]] | None = [] if audit else None
@@ -163,7 +163,9 @@ class TrafficTravelModel(TravelModel):
 
     # -- legs -----------------------------------------------------------------------------
 
-    def plan(self, source: int, target: int) -> tuple[float, np.ndarray]:
+    def plan(
+        self, source: int, target: int, arrived_by: int | None = None
+    ) -> tuple[float, np.ndarray]:
         """Predicted seconds and the arcs of the route the planner would take now.
 
         Remembered until the metric next changes: one dispatch asks for the same route up
@@ -172,10 +174,10 @@ class TrafficTravelModel(TravelModel):
         if self._plans_version != self.graph.metric_version or len(self._plans) >= 8192:
             self._plans.clear()
             self._plans_version = self.graph.metric_version
-        key = (source, target)
+        key = (source, target, arrived_by)
         plan = self._plans.get(key)
         if plan is None:
-            plan = self._plans[key] = self.graph.route_edges(source, target)
+            plan = self._plans[key] = self.graph.route_edges(source, target, arrived_by)
             plan[1].flags.writeable = False  # shared by every caller of this plan
         return plan
 

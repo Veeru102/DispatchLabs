@@ -12,6 +12,10 @@ Three kinds, because each answers a different question:
 - **simulation trace** — every routing query a real dispatch run issued, in the order it
   issued them, tagged with who asked. This is the workload that matters; the other two
   explain it. Order is kept because a cache's hit rate depends on it.
+
+Sources are junctions; targets are the routing node a route to the junction ends at
+(:meth:`RoadGraph.target_node`: the junction itself unless it has turn restrictions), so every
+backend, searching the same routing graph, is asked exactly what road mode asks.
 """
 
 from __future__ import annotations
@@ -94,7 +98,7 @@ def random_pairs(graph: RoadGraph, count: int, seed: int = 0) -> Workload:
     return Workload(
         name="random",
         sources=rng.integers(0, n, count),
-        targets=rng.integers(0, n, count),
+        targets=graph.target_nodes(rng.integers(0, n, count)),
         description=f"{count:,} uniformly random junction pairs",
         meta={"seed": seed},
     )
@@ -108,13 +112,14 @@ def dijkstra_rank(graph: RoadGraph, sources: int, seed: int = 0, min_log2: int =
     out_s: list[int] = []
     out_t: list[int] = []
     out_r: list[int] = []
+    ends = graph.target_nodes(np.arange(n))
     for source in rng.integers(0, n, sources).tolist():
-        field_ = dijkstra(graph._csr, directed=True, indices=source)
+        field_ = dijkstra(graph.routing_matrix, directed=True, indices=source)[ends]
         # Settle order is distance order; ties broken by node id for determinism.
         order = np.lexsort((np.arange(n), field_))
         for r in range(min_log2, max_log2 + 1):
             out_s.append(source)
-            out_t.append(int(order[2**r]) if 2**r < n else int(order[-1]))
+            out_t.append(int(ends[order[2**r] if 2**r < n else order[-1]]))
             out_r.append(r)
     return Workload(
         name="dijkstra-rank",
@@ -158,7 +163,7 @@ def record_trace(config: Any, graph: RoadGraph, *, record_events: bool = False) 
 
     def observe(source: int, target: int, kind: str) -> None:
         sources.append(source)
-        targets.append(target)
+        targets.append(graph.target_node(target))
         kinds.append(QUERY_KINDS.index("path") if kind == "path" else _caller_kind())
 
     # Recorded under the H3 index on purpose. These traces are a router benchmark: the
@@ -218,7 +223,7 @@ def reference_distances(graph: RoadGraph, sources: np.ndarray, targets: np.ndarr
     bounds = [*starts.tolist(), len(order)]
     for i, target in enumerate(unique.tolist()):
         rows = order[bounds[i] : bounds[i + 1]]
-        field_ = dijkstra(graph._reverse, directed=True, indices=target)
+        field_ = dijkstra(graph.routing_matrix.T.tocsr(), directed=True, indices=target)
         values = field_[sources[rows]]
         out[rows] = np.where(np.isfinite(values), values, -1).astype(np.int64)
     out[sources == targets] = 0

@@ -349,7 +349,8 @@ def circuity_by_band(city: str = "madison", seed: int = 0) -> list[tuple[str, fl
     p = weights / weights.sum()
     src = rng.choice(len(graph), 150, p=p)
     dst = rng.choice(len(graph), 3000, p=p)
-    road = dijkstra(graph._csr, directed=True, indices=src)[:, dst] / WEIGHT_SCALE
+    fields = dijkstra(graph.routing_matrix, directed=True, indices=src)
+    road = fields[:, graph.target_nodes(dst)] / WEIGHT_SCALE
     straight = haversine_m(
         graph.lat[src][:, None],
         graph.lon[src][:, None],

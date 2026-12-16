@@ -222,7 +222,7 @@ class RoadNearestIndex(NearestDasherIndex):
         self.queries = 0
 
     def _metric_changed(self, changed: np.ndarray) -> None:
-        weights = self.graph.weights
+        weights = self.graph.routing_weights
         if isinstance(self._native, AdaptiveKNN):
             self._native.metric_changed(weights)
         elif self.backend == "expansion":
@@ -303,7 +303,8 @@ class RoadNearestIndex(NearestDasherIndex):
         if target <= 0:
             return [], 0
         self.queries += 1
-        q = self.graph.node_for(location)
+        # Dashers stand on junctions (where routes start); the pickup is where routes end.
+        q = self.graph.target_node(self.graph.node_for(location))
         if self._native is not None:
             blocked = (
                 np.fromiter((self._node_of[d] for d in excluded), np.uint32, len(excluded))

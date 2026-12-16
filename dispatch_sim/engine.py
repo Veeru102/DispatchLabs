@@ -188,6 +188,8 @@ class _Trip:
     predicted: float = 0.0
     leg_metres: float = 0.0
     leg_arcs: list[np.ndarray] = field(default_factory=list)
+    #: The road the dasher reached ``node`` along when a closure stopped it mid-leg.
+    arrived_by: int | None = None
 
 
 @dataclass(slots=True)
@@ -750,11 +752,19 @@ class SimulationEngine:
         """Plan again from the junction where a closed road stopped the dasher, with the
         traffic in force now. The leg keeps its original prediction, so the detour shows up
         as prediction error."""
+        from dispatch_sim.geo.road.graph import UnreachableError
+
         assert self._traffic is not None
         trip = self._trips[event.dasher_id]
-        self.metrics.record_reroute()
         target = self._traffic.graph.node_for(trip.stops[trip.next_stop].location)
-        _, arcs = self._traffic.plan(trip.node, target)
+        try:
+            # Still moving: the turns allowed from the road it arrived on still apply.
+            _, arcs = self._traffic.plan(trip.node, target, trip.arrived_by)
+            self.metrics.record_reroute()
+        except UnreachableError:
+            # Every permitted turn from that road is closed: the dasher turns around.
+            _, arcs = self._traffic.plan(trip.node, target)
+            self.metrics.record_reroute(turned_around=True)
         self._drive(event.dasher_id, trip, arcs)
 
     def _start_trip(self, dasher_id: str, origin: Location, stops: Sequence[RouteStop]) -> None:
@@ -798,6 +808,7 @@ class SimulationEngine:
                 # The planner never routes through a road closed now, so a block can only
                 # come at a later epoch, after at least one arc. Anything else would loop.
                 raise RuntimeError(f"dasher {dasher_id!r} was routed onto a closed road")
+            trip.arrived_by = int(drive.arcs[-1])
             self.schedule(DasherRerouted(time=drive.until, dasher_id=dasher_id))
             return
         stop = trip.stops[trip.next_stop]

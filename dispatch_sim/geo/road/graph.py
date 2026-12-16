@@ -35,11 +35,16 @@ and slows them down, and the native router is a customizable hierarchy (``native
 that absorbs a change in milliseconds instead of a rebuild in seconds
 (``docs/routing_traffic.md``). Cached fields are dropped, and listeners (the road kNN index)
 are told, so nothing answers from a stale metric.
+
+**Turn restrictions.** When ``data/<city>.turns.npz`` exists (``scripts/
+build_turn_restrictions.py``), routes obey OpenStreetMap's turn restrictions. The router then
+searches an expanded graph (:mod:`dispatch_sim.geo.road.turns`) in which a junction with a
+restriction has extra nodes; everything this class returns stays in the original junction and
+arc numbering. Without the file, the routing graph *is* the original one.
 """
 
 from __future__ import annotations
 
-import itertools
 import math
 import os
 import time
@@ -54,7 +59,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
 from dispatch_sim.geo.distance import haversine
-from dispatch_sim.geo.road import native
+from dispatch_sim.geo.road import native, turns
 from dispatch_sim.geo.road.build import FORMAT_VERSION, WEIGHT_SCALE
 from dispatch_sim.models import Location
 
@@ -113,6 +118,7 @@ class RoadGraph:
         witness_limit: int = native.DEFAULT_WITNESS_LIMIT,
         metric: str = "distance",
         customizable: bool | None = None,
+        turn_restrictions: bool = True,
     ) -> None:
         if metric not in METRICS:
             raise ValueError(f"unknown metric {metric!r}; choose from {', '.join(METRICS)}")
@@ -151,13 +157,33 @@ class RoadGraph:
         self._speed_bound: float | None = None
         self._cch: Any = None
         self.customizations: list[dict[str, Any]] = []
+        # The road network as built, in the numbering every caller sees.
+        self._arc_indptr = blob["indptr"].astype(np.int64)
+        self._arc_heads = blob["indices"].astype(np.int64)
+        restrictions_file = turns.turns_path(self.path)
+        #: The turn restrictions routes obey (none when the graph has no restrictions file).
+        self.turn_restrictions: turns.TurnRestrictions | None = (
+            turns.load(restrictions_file, self._arc_indptr, self._arc_heads)
+            if turn_restrictions and restrictions_file.is_file()
+            else None
+        )
+        #: The graph the router searches: the one above, expanded at restricted junctions.
+        self.routing = (
+            turns.expand(self._arc_indptr, self._arc_heads, self.turn_restrictions)
+            if self.turn_restrictions is not None
+            else turns.identity(self._arc_indptr, self._arc_heads)
+        )
+        self._target = self.routing.target
+        #: The metric in force on the routing graph's arcs.
+        self._routing_weight = self.routing.weights(self._weight).copy()
+        m = self.routing.nodes
         self._csr = csr_matrix(
             (
-                self._weight.astype(np.float64),
-                blob["indices"].astype(np.int32),
-                blob["indptr"].astype(np.int64),
+                self._routing_weight.astype(np.float64),
+                self.routing.heads.astype(np.int32),
+                self.routing.indptr,
             ),
-            shape=(n, n),
+            shape=(m, m),
         )
         # Held transposed as well, so "everything that can reach this point" is one search.
         self._reverse = self._csr.T.tocsr()
@@ -223,7 +249,7 @@ class RoadGraph:
 
     @property
     def edge_count(self) -> int:
-        return int(self._csr.nnz)
+        return len(self._weight)
 
     def outgoing_length(self) -> np.ndarray:
         """Total outgoing road length at each junction, for length-weighted sampling.
@@ -232,7 +258,7 @@ class RoadGraph:
         junctions per square kilometre than a suburban arterial — so sampling uniformly over
         junctions would pile every order downtown.
         """
-        indptr = self._csr.indptr
+        indptr = self._arc_indptr
         lengths = self._weight_cm.astype(np.float64)
         sums = np.add.reduceat(np.concatenate([lengths, [0.0]]), indptr[:-1]) / WEIGHT_SCALE
         # A dead end has outgoing length but could legitimately be zero after contraction;
@@ -290,7 +316,7 @@ class RoadGraph:
             else:
                 self._hierarchy, self.hierarchy = native.load_or_build(
                     self.native_graph(),
-                    native.hierarchy_path(self.path),
+                    self._cache_path(native.hierarchy_path(self.path)),
                     witness_limit=self._witness_limit,
                 )
             self._query = native.module().CHQuery(self._hierarchy)
@@ -301,15 +327,16 @@ class RoadGraph:
         in force. The hierarchy object is the one every later customization rewrites."""
         started = time.perf_counter()
         topology = self.native_graph()
+        lat, lon = self.routing_coordinates()
         order, info = native.load_or_build_order(
             topology,
-            self.lat,
-            self.lon,
-            native.order_path(self.path),
+            lat,
+            lon,
+            self._cache_path(native.order_path(self.path)),
             native.topology_fingerprint(self._csr.indptr, self._csr.indices),
         )
         self._cch = native.module().CustomizableCH(topology, order)
-        self._cch.customize(self._weight)
+        self._cch.customize(self._routing_weight)
         self._hierarchy = self._cch.hierarchy
         self.hierarchy = native.HierarchyInfo(
             info.path,
@@ -333,9 +360,41 @@ class RoadGraph:
         kNN indexes are given the weights in force, separately."""
         if self._native_graph is None:
             self._native_graph = native.native_graph(
-                self._csr.indptr, self._csr.indices, self._base_weight
+                self._csr.indptr, self._csr.indices, self.routing.weights(self._base_weight)
             )
         return self._native_graph
+
+    def _cache_path(self, path: Path) -> Path:
+        """Where a hierarchy or order for the routing graph is cached: its own file when the
+        graph is expanded, so switching restrictions on and off does not rebuild each time."""
+        if not self.routing.expanded:
+            return path
+        stem, dot, suffix = path.name.partition(".")
+        return path.with_name(f"{stem}.turns{dot}{suffix}")
+
+    # -- the routing graph ------------------------------------------------------------------
+
+    def target_node(self, junction: int) -> int:
+        """The routing node a route *to* ``junction`` ends at (routes start at the junction)."""
+        return int(self._target[junction])
+
+    def target_nodes(self, junctions: Any) -> np.ndarray:
+        return self._target[np.asarray(junctions, dtype=np.int64)]
+
+    @property
+    def routing_weights(self) -> np.ndarray:
+        """The metric in force on the routing graph's arcs (what the native core holds)."""
+        return _read_only(self._routing_weight)
+
+    @property
+    def routing_matrix(self) -> csr_matrix:
+        """The routing graph as a scipy matrix under the metric in force (closed arcs are
+        ``inf``): what an independent reference search should run on."""
+        return self._csr
+
+    def routing_coordinates(self) -> tuple[np.ndarray, np.ndarray]:
+        """Latitude and longitude of every routing node (a copy sits on its junction)."""
+        return self.lat[self.routing.junction_of], self.lon[self.routing.junction_of]
 
     def hierarchy_object(self) -> Any:
         """The loaded contraction hierarchy (built and saved on first use)."""
@@ -343,7 +402,8 @@ class RoadGraph:
         return self._hierarchy
 
     def _backward_field(self, target: int) -> np.ndarray:
-        """Road distance from every junction to ``target`` in centimetres, cached.
+        """Road distance from every routing node to the routing node ``target`` (see
+        :meth:`target_node`) in centimetres, cached.
 
         float64 with ``inf`` from scipy, uint32 with :data:`native.UNREACHABLE_U32` from the
         hierarchy; the callers below handle both.
@@ -366,11 +426,12 @@ class RoadGraph:
 
     def distance(self, origin: Location, destination: Location) -> float:
         """Shortest-path road distance in metres."""
-        source, target = self.node_for(origin), self.node_for(destination)
+        source, junction = self.node_for(origin), self.node_for(destination)
         if self.on_query is not None:
-            self.on_query(source, target, "distance")
-        if source == target:
+            self.on_query(source, junction, "distance")
+        if source == junction:
             return 0.0
+        target = self.target_node(junction)
         if self.router == "ch" or (self.router == "ch-adaptive" and target not in self._backward):
             query = self._native_query()
             self.point_queries += 1
@@ -387,7 +448,7 @@ class RoadGraph:
 
     def distances_to(self, destination: Location, origins: list[Location]) -> list[float]:
         """Every origin's distance to one destination, from a single search (or table)."""
-        target = self.node_for(destination)
+        target = self.target_node(self.node_for(destination))
         sources = [self.node_for(o) for o in origins]
         if self.router == "ch":
             table = self._native_query().distance_table(
@@ -422,6 +483,7 @@ class RoadGraph:
         if not sources or not targets:
             return out
         src = np.asarray(sources, dtype=np.int64)
+        targets = [self.target_node(t) for t in targets]
         tabled: list[int] = []  # columns answered by the bucket table
         for j, t in enumerate(targets):
             if self.router == "scipy" or self.router == "ch-fields" or t in self._backward:
@@ -447,64 +509,51 @@ class RoadGraph:
         Runs forwards, because reconstructing a path needs predecessors from the source and
         the cached fields are backwards. Only called when the geometry is actually wanted.
         """
-        source, target = self.node_for(origin), self.node_for(destination)
+        source, junction = self.node_for(origin), self.node_for(destination)
         if self.on_query is not None:
-            self.on_query(source, target, "path")
-        if source == target:
+            self.on_query(source, junction, "path")
+        if source == junction:
             return 0.0, [source]
+        cost, nodes = self._routing_path(source, junction)
+        if nodes is None:
+            raise UnreachableError(f"no route from {origin} to {destination}")
+        along = self.routing.junction_of[nodes]
+        # A copy or arrival node stands on its junction: name each junction once.
+        keep = np.concatenate(([True], along[1:] != along[:-1]))
+        return cost, [int(v) for v in along[keep]]
+
+    def _routing_path(self, source: int, junction: int) -> tuple[float, np.ndarray | None]:
+        """Cost and routing nodes of the shortest route from routing node ``source`` to
+        junction ``junction`` (``None`` if there is none)."""
+        target = self.target_node(junction)
         if self.router != "scipy":
             cm, nodes = self._native_query().path(source, target)
             if cm < 0:
-                raise UnreachableError(f"no route from {origin} to {destination}")
-            return float(cm) / WEIGHT_SCALE, [int(v) for v in nodes]
+                return math.inf, None
+            return float(cm) / WEIGHT_SCALE, np.asarray(nodes, dtype=np.int64)
         distances, predecessors = dijkstra(
             self._csr, directed=True, indices=source, return_predecessors=True
         )
         if not np.isfinite(distances[target]):
-            raise UnreachableError(f"no route from {origin} to {destination}")
+            return math.inf, None
         path = [target]
         while path[-1] != source:
             step = int(predecessors[path[-1]])
             if step < 0:
-                raise UnreachableError(f"broken predecessor chain from {origin} to {destination}")
+                return math.inf, None
             path.append(step)
-        return float(distances[target]) / WEIGHT_SCALE, path[::-1]
+        return float(distances[target]) / WEIGHT_SCALE, np.asarray(path[::-1], dtype=np.int64)
 
     def path_geometry(self, origin: Location, destination: Location) -> list[Location]:
-        """The polyline actually driven, shape points included."""
-        _, junctions = self.route(origin, destination)
-        if len(junctions) == 1:
-            return [self.location_of(junctions[0])]
+        """The polyline actually driven, shape points included.
 
-        points: list[Location] = []
-        for u, v in itertools.pairwise(junctions):
-            edge = self._edge_index(u, v)
-            if edge is None:
-                points.append(self.location_of(u))
-                continue
-            start, end = self._geom_offsets[edge], self._geom_offsets[edge + 1]
-            segment = [
-                Location(float(self._geom_lat[i]), float(self._geom_lon[i]))
-                for i in range(start, end)
-            ]
-            # Consecutive edges share a junction; keep it once.
-            points.extend(segment[1:] if points and segment else segment)
-        return points or [self.location_of(junctions[0])]
-
-    def _edge_index(self, u: int, v: int) -> int | None:
-        """The edge the router would have taken from ``u`` to ``v``.
-
-        Parallel edges are common — dual carriageways, service loops, a road split around an
-        island all give two ``u -> v`` edges with different geometry and different lengths.
-        Dijkstra uses the shorter one, so drawing the first one found would show a route
-        nobody drove and overstate its length. Measured on Madison: 6% of junctions have at
-        least one duplicated target, and picking arbitrarily inflated a traced path by 2.4%.
+        Parallel arcs are common (dual carriageways, a road split around an island), so the
+        arc drawn between two junctions is the one the router took, the cheapest: drawing
+        the first found showed a route nobody drove, 2.4% longer on one Madison trace.
         """
-        start, end = int(self._csr.indptr[u]), int(self._csr.indptr[u + 1])
-        hit = np.flatnonzero(self._csr.indices[start:end] == v)
-        if not len(hit):
-            return None
-        return int(start + hit[np.argmin(self._csr.data[start:end][hit])])
+        source, junction = self.node_for(origin), self.node_for(destination)
+        _, arcs = self.route_edges(source, junction)
+        return self.geometry_of(arcs, source)
 
     # -- a changing metric ----------------------------------------------------------------
 
@@ -551,12 +600,16 @@ class RoadGraph:
             return report
         started = time.perf_counter()
         self._weight[changed] = weights[changed]
-        data = self._weight.astype(np.float64)
-        data[self._weight == CLOSED] = np.inf
+        routed = self.routing.routing_arcs_of(changed)
+        self._routing_weight[routed] = self._weight[self.routing.origin[routed]]
+        data = self._routing_weight.astype(np.float64)
+        data[self._routing_weight == CLOSED] = np.inf
         self._csr.data[:] = data
         self._reverse = self._csr.T.tocsr()
         if self._cch is not None:
-            report["native"] = self._cch.update(changed, self._weight[changed])
+            report["native"] = self._cch.update(
+                routed.astype(np.uint32), self._routing_weight[routed]
+            )
         self._backward.clear()
         self._rent.clear()
         self._speed_bound = None
@@ -600,69 +653,57 @@ class RoadGraph:
             return metres
         return 0.0 if math.isinf(bound) else metres / bound
 
-    def route_edges(self, source: int, target: int) -> tuple[float, np.ndarray]:
-        """Cost (metres or seconds) and the arcs of the shortest route, under the metric now
-        in force; parallel arcs resolve to the cheapest, as the router does."""
-        if source == target:
+    def route_edges(
+        self, source: int, target: int, arrived_by: int | None = None
+    ) -> tuple[float, np.ndarray]:
+        """Cost (metres or seconds) and the arcs of the shortest route between two junctions,
+        under the metric in force; parallel arcs resolve to the cheapest, as the router does.
+
+        ``arrived_by`` is the arc a dasher reached ``source`` along without stopping: the
+        route then obeys that arc's turn restrictions at ``source``.
+        """
+        start = self.routing.start_node(source, arrived_by)
+        if source == target and start == source:
             return 0.0, np.empty(0, dtype=np.int64)
         if self.on_query is not None:
             self.on_query(source, target, "path")
-        if self.router != "scipy":
-            cost, nodes = self._native_query().path(source, target)
-            if cost < 0:
-                raise UnreachableError(f"no route from junction {source} to {target}")
-            return float(cost) / WEIGHT_SCALE, self.edges_along(np.asarray(nodes, dtype=np.int64))
-        distances, predecessors = dijkstra(
-            self._csr, directed=True, indices=source, return_predecessors=True
-        )
-        if not np.isfinite(distances[target]):
+        cost, nodes = self._routing_path(start, target)
+        if nodes is None:
             raise UnreachableError(f"no route from junction {source} to {target}")
-        path = [target]
-        while path[-1] != source:
-            path.append(int(predecessors[path[-1]]))
-        return float(distances[target]) / WEIGHT_SCALE, self.edges_along(
-            np.asarray(path[::-1], dtype=np.int64)
+        routing_arcs = _cheapest_arcs(
+            self.routing.indptr, self.routing.heads, self._routing_weight, nodes
         )
+        origin = self.routing.origin[routing_arcs]
+        return cost, origin[origin >= 0]
 
     def edges_along(self, nodes: np.ndarray) -> np.ndarray:
         """The arc taken between each pair of consecutive junctions: the cheapest of any
         parallel arcs under the metric in force, the lowest id among equals."""
-        nodes = np.asarray(nodes, dtype=np.int64)
-        if len(nodes) < 2:
-            return np.empty(0, dtype=np.int64)
-        tails, heads = nodes[:-1], nodes[1:]
-        indptr = self._csr.indptr
-        starts = indptr[tails].astype(np.int64)
-        counts = indptr[tails + 1].astype(np.int64) - starts
-        # Every arc out of every tail, labelled with the step it belongs to.
-        step = np.repeat(np.arange(len(tails)), counts)
-        within = np.arange(int(counts.sum())) - np.repeat(np.cumsum(counts) - counts, counts)
-        candidates = np.repeat(starts, counts) + within
-        hit = self._csr.indices[candidates] == heads[step]
-        candidates, step = candidates[hit], step[hit]
-        if len(np.unique(step)) != len(tails):
-            missing = int(np.setdiff1d(np.arange(len(tails)), step)[0])
-            raise ValueError(f"no arc {int(tails[missing])} -> {int(heads[missing])}")
-        order = np.lexsort((candidates, self._weight[candidates], step))
-        step, candidates = step[order], candidates[order]
-        first = np.concatenate(([True], step[1:] != step[:-1]))
-        chosen: np.ndarray = candidates[first]
-        return chosen
+        return _cheapest_arcs(self._arc_indptr, self._arc_heads, self._weight, nodes)
 
     def arc_offsets(self) -> np.ndarray:
         """CSR offsets: junction ``v``'s outgoing arcs are ``arc_offsets()[v]:[v + 1]``."""
-        return _read_only(np.asarray(self._csr.indptr))
+        return _read_only(self._arc_indptr)
 
     def arc_heads(self) -> np.ndarray:
-        return _read_only(np.asarray(self._csr.indices))
+        return _read_only(self._arc_heads)
 
     def arc_tails(self) -> np.ndarray:
         """The junction each arc leaves from (the inverse of :meth:`arc_offsets`)."""
         tails: np.ndarray | None = getattr(self, "_tails", None)
         if tails is None:
-            tails = np.repeat(np.arange(len(self), dtype=np.int64), np.diff(self._csr.indptr))
+            tails = np.repeat(np.arange(len(self), dtype=np.int64), np.diff(self._arc_indptr))
             self._tails = _read_only(tails)
         return self._tails
+
+    def arc_steps(self) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
+        """Per arc, its second shape point and its second-last one: the first step taken
+        along it, and the last before its head (how turn restrictions find their arcs)."""
+        lo, hi = self._geom_offsets[:-1], self._geom_offsets[1:]
+        lat, lon = self._geom_lat, self._geom_lon
+        first = list(zip(lat[lo + 1].tolist(), lon[lo + 1].tolist(), strict=True))
+        last = list(zip(lat[hi - 2].tolist(), lon[hi - 2].tolist(), strict=True))
+        return first, last
 
     def geometry_of(self, edges: Sequence[int] | np.ndarray, start: int) -> list[Location]:
         """The polyline along ``edges`` (from junction ``start``), shape points included; the
@@ -691,21 +732,56 @@ class RoadGraph:
         return haversine(origin, destination)
 
     def stats(self) -> dict[str, Any]:
-        return {
-            "city": self.city,
-            "junctions": len(self),
-            "edges": self.edge_count,
-            "router": self.router,
-            "field_computations": self.field_computations,
-            "field_cache_hits": self.field_hits,
-            "point_queries": self.point_queries,
-            "table_cells": self.table_cells,
-        } | (
-            # Only for a time metric, so a distance run's output is what it always was.
-            {"metric": self.metric, "metric_changes": self.metric_version}
-            if self.metric != "distance"
-            else {}
+        return (
+            {
+                "city": self.city,
+                "junctions": len(self),
+                "edges": self.edge_count,
+                "router": self.router,
+                "field_computations": self.field_computations,
+                "field_cache_hits": self.field_hits,
+                "point_queries": self.point_queries,
+                "table_cells": self.table_cells,
+            }
+            | (
+                {"turn_restrictions": len(self.turn_restrictions)}
+                if self.turn_restrictions is not None
+                else {}
+            )
+            | (
+                # Only for a time metric, so a distance run's output is what it always was.
+                {"metric": self.metric, "metric_changes": self.metric_version}
+                if self.metric != "distance"
+                else {}
+            )
         )
+
+
+def _cheapest_arcs(
+    indptr: np.ndarray, heads_of: np.ndarray, weight: np.ndarray, nodes: np.ndarray
+) -> np.ndarray:
+    """The arc between each pair of consecutive ``nodes``: the cheapest of any parallel arcs
+    under ``weight``, the lowest id among equals."""
+    nodes = np.asarray(nodes, dtype=np.int64)
+    if len(nodes) < 2:
+        return np.empty(0, dtype=np.int64)
+    tails, heads = nodes[:-1], nodes[1:]
+    starts = indptr[tails].astype(np.int64)
+    counts = indptr[tails + 1].astype(np.int64) - starts
+    # Every arc out of every tail, labelled with the step it belongs to.
+    step = np.repeat(np.arange(len(tails)), counts)
+    within = np.arange(int(counts.sum())) - np.repeat(np.cumsum(counts) - counts, counts)
+    candidates = np.repeat(starts, counts) + within
+    hit = heads_of[candidates] == heads[step]
+    candidates, step = candidates[hit], step[hit]
+    if len(np.unique(step)) != len(tails):
+        missing = int(np.setdiff1d(np.arange(len(tails)), step)[0])
+        raise ValueError(f"no arc {int(tails[missing])} -> {int(heads[missing])}")
+    order = np.lexsort((candidates, weight[candidates], step))
+    step, candidates = step[order], candidates[order]
+    first = np.concatenate(([True], step[1:] != step[:-1]))
+    chosen: np.ndarray = candidates[first]
+    return chosen
 
 
 def _read_only(array: np.ndarray) -> np.ndarray:
