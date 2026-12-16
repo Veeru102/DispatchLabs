@@ -289,3 +289,5 @@ def test_a_blended_forecast_starts_from_now_and_knows_only_closures_in_force() -
         live = day.traversal(epoch, free).astype(np.int64)
         assert np.abs(metric.times[epoch].astype(np.int64) - live).max() <= 1
         assert np.array_equal(np.flatnonzero(metric.closed), np.sort(day.closed(epoch)))
+        # Dispatch costs stay on the live snapshot.
+        assert np.array_equal(np.asarray(graph.weights), travel.actual(epoch))

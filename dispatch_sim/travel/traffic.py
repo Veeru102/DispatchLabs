@@ -121,7 +121,7 @@ class TrafficTravelModel(TravelModel):
     def apply_epoch(self, epoch: int) -> dict[str, Any]:
         """Put the planner's view of ``epoch`` into the graph (and so into every index)."""
         actual = self.actual(epoch)
-        if self.planning == "live":
+        if self.planning != "free-flow":  # dispatch costs: the live snapshot
             planned = actual
         else:
             planned = self._free_flow.copy()
