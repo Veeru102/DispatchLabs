@@ -58,9 +58,20 @@ class TrafficConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     source: Literal["synthetic", "recorded", "free-flow"] = "synthetic"
-    #: What the dispatcher plans with: the traffic in force now (``live``), or free-flow
-    #: times plus closures (``free-flow``). Legs are always *driven* in the actual traffic.
-    planning: Literal["live", "free-flow"] = "live"
+    #: What legs are planned with: the traffic in force now (``live``), free-flow times plus
+    #: closures (``free-flow``), or a time-dependent forecast: a typical day (``profile``),
+    #: now's conditions fading into it over ``blend_minutes`` (``blend``), or the traffic
+    #: that will actually happen (``oracle``: an upper bound, not a forecast). Legs are
+    #: always *driven* in the actual traffic; dispatch costs use the live snapshot.
+    planning: Literal["live", "free-flow", "profile", "blend", "oracle"] = "live"
+    blend_minutes: float = Field(default=15.0, gt=0, allow_inf_nan=False)
+    #: Synthetic: the city the day belongs to. Days of one city share their districts'
+    #: congestion, so ``profile_days`` other days of it make a meaningful profile.
+    city_seed: int | None = Field(default=None, ge=0)
+    profile_days: int = Field(default=10, ge=1)
+    #: Recorded, several days (scripts/prepare_chicago_days.py): the date to replay. Its
+    #: profile is the recording's *earlier* days only.
+    day: str | None = None
     #: Hour of the day at the start of the run (synthetic congestion follows the clock).
     start_hour: float = Field(default=17.0, ge=0, lt=24, allow_inf_nan=False)
     epoch_minutes: float = Field(default=10.0, gt=0, allow_inf_nan=False)
@@ -73,6 +84,18 @@ class TrafficConfig(BaseModel):
     def _recorded_names_a_recording(self) -> TrafficConfig:
         if self.source == "recorded" and not self.recording:
             raise ValueError("recorded traffic needs `recording` naming a prepared file")
+        if self.planning in ("profile", "blend"):
+            if self.source == "synthetic" and self.city_seed is None:
+                raise ValueError(
+                    f"`{self.planning}` planning on synthetic traffic needs a city_seed"
+                )
+            if self.source == "recorded" and self.day is None:
+                raise ValueError(
+                    f"`{self.planning}` planning on recorded traffic needs a multi-day "
+                    "recording and the `day` to replay"
+                )
+            if self.source == "free-flow":
+                raise ValueError("free-flow traffic has nothing to forecast")
         return self
 
 

@@ -14,9 +14,14 @@ Two metrics are in play, and keeping them apart is the point of the model:
   next arc has closed by the time the dasher reaches it, the dasher stops at that junction
   and the engine plans again from there.
 
-Planning is snapshot-based, not time-dependent: neither planner foresees the next epoch.
-That is how a live-traffic router behaves, and it is what makes the predicted and the
-actual arrival differ; the run reports the error.
+``live`` and ``free-flow`` planning are snapshots: neither foresees the next epoch. That is
+how a live-traffic router behaves, and it is what makes the predicted and the actual arrival
+differ; the run reports the error. The time-dependent planners (``profile``, ``blend``,
+``oracle``; :mod:`dispatch_sim.traffic.td`) plan each leg, and predict its arrival, by
+earliest-arrival search on a forecast made at the start of the current epoch. Dispatch
+costs (:meth:`cost` and friends) stay on the live snapshot under every planner: on
+dispatch-length trips the snapshot is within a fraction of a percent of perfect foresight
+(``docs/routing_td.md``), and costing every candidate time-dependently would not pay.
 
 Units: :meth:`cost` is seconds; :meth:`distance` stays metres (the length of the route the
 planner would take), so distance metrics keep their meaning. Driving keeps time in whole
@@ -42,7 +47,9 @@ from dispatch_sim.traffic.schedule import TrafficSchedule
 from dispatch_sim.travel.base import TravelModel
 from dispatch_sim.travel.haversine import DEFAULT_SPEED_MS
 
-PLANNING = ("live", "free-flow")
+PLANNING = ("live", "free-flow", "profile", "blend", "oracle")
+#: Planners that route legs on a time-dependent forecast.
+FORECASTS = ("profile", "blend", "oracle")
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +82,8 @@ class TrafficTravelModel(TravelModel):
         data_dir: Path = DATA_DIR,
         schedule: TrafficSchedule | None = None,
         planning: str = "live",
+        profile: TrafficSchedule | None = None,
+        blend_s: float = 900.0,
         audit: bool = False,
     ) -> None:
         super().__init__(speed_ms=speed_ms)
@@ -90,6 +99,11 @@ class TrafficTravelModel(TravelModel):
         if len(self.schedule.group) != len(self._free_flow):
             raise ValueError("the schedule was made for a different graph")
         self.planning = planning
+        if planning in ("profile", "blend") and profile is None:
+            raise ValueError(f"{planning!r} planning needs a profile schedule")
+        self.profile = profile
+        self.blend_s = blend_s
+        self._router: td.Router | None = None
         self._lengths = graph.lengths_cm
         self.epoch = -1
         self.updates: list[dict[str, Any]] = []
@@ -115,9 +129,28 @@ class TrafficTravelModel(TravelModel):
             planned[closed] = CLOSED
         report = self.graph.set_weights(planned)
         report = {"epoch": epoch, **report}
+        if self.planning in FORECASTS:
+            report["forecast_seconds"] = self._forecast(epoch)
         self.epoch = epoch
         self.updates.append(report)
         return report
+
+    def _forecast(self, epoch: int) -> float:
+        """Install the time-dependent forecast made at the start of ``epoch``."""
+        now = float(self.schedule.starts[epoch])
+        free = self._free_flow
+        if self.planning == "oracle":
+            metric = td.oracle(self.schedule, free, now)
+        elif self.planning == "profile":
+            assert self.profile is not None
+            metric = td.profiled(self.schedule, self.profile, free, now)
+        else:
+            assert self.profile is not None
+            metric = td.blended(self.schedule, self.profile, free, now, self.blend_s)
+        if self._router is None:
+            self._router = td.Router(self.graph)
+        self._router.use(metric)
+        return self._router.install_seconds
 
     # -- costs: seconds under the planner's metric ----------------------------------------
 
@@ -183,6 +216,17 @@ class TrafficTravelModel(TravelModel):
             plan = self._plans[key] = self.graph.route_edges(source, target, arrived_by)
             plan[1].flags.writeable = False  # shared by every caller of this plan
         return plan
+
+    def plan_leg(
+        self, source: int, target: int, now: float, arrived_by: int | None = None
+    ) -> tuple[float, np.ndarray]:
+        """Predicted seconds and the arcs of the route a leg setting off ``now`` takes."""
+        if self._router is None:
+            _, arcs = self.plan(source, target, arrived_by)
+            return self.predict(arcs, now), arcs
+        depart = td.to_cs(now)
+        arrive, arcs = self._router.route(source, target, depart, arrived_by)
+        return arrive / td.CS - now, arcs
 
     def predict(self, arcs: np.ndarray, started_at: float) -> float:
         """Seconds the planner expects ``arcs`` to take, setting off at ``started_at``: the

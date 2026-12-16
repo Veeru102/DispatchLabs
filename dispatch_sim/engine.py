@@ -366,10 +366,13 @@ class SimulationEngine:
                 model_kwargs = graph_kwargs
             elif config.travel_model == "traffic":
                 graph = graph_kwargs["graph"]
+                schedule, profile = _traffic_schedule(config, graph, streams)
                 model_kwargs = {
                     "graph": graph,
-                    "schedule": _traffic_schedule(config, graph, streams),
+                    "schedule": schedule,
+                    "profile": profile,
                     "planning": config.traffic_settings.planning,
+                    "blend_s": config.traffic_settings.blend_minutes * 60.0,
                 }
             travel = build_travel_model(
                 config.travel_model,
@@ -759,11 +762,11 @@ class SimulationEngine:
         target = self._traffic.graph.node_for(trip.stops[trip.next_stop].location)
         try:
             # Still moving: the turns allowed from the road it arrived on still apply.
-            _, arcs = self._traffic.plan(trip.node, target, trip.arrived_by)
+            _, arcs = self._traffic.plan_leg(trip.node, target, self.now, trip.arrived_by)
             self.metrics.record_reroute()
         except UnreachableError:
             # Every permitted turn from that road is closed: the dasher turns around.
-            _, arcs = self._traffic.plan(trip.node, target)
+            _, arcs = self._traffic.plan_leg(trip.node, target, self.now)
             self.metrics.record_reroute(turned_around=True)
         self._drive(event.dasher_id, trip, arcs)
 
@@ -792,8 +795,7 @@ class SimulationEngine:
         trip.leg_metres = 0.0
         trip.leg_arcs = []
         target = self._traffic.graph.node_for(trip.stops[trip.next_stop].location)
-        _, arcs = self._traffic.plan(trip.node, target)
-        trip.predicted = self._traffic.predict(arcs, self.now)
+        trip.predicted, arcs = self._traffic.plan_leg(trip.node, target, self.now)
         self._drive(dasher_id, trip, arcs)
 
     def _drive(self, dasher_id: str, trip: _Trip, arcs: np.ndarray) -> None:
@@ -981,26 +983,51 @@ class SimulationEngine:
 
 def _traffic_schedule(
     config: ScenarioConfig, graph: RoadGraph, streams: RandomStreams
-) -> TrafficSchedule:
-    """The schedule a traffic scenario names, built for ``graph``."""
-    from dispatch_sim.traffic import TrafficSchedule, synthetic_schedule
+) -> tuple[TrafficSchedule, TrafficSchedule | None]:
+    """The schedule a traffic scenario names, built for ``graph``, and the profile a
+    forecasting planner uses (``None`` for the others)."""
+    from dispatch_sim.traffic import TrafficSchedule, synthetic_profile, synthetic_schedule
 
     settings = config.traffic_settings
+    wants_profile = settings.planning in ("profile", "blend")
     if settings.source == "free-flow":
-        return TrafficSchedule.free_flow(len(graph.free_flow))
+        return TrafficSchedule.free_flow(len(graph.free_flow)), None
     if settings.source == "recorded":
-        from dispatch_sim.traffic.recorded import load_recorded
+        from dispatch_sim.traffic.recorded import load_days, load_recorded
 
         assert settings.recording is not None
-        return load_recorded(settings.recording, graph)
-    return synthetic_schedule(
+        if settings.day is None:
+            return load_recorded(settings.recording, graph), None
+        days = load_days(settings.recording, graph)
+        if settings.day not in days.dates:
+            raise ValueError(f"{settings.recording} has no day {settings.day}")
+        i = days.dates.index(settings.day)
+        if wants_profile and i == 0:
+            raise ValueError(f"no recorded day before {settings.day} to build a profile from")
+        return days.day(i), days.profile(list(range(i))) if wants_profile else None
+    # Its own stream: the schedule depends on the seed alone, and drawing it moves no other
+    # stream, so orders and dashers are exactly those of the same seed's road run.
+    seed = streams.fresh("traffic").getrandbits(63)
+    epoch_s = settings.epoch_minutes * 60.0
+    profile = None
+    if wants_profile:
+        assert settings.city_seed is not None
+        profile = synthetic_profile(
+            graph,
+            city_seed=settings.city_seed,
+            day_seeds=list(range(1, settings.profile_days + 1)),  # never the day's own seed
+            duration_s=config.duration_seconds,
+            start_hour=settings.start_hour,
+            epoch_s=epoch_s,
+        )
+    schedule = synthetic_schedule(
         graph,
-        # Its own stream: the schedule depends on the seed alone, and drawing it moves no
-        # other stream, so orders and dashers are exactly those of the same seed's road run.
-        seed=streams.fresh("traffic").getrandbits(63),
+        seed=seed,
+        city_seed=settings.city_seed,
         duration_s=config.duration_seconds,
         start_hour=settings.start_hour,
-        epoch_s=settings.epoch_minutes * 60.0,
+        epoch_s=epoch_s,
         incidents_per_hour=settings.incidents_per_hour,
         closures_per_hour=settings.closures_per_hour,
     )
+    return schedule, profile

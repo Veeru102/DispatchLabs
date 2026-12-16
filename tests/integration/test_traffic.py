@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import math
 from fractions import Fraction
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from dispatch_sim.config import AreaBounds, ScenarioConfig, TrafficConfig
 from dispatch_sim.engine import SimulationEngine
-from dispatch_sim.geo.road import RoadGraph
+from dispatch_sim.geo.road import RoadGraph, native
 from dispatch_sim.geo.road.graph import CLOSED
 from dispatch_sim.traffic import TrafficSchedule, synthetic_schedule
 from dispatch_sim.traffic.schedule import strongly_connected_without
@@ -206,3 +207,85 @@ def test_free_flow_schedule_has_one_epoch() -> None:
     schedule = TrafficSchedule.free_flow(4)
     assert schedule.epochs == 1
     assert schedule.weights(0, np.array([5, 6, 7, 8], dtype=np.uint32)).tolist() == [5, 6, 7, 8]
+
+
+@pytest.mark.skipif(not native.available(), reason="needs the native routing core")
+def test_perfect_foresight_predicts_every_leg_exactly() -> None:
+    """Oracle planning, FIFO driving and the same integer arithmetic: every predicted
+    arrival is the actual one, through incidents and across epochs. (No closures: nobody
+    foresees those, so they would force reroutes.)"""
+    config = _config(planning="oracle", city_seed=3, closures_per_hour=0, incidents_per_hour=30)
+    traffic = SimulationEngine.from_config(config).run().stats["metrics"]["traffic"]
+    assert traffic["legs"] > 50
+    assert traffic["eta_max_abs_error_s"] < 1e-6
+
+
+@pytest.mark.skipif(not native.available(), reason="needs the native routing core")
+@pytest.mark.parametrize("planning", ["profile", "blend"])
+def test_forecast_planning_runs_are_deterministic(planning: str) -> None:
+    config = _config(planning=planning, city_seed=3, closures_per_hour=20, incidents_per_hour=20)
+    first = SimulationEngine.from_config(config).run()
+    assert first.to_json() == SimulationEngine.from_config(config).run().to_json()
+    assert first.stats["metrics"]["traffic"]["legs"] > 50
+
+
+def test_forecasts_need_something_to_forecast_from() -> None:
+    with pytest.raises(ValueError, match="city_seed"):
+        TrafficConfig(planning="profile")
+    with pytest.raises(ValueError, match="day"):
+        TrafficConfig(source="recorded", recording="x", planning="blend")
+    with pytest.raises(ValueError, match="nothing to forecast"):
+        TrafficConfig(source="free-flow", planning="blend")
+    TrafficConfig(planning="oracle")  # the oracle needs no history
+
+
+def test_a_recorded_days_profile_never_sees_the_day_or_later(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dispatch_sim import engine
+    from dispatch_sim.rng import RandomStreams
+    from dispatch_sim.traffic import recorded
+
+    graph = RoadGraph.for_city("madison", metric="time")
+    dates = ["2023-04-04", "2023-04-11", "2023-04-18", "2023-04-25"]
+    arrays: dict[str, np.ndarray] = {
+        "starts": np.zeros(1),
+        "group": np.ones(len(graph.free_flow), dtype=np.int32),
+        "factor": np.array([[[1.0, 1.0 + d]] for d in range(4)]),
+        "seen": np.ones((4, 2), dtype=bool),
+        "dates": np.array(dates),
+        "start_hour": np.array(15.0),
+    }
+    recorded.save_recording(tmp_path / "tue.npz", graph, arrays, {"local_start": "15:00"})
+    monkeypatch.setattr(recorded, "recordings_dir", lambda: tmp_path)
+    config = _config(source="recorded", recording="tue", day="2023-04-18", planning="blend")
+    schedule, profile = engine._traffic_schedule(config, graph, RandomStreams(1))
+    assert schedule.factor.tolist() == [[1.0, 3.0]]
+    assert profile is not None and profile.factor.tolist() == [[1.0, 1.5]]  # days 0 and 1
+    first = _config(source="recorded", recording="tue", day="2023-04-04", planning="profile")
+    with pytest.raises(ValueError, match="no recorded day before"):
+        engine._traffic_schedule(first, graph, RandomStreams(1))
+
+
+@pytest.mark.skipif(not native.available(), reason="needs the native routing core")
+def test_a_blended_forecast_starts_from_now_and_knows_only_closures_in_force() -> None:
+    """At each epoch the forecast's first epoch is the traffic in force (within the 1 cs
+    of rounding the blend's ratio allows), and its closures are exactly those now."""
+    from dispatch_sim.traffic import synthetic_profile
+
+    graph = RoadGraph.for_city("madison", metric="time")
+    day = synthetic_schedule(
+        graph, seed=9, city_seed=3, closures_per_hour=30, duration_s=3600, start_hour=16.0
+    )
+    profile = synthetic_profile(
+        graph, city_seed=3, day_seeds=[1, 2], duration_s=3600, start_hour=16.0
+    )
+    travel = TrafficTravelModel(graph=graph, schedule=day, planning="blend", profile=profile)
+    free = np.asarray(graph.free_flow)
+    for epoch in range(day.epochs):
+        travel.apply_epoch(epoch)
+        assert travel._router is not None and travel._router.metric is not None
+        metric = travel._router.metric
+        live = day.traversal(epoch, free).astype(np.int64)
+        assert np.abs(metric.times[epoch].astype(np.int64) - live).max() <= 1
+        assert np.array_equal(np.flatnonzero(metric.closed), np.sort(day.closed(epoch)))
