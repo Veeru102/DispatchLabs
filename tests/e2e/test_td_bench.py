@@ -89,3 +89,88 @@ def test_the_blend_is_tuned_without_looking_at_test_days() -> None:
     # A day whose traffic never changes: holding now (a long fade) beats any profile.
     flat = np.repeat(1 + rng.random((4, 1, 6)), 12, axis=1)
     assert bench.tune_blend(flat, seen)[0] == max(bench.BLEND_MINUTES)
+
+
+# -- the README quotes the current write-up -----------------------------------------------------
+
+DOC = Path("docs/routing_td.md")
+needs_doc = pytest.mark.skipif(not DOC.exists(), reason="time-dependent report not generated")
+
+
+def _quality() -> dict[tuple[str, str], dict[str, dict[str, str]]]:
+    """Route-quality tables by (source, trip class), rows by planner."""
+    out: dict[tuple[str, str], dict[str, dict[str, str]]] = {}
+    source = kind = ""
+    header: list[str] | None = None
+    for line in DOC.read_text().splitlines():
+        if line.startswith("**synthetic") or line.startswith("**recorded"):
+            source = line.split(" ")[0].strip("*")
+        elif line.startswith(("*Local", "*Long")):
+            kind = line.split(" ")[0].strip("*").lower()
+        if not line.startswith("|"):
+            header = None
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if header is None:
+            header = cells
+        elif not set(line) <= set("|-") and header[0] == "planner":
+            out.setdefault((source, kind), {})[cells[0]] = dict(zip(header, cells, strict=True))
+    return out
+
+
+def _speed(graph: str, trips: str) -> dict[str, str]:
+    lines = DOC.read_text().splitlines()
+    header = next(line for line in lines if line.startswith("| graph, trips"))
+    row = next(line for line in lines if line.startswith(f"| {graph}, {trips}"))
+
+    def cells(text: str) -> list[str]:
+        return [c.strip() for c in text.strip("|").split("|")]
+
+    return dict(zip(cells(header), cells(row), strict=True))
+
+
+@needs_doc
+def test_readme_quotes_the_current_time_dependent_results() -> None:
+    readme = Path("README.md").read_text()
+    q = _quality()
+
+    def pair(source: str, kind: str, planner: str) -> str:
+        row = q[(source, kind)][planner]
+        return f"{row['extra time: mean']} / {row['ETA error: mean abs']}"
+
+    for label, source, kind in (
+        ("simulated, ~70-minute trips", "synthetic", "long"),
+        ("simulated, ~10-minute trips", "synthetic", "local"),
+        ("real Chicago Tuesdays, ~9-minute trips", "recorded", "local"),
+    ):
+        expected = (
+            f"| {label}: extra drive time / ETA error | {pair(source, kind, 'snapshot (live)')} "
+            f"| {pair(source, kind, 'blend')} | 0 / 0 |"
+        )
+        assert expected in readme
+    long = _speed("Chicago metro", "long")
+    cch = long["static CCH (snapshot): p50 / p95"].split(" / ")[0]
+    astar = long["TD A*: p50 / p95"].split(" / ")[0]
+    assert f"| query p50, long trips: static CCH / time-dependent A* | {cch} | {astar} |" in readme
+
+    def us(text: str) -> float:
+        value, unit = text.split()
+        return float(value) * (1000 if unit == "ms" else 1)
+
+    assert us(astar) / us(cch) > 100  # "over 100x a static one"
+
+
+@needs_doc
+def test_the_published_minutes_match_the_readme_labels() -> None:
+    q = _quality()
+    for source, kind, minutes in (("synthetic", "long", 70), ("synthetic", "local", 10)):
+        text = DOC.read_text()
+        caption = next(
+            line
+            for line in text.splitlines()
+            if line.startswith(f"*{kind.capitalize()} trips*")
+            and text.index(line) > text.index(f"**{source}")
+        )
+        median = float(caption.split("median ")[1].split(" minutes")[0])
+        assert abs(median - minutes) / minutes < 0.1
+    assert q[("recorded", "local")]

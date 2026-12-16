@@ -189,7 +189,7 @@ def _speed(results: dict[str, Any]) -> list[str]:
                 "routing arcs",
                 "epochs",
                 "install a forecast",
-                "first install (builds the bounds hierarchy)",
+                "first install (builds the bounds hierarchy; order cached)",
                 "arc times",
                 "router + bounds hierarchy",
             ],
