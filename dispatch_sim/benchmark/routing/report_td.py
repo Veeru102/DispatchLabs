@@ -20,6 +20,14 @@ PLANNER_NAMES = {
 }
 
 
+ORDER = ["synthetic", "recorded"]
+
+
+def _in_order(by_source: dict[str, Any]) -> list[tuple[str, Any]]:
+    """Simulated first, then real: the order the document explains them in."""
+    return sorted(by_source.items(), key=lambda item: ORDER.index(item[0]))
+
+
 def _pct(value: float, digits: int = 2) -> str:
     return f"{value:.{digits}f}%"
 
@@ -38,7 +46,7 @@ def _forecasts(results: dict[str, Any]) -> list[str]:
         "recorded ones are one City segment each.",
         "",
     ]
-    for name, f in results["forecasts"].items():
+    for name, f in _in_order(results["forecasts"]):
         source = results["sources"][name]
         horizons = list(next(iter(f["mae_pct"].values())))
         rows = [
@@ -69,7 +77,7 @@ def _quality(results: dict[str, Any]) -> list[str]:
         "(nobody forecasts them); incidents are in.",
         "",
     ]
-    for name, by_kind in results["quality"].items():
+    for name, by_kind in _in_order(results["quality"]):
         source = results["sources"][name]
         lines += [f"**{source['label']}.**", ""]
         for kind, q in by_kind.items():
@@ -127,7 +135,9 @@ def _speed(results: dict[str, Any]) -> list[str]:
         "snapshot, which is what a snapshot planner pays. Latency is timed per query in C++. "
         "The benchmark fails unless every A* arrival equals Dijkstra's. *Install* puts a new "
         "forecast in place: arc times into the router, and per-arc lower bounds customized into "
-        "a second hierarchy (the A* potentials).",
+        "a second hierarchy (the A* potentials). A* pays a fixed cost per query, a walk up the "
+        "target's elimination-tree path and a potential for every node it reaches; a speed-up "
+        "below 1 means a plain Dijkstra would have been quicker for those trips.",
         "",
     ]
     rows = []
@@ -141,6 +151,7 @@ def _speed(results: dict[str, Any]) -> list[str]:
                     f"{q['td_astar']['settled_p50']:,.0f}",
                     f"{_us(q['td_dijkstra']['p50_us'])} / {_us(q['td_dijkstra']['p95_us'])}",
                     f"{q['td_dijkstra']['settled_p50']:,.0f}",
+                    f"{q['td_dijkstra']['p50_us'] / q['td_astar']['p50_us']:.2f}{chr(0xD7)}",
                     f"{_us(q['static_cch']['p50_us'])} / {_us(q['static_cch']['p95_us'])}",
                 ]
             )
@@ -152,6 +163,7 @@ def _speed(results: dict[str, Any]) -> list[str]:
                 "settled",
                 "TD Dijkstra: p50 / p95",
                 "settled",
+                "A* speed-up (p50)",
                 "static CCH (snapshot): p50 / p95",
             ],
             rows,
@@ -201,11 +213,14 @@ def _dispatch(results: dict[str, Any]) -> list[str]:
         f"`{sc['strategy']}`), planning every leg with each forecast and driving it in the same "
         "traffic. Assignment costs use the live snapshot under every planner, so assignments "
         "barely move; the forecast changes each leg's route and its predicted arrival. Means "
-        "over the runs listed (synthetic: one per seed; recorded: one per test day).",
+        "over the runs listed (synthetic: one per seed; recorded: one per test day). Recorded "
+        "traffic changes only the City arterials it covers; a run's legs, spread over the "
+        "whole metro area, rarely use them, so under it every planner's legs are nearly "
+        "free-flow and nearly exactly predicted.",
         "",
     ]
     rows = []
-    for source in dict.fromkeys(r["source"] for r in runs):
+    for source in sorted({r["source"] for r in runs}, key=ORDER.index):
         for planning in ("live", "profile", "blend", "oracle"):
             sel = [r for r in runs if r["source"] == source and r["planning"] == planning]
             if not sel:

@@ -10,8 +10,10 @@ python -c "import dispatch_native"           # road mode now uses it automatical
 DISPATCH_ROUTER=scipy python ...             # force the scipy fallback
 ```
 
-Measured results are in [`docs/routing_native.md`](../docs/routing_native.md) (routing) and
-[`docs/routing_dispatch.md`](../docs/routing_dispatch.md) (nearest-dasher search, whole runs).
+Measured results are in [`docs/routing_native.md`](../docs/routing_native.md) (routing),
+[`docs/routing_dispatch.md`](../docs/routing_dispatch.md) (nearest-dasher search, whole runs),
+[`docs/routing_traffic.md`](../docs/routing_traffic.md) (changing weights) and
+[`docs/routing_td.md`](../docs/routing_td.md) (time-dependent routing).
 
 ## What is here
 
@@ -23,6 +25,7 @@ Measured results are in [`docs/routing_native.md`](../docs/routing_native.md) (r
 | `src/nested_dissection.cpp` | metric-independent order by nested dissection (inertial flow, node-split max flow) |
 | `src/cch.cpp` | customizable CH: chordal structure, full customization, partial updates of changed arcs |
 | `src/knn.cpp` | exact k-nearest objects on the road network over a changing object set: network expansion and CH buckets |
+| `src/td.cpp` | time-dependent earliest arrival on a FIFO metric: Dijkstra, A* with CH-Potentials, one-to-many |
 | `src/dijkstra.h` | point-to-point Dijkstra that stops at the target: the no-preprocessing baseline |
 | `src/heap.h` | indexed 4-ary heap |
 | `src/routingkit_bindings.cpp` | RoutingKit's CH behind the same interface (benchmark only) |
@@ -126,6 +129,16 @@ cross-check, seed 6).
   a non-strict tie in the full pass, skipped input arcs, no propagation to dependent arcs,
   triangles read in the wrong direction, a max-heap, a middle-only change treated as no
   change, a strict tightness filter, and a skipped tightness check are each caught.
+- The same graphs drive the time-dependent router: up to six epochs of random arc times
+  (zero-time arcs kept at zero throughout, as the turn-expanded graph's arrival arcs are),
+  random closures, every pair from a random departure, through Dijkstra, A* and one-to-many,
+  against a label-correcting reference with no queue; every returned route is walked and must
+  arrive when reported. In Python (`tests/integration/test_td_routing.py`) the same searches
+  match brute force over every simple path on tiny graphs and a pure-Python Dijkstra on
+  larger ones. Mutation-tested: rounding down at an epoch boundary, entering closed arcs,
+  overestimating potentials, inflating the A* key, pruning a node that can still reach the
+  target, a potential taken only from the target's tree path, and one-to-many stopping at the
+  first target are each caught.
 - `tests/unit/test_native_ch.py`, `tests/unit/test_native_cch.py`: the Python package against
   scipy, on random graphs and on Madison, before and after closures; RoutingKit agreement,
   closures included (our closed marker is above RoutingKit's infinity, and an unclamped one
@@ -139,11 +152,14 @@ cross-check, seed 6).
 
 ## Limitations
 
-- **No turn costs, no time-dependence.** Any integer metric (centimetres or centiseconds),
-  and a metric holds until it is replaced: no time-dependent (TD-CCH) queries. Turn
-  *restrictions* are honoured without the core knowing: the Python layer hands it a graph
-  expanded at restricted junctions (`dispatch_sim/geo/road/turns.py`). Turn *costs* would need
-  an edge-based graph. The static hierarchy still needs a rebuild on any change (2.9 s metro,
+- **No turn costs; time-dependence by search, not by hierarchy.** Any integer metric
+  (centimetres or centiseconds). Time-dependent queries run A* over the plain graph with
+  potentials from a hierarchy of per-arc lower bounds: exact, and no slower to set up than a
+  customization, but a query settles far more nodes than a static hierarchy query does
+  (`docs/routing_td.md`). A time-dependent hierarchy (TCH, CATCHUp) would be faster per query
+  and would have to be rebuilt for every new forecast. Turn *restrictions* are honoured
+  without the core knowing: the Python layer hands it a graph expanded at restricted
+  junctions (`dispatch_sim/geo/road/turns.py`). Turn *costs* would need an edge-based graph. The static hierarchy still needs a rebuild on any change (2.9 s metro,
   23 s three states, under travel time); the customizable one absorbs a whole new metric in
   31.6 ms and 210.9 ms ([`docs/routing_traffic.md`](../docs/routing_traffic.md)).
 - **A CCH is bigger and, on the largest graph, slower to query.** Chordal shortcuts are not
