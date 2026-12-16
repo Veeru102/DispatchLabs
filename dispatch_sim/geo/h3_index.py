@@ -126,6 +126,7 @@ class H3GeoIndex(NearestDasherIndex):
         num_dashers: int,
         target_per_cell: float = TARGET_DASHERS_PER_CELL,
         travel: TravelModel | None = None,
+        adaptive: bool = True,
     ) -> H3GeoIndex:
         """Pick a resolution and ring cap that suit this scenario's size and density.
 
@@ -146,7 +147,7 @@ class H3GeoIndex(NearestDasherIndex):
         # which dasher is chosen relative to a full scan.
         index._diagonal_m = _bounds_diagonal_m(bounds)
         index.max_ring = max(1, index.rings_for_radius(index._diagonal_m))
-        if area_km2 > 0:
+        if adaptive and area_km2 > 0:
             index.adaptive = True
             index._area_km2 = area_km2
             index._target_per_cell = target_per_cell

@@ -87,11 +87,16 @@ def test_small_swings_in_the_idle_count_do_not_rebuild() -> None:
     assert "resolution_changes" not in index.stats()
 
 
-def test_an_index_built_by_hand_keeps_its_resolution() -> None:
+def test_an_index_built_by_hand_or_asked_to_keeps_its_resolution() -> None:
     index = H3GeoIndex(resolution=9)
     index.index_all(_fleet(3, seed=5))
     index.k_nearest(Location(41.9, -87.9), 2)
     assert not index.adaptive and index.resolution == 9
+    fixed = H3GeoIndex.for_scenario(CHICAGO, 4000, adaptive=False)
+    start = fixed.resolution
+    fixed.index_all(_fleet(5, seed=6))
+    fixed.k_nearest(Location(41.9, -87.9), 2)
+    assert not fixed.adaptive and fixed.resolution == start
 
 
 @pytest.mark.parametrize("strategy", ["h3_greedy", "hungarian_batch", "batched"])
