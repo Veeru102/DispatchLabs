@@ -20,6 +20,8 @@ Measured results are in [`docs/routing_native.md`](../docs/routing_native.md) (r
 | `src/ch_build.cpp` | node ordering, witness searches, shortcuts |
 | `src/ch_query.cpp` | point-to-point with stall-on-demand, path unpacking, bucket many-to-many, PHAST one-to-all |
 | `src/ch_io.cpp` | save/load, with a fingerprint of the graph it was built from |
+| `src/nested_dissection.cpp` | metric-independent order by nested dissection (inertial flow, node-split max flow) |
+| `src/cch.cpp` | customizable CH: chordal structure, full customization, partial updates of changed arcs |
 | `src/knn.cpp` | exact k-nearest objects on the road network over a changing object set: network expansion and CH buckets |
 | `src/dijkstra.h` | point-to-point Dijkstra that stops at the target: the no-preprocessing baseline |
 | `src/heap.h` | indexed 4-ary heap |
@@ -117,8 +119,17 @@ cross-check, seed 6).
   stream of adds, removes and queries (with exclusions) through both kNN indexes against
   brute force; a bucket scan or search stop that compares with the wrong inequality, a bound
   that ignores multiplicity, and a query that ignores exclusions are each caught.
-- `tests/unit/test_native_ch.py`: the Python package against scipy, on random graphs and on
-  Madison; RoutingKit agreement.
+- The same graphs drive the customizable hierarchy under three orders (nested dissection,
+  shuffled, identity): three rounds of closures, reopenings, slowdowns and speedups, each
+  applied as a partial update and compared *bit for bit* (weights and middles) with a fresh
+  full customization, then every pair queried and both kNN indexes re-checked. Mutation-tested:
+  a non-strict tie in the full pass, skipped input arcs, no propagation to dependent arcs,
+  triangles read in the wrong direction, a max-heap, a middle-only change treated as no
+  change, a strict tightness filter, and a skipped tightness check are each caught.
+- `tests/unit/test_native_ch.py`, `tests/unit/test_native_cch.py`: the Python package against
+  scipy, on random graphs and on Madison, before and after closures; RoutingKit agreement,
+  closures included (our closed marker is above RoutingKit's infinity, and an unclamped one
+  makes it route through the closure: the binding clamps, and a test holds it).
 - `tests/integration/test_native_routing.py`: whole simulation runs byte-identical under
   every router, route polylines included.
 - `tests/integration/test_road_index.py`: every kNN backend against brute force through the
@@ -128,9 +139,14 @@ cross-check, seed 6).
 
 ## Limitations
 
-- **One metric, no turns.** Distance in centimetres only; no turn restrictions or penalties,
-  and no time-dependent or live-traffic weights. A changed weight means a rebuild (9 s
-  metro, 106 s three states); customizable CH would make that a seconds-scale update.
+- **No turns, no time-dependence.** Any integer metric (centimetres or centiseconds), but no
+  turn restrictions or penalties, and a metric holds until it is replaced: no time-dependent
+  (TD-CCH) queries. The static hierarchy still needs a rebuild on any change (2.9 s metro,
+  23 s three states, under travel time); the customizable one absorbs a whole new metric in
+  31.6 ms and 210.9 ms ([`docs/routing_traffic.md`](../docs/routing_traffic.md)).
+- **A CCH is bigger and, on the largest graph, slower to query.** Chordal shortcuts are not
+  witness-pruned: 4x the memory of the static hierarchy, and on the three-state graph
+  queries about 2x slower (81.9 µs against 40.0 µs p50). On the metro graph they are level.
 - **Serial build.** Contraction is single-threaded, which is also what keeps it
   byte-deterministic. A parallel build would need independent-set rounds and a check that
   the output is still unique.
@@ -144,9 +160,11 @@ cross-check, seed 6).
   fitted on an M3 Pro against two graphs. Wrong rates cost speed, never correctness. Its
   rent-or-buy bound shows in the benchmark: on a sparse fleet it pays for expansion until
   buckets are bought, which made it 1.51× slower than buckets alone on that run.
-- **Buckets assume a static graph.** A changed weight invalidates every stored search space
-  along with the hierarchy. Traffic-aware weights (Phase 3) need customizable CH and a
-  re-insert of the idle fleet, or expansion alone while weights move.
+- **Buckets are rebuilt when the metric changes.** Stored search spaces are distances under
+  the old metric, so the adaptive index rebuilds them over the idle fleet (134.5 ms for 3,000
+  dashers on the metro graph, several times a customization); network expansion just reads
+  the new weights. At ten-minute traffic epochs that is noise. The adaptive rent-or-buy does
+  not yet charge rebuilds to buckets, which it should if metrics changed every few seconds.
 - **No restricted one-to-many.** Our one-to-many is a full PHAST sweep or buckets.
   RoutingKit's pinned targets beat both for one source to 1,000 targets on the three-state
   graph (4.5 ms against 8.3 ms); restricted PHAST would close that.

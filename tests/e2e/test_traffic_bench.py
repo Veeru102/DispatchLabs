@@ -117,3 +117,86 @@ def test_live_and_free_flow_are_paired_by_seed() -> None:
     assert summary["seeds"] == 2
     assert summary["delivered"]["delta"] == pytest.approx(1.0)  # (3 + -1) / 2
     assert (summary["delivered"]["min"], summary["delivered"]["max"]) == (-1.0, 3.0)
+
+
+# -- the READMEs quote the current write-up -----------------------------------------------
+
+
+def _tables() -> dict[str, list[dict[str, str]]]:
+    """Every table in the doc, keyed by the bold or heading line above it."""
+    tables: dict[str, list[dict[str, str]]] = {}
+    title, header = "", None
+    for line in DOC.read_text().splitlines():
+        if not line.startswith("|"):
+            header = None
+            if line.startswith(("**", "#")):
+                title = line.strip("#* ").split("**")[0].strip()
+            continue
+        cells = [c.strip().strip("*").replace("`", "") for c in line.strip("|").split("|")]
+        if header is None:
+            header = cells
+            tables[title] = []
+        elif not set(line) <= set("|-"):
+            tables[title].append(dict(zip(header, cells, strict=True)))
+    return tables
+
+
+def _cell(rows: list[dict[str, str]], first: str, column: str) -> str:
+    return next(r[column] for r in rows if r[next(iter(r))].startswith(first))
+
+
+needs_doc = pytest.mark.skipif(not DOC.exists(), reason="traffic report not generated")
+
+
+@needs_doc
+def test_readme_quotes_the_current_update_costs() -> None:
+    tables, readme = _tables(), Path("README.md").read_text()
+    metro, states = tables["Chicago metro"], tables["Illinois + Indiana + Wisconsin"]
+    rebuild = [
+        f"{_cell(t, 'traffic epoch', 'static CH rebuild')} → "
+        f"{_cell(t, 'traffic epoch', 'our CCH').removesuffix(' (full)')} "
+        f"(**{_cell(t, 'traffic epoch', 'vs rebuild')}**)"
+        for t in (metro, states)
+    ]
+    assert f"| {rebuild[0]} | {rebuild[1]} |" in readme
+    rk = [_cell(t, "traffic epoch", "RoutingKit CCH") for t in (metro, states)]
+    assert f"| the same on RoutingKit's CCH | {rk[0]} | {rk[1]} |" in readme
+    closed = [
+        _cell(t, "one road closed", "our CCH").removesuffix(" (partial)") for t in (metro, states)
+    ]
+    assert f"| one road closed | {closed[0]} | {closed[1]} |" in readme
+
+
+@needs_doc
+def test_readme_quotes_the_current_query_times() -> None:
+    queries, readme = _tables()["Queries after a change"], Path("README.md").read_text()
+    pairs = [
+        "{} / {} µs".format(
+            *(
+                _cell(queries, graph, f"{engine} (p50 / p95 µs)").split(" / ")[0]
+                for engine in ("our CCH", "static CH, rebuilt")
+            )
+        )
+        for graph in ("Chicago metro", "Illinois")
+    ]
+    assert f"| query p50 afterwards: CCH / static CH | {pairs[0]} | {pairs[1]} |" in readme
+    native_readme = Path("native/README.md").read_text()
+    ours = _cell(queries, "Illinois", "our CCH (p50 / p95 µs)").split(" / ")[0]
+    static = _cell(queries, "Illinois", "static CH, rebuilt (p50 / p95 µs)").split(" / ")[0]
+    assert f"({ours} µs against {static} µs p50)" in native_readme
+
+
+@needs_doc
+def test_native_readme_quotes_the_current_epoch_and_bucket_costs() -> None:
+    tables, native_readme = _tables(), Path("native/README.md").read_text()
+    epoch = [
+        _cell(tables[g], "traffic epoch", "our CCH").removesuffix(" (full)")
+        for g in ("Chicago metro", "Illinois + Indiana + Wisconsin")
+    ]
+    assert f"{epoch[0]} and {epoch[1]} (" in native_readme
+    buckets = _cell(
+        tables["Keeping the road indexes current"],
+        "Chicago metro",
+        "buckets: rebuild over 3,000 dashers",
+    )
+    assert f"({buckets} for 3,000" in native_readme

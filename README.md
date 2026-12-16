@@ -137,6 +137,30 @@ rent-or-buy rule as the router, and was at
 most 1.51× off the fastest on any run. In straight-line mode the H3 cells now follow the
 idle fleet, which took an overloaded 10,000-dasher `hungarian_batch` run from 107.71 s to 1.69 s.
 
+**Changing road conditions.** Phase 3 added travel time as a metric, traffic that changes
+during a run (a seeded *simulated* schedule, or *recorded* City of Chicago segment speeds), and
+road closures. A static hierarchy must be rebuilt for every change; the router now keeps a
+customizable one (CCH) and re-customizes instead. Measured in
+[`docs/routing_traffic.md`](docs/routing_traffic.md), every answer checked against
+RoutingKit's CCH and Dijkstra after every change:
+
+| | Chicago metro | IL + IN + WI |
+|---|---:|---:|
+| new traffic epoch, every road re-timed: rebuild → re-customize | 2.9 s → 31.6 ms (**92.4×**) | 23.0 s → 210.9 ms (**109×**) |
+| the same on RoutingKit's CCH | 40.7 ms | 259.9 ms |
+| one road closed | 0.011 ms | 0.014 ms |
+| query p50 afterwards: CCH / static CH | 26.5 / 26.2 µs | 81.9 / 40.0 µs |
+
+The trade-off is in the last row and in memory: a CCH's shortcuts are not witness-pruned, so
+it holds about 4× the memory of a static hierarchy and, on the three-state graph, answers
+about 2× slower. RoutingKit's CCH is faster for the smallest updates (a closure, an incident)
+on both graphs, and for 1,000 scattered changes on the three-state graph. In whole
+dispatch runs on the metro graph (3,000 dashers, an evening hour, three seeds), planning with
+the traffic in force rather than free-flow times delivered more orders and fulfilled them
+faster on every seed and strategy under the simulated schedule, and cut arrival-time error
+from about two minutes to about five seconds. Under the recorded Chicago speeds the same
+change is small, because that data covers only City arterials (1.3% of the graph's arcs).
+
 ## Running it
 
 Requires Python 3.12+.
@@ -181,14 +205,34 @@ into single edges carrying their geometry: Madison goes from 53k OSM nodes to 6.
 Edge weights are **integer centimetres**, rounded up from the stored coordinates, so a road
 path is provably never shorter than the straight line (the H3 index's exactness rests on
 that) and any two correct routing algorithms agree on every distance to the bit. A free-flow
-travel time from `maxspeed` or the road class is stored alongside, for a later time-based
-metric. Dashers and orders are sampled on the graph rather than snapped to it, since a
+travel time from `maxspeed` or the road class is stored alongside; `travel_model: traffic`
+routes on it. Dashers and orders are sampled on the graph rather than snapped to it, since a
 uniform box over Madison puts a lot of points in the lakes. Map data ©
 [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
 
 `demand: local` places each dropoff a short drive (≈2.5 km straight-line on average) from its
 own pickup, which is what keeps metropolitan-scale runs realistic: with independent draws, a
 delivery across a 100 km region would be tens of kilometres.
+
+### Traffic
+
+```bash
+python scripts/run_scenario.py --config configs/madison_traffic.yaml    # simulated evening traffic
+python scripts/fetch_chicago_traffic.py --start 17:00 --hours 2         # real speeds, metro graph
+python scripts/bench_traffic.py          # regenerates docs/routing_traffic.md, ~7 min
+```
+
+`travel_model: traffic` routes by travel time and changes it every ten minutes from a
+schedule. `source: synthetic` is a seeded model of rush hours, incidents and closures
+(`dispatch_sim/traffic/synthetic.py`); its results show the machinery working, not anything
+about a real city, and every result says so. `source: recorded` replays the City of Chicago's
+[historical segment speeds](https://data.cityofchicago.org/d/sxs8-h27x): estimated from bus
+GPS, City arterials only, with gaps filled and counted. `planning: free-flow` dispatches as if
+the roads were empty (closures aside) while dashers still drive in the traffic. Each leg is
+planned when it starts and driven road by road in the conditions in force as each road is
+entered; a dasher whose next road has closed plans again from that junction. Closures are
+never allowed to cut part of the network off. With `traffic` unset, every run is byte-identical
+to before.
 
 ### Routing benchmark
 
@@ -244,7 +288,7 @@ npm --prefix web test               # replay-reconstruction tests (vitest)
 ## Tests
 
 ```bash
-pytest                              # ~740 tests, unit / integration / e2e
+pytest                              # ~780 tests, unit / integration / e2e
 ruff check . && ruff format --check . && mypy
 ```
 
@@ -254,7 +298,10 @@ straight-line mode and on the directed road graph (where one-way streets make th
 of a query observable); a hand-built OSM extract with one case per graph-build rule; an
 invariants suite that replays the event log independently of the engine and checks the two
 agree; and tests that the committed benchmark write-up and the numbers quoted in this README
-match what the harness produces.
+match what the harness produces. Under traffic: every router and every road index against
+scipy after random closures and slowdowns, the H3 index making the same decisions as the road
+index and a brute-force scan while its stopping bound moves with each epoch's fastest road,
+and every arc entry of a run with hundreds of closures checked against the schedule.
 
 ## Layout
 
@@ -265,7 +312,8 @@ dispatch_sim/
   dashers.py      dasher pool and state machine
   generator.py    Poisson order arrivals
   geo/            haversine, H3 index, road graph (OSM build + router)
-  travel/         TravelModel: haversine, road
+  travel/         TravelModel: haversine, road, traffic
+  traffic/        traffic schedules: synthetic, recorded (Chicago), connectivity checks
   world.py        where entities are placed: uniform box or road graph
   demand.py       uniform, clustered or local demand
   matching/       the four strategies
@@ -274,7 +322,7 @@ dispatch_sim/
   benchmark/      harness, suites, report and plot generation
     routing/      routing benchmark: backends, workloads and traces, tables, reports
   api/            FastAPI server (run, replay, compare, serve the report)
-native/           C++ contraction hierarchies with Python bindings (optional package)
+native/           C++ contraction hierarchies (static and customizable), Python bindings
 web/              React + MapLibre replay UI
 scripts/          entry points
 configs/          example scenarios

@@ -1,0 +1,25 @@
+# Madison, WI under changing traffic. Travel is time on the OpenStreetMap road graph at posted
+# (or default) speeds, slowed by a seeded *synthetic* congestion schedule: rush hour by road
+# class and district, plus incidents and closures. Change `planning` to free-flow to dispatch
+# as if the roads were empty while dashers still drive in the traffic.
+seed: 42
+duration_minutes: 60
+area_bounds:
+  min_lat: 43.03
+  max_lat: 43.13
+  min_lon: -89.51
+  max_lon: -89.30
+num_dashers: 300
+arrival_rate_per_min: 20.0
+demand: local
+strategy: hungarian_batch
+batch_window_seconds: 5.0
+travel_model: traffic
+world: road
+city: madison
+traffic:
+  source: synthetic
+  planning: live
+  start_hour: 17.0
+  closures_per_hour: 6.0
+  incidents_per_hour: 8.0

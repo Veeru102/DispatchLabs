@@ -125,7 +125,8 @@ def _crossover(g: dict[str, Any]) -> list[str]:
 
 
 def _queries(routing: list[dict[str, Any]]) -> list[str]:
-    engines = list(routing[0]["queries"])
+    order = ("our CCH", "RoutingKit CCH", "static CH, rebuilt", "Dijkstra")
+    engines = [e for e in order if e in routing[0]["queries"]]
     rows = []
     for g in routing:
         rows.append(
@@ -304,6 +305,12 @@ def render(results: dict[str, Any]) -> str:
             "",
             *_preprocessing(routing),
             "",
+            "Everything here is under the travel-time metric. A static hierarchy builds much "
+            "faster on travel time than on road length (the metro graph took 9.0 s on length "
+            "in `docs/routing_native.md`), a known effect: fast roads give travel time a "
+            "clearer hierarchy than length has. The comparison with rebuilding is therefore "
+            "against the faster of the two builds.",
+            "",
             "Our order is nested dissection by inertial flow, four directions searched on "
             "threads. RoutingKit's order is its own inertial flow, single threaded here because "
             "this build has no OpenMP. Fewer shortcuts means fewer triangles to customize, "
@@ -363,6 +370,8 @@ def render(results: dict[str, Any]) -> str:
                 s["delivered"]["min"] > 0 and s["avg_fulfillment_s"]["max"] < 0 for s in synthetic
             )
             low, high = _schedule(runs, "recorded")["epoch_mean_factor_range"]
+            s_low, s_high = _schedule(runs, "synthetic")["epoch_mean_factor_range"]
+            covered = 100 * _schedule(runs, "recorded")["arcs_covered_share"]
             lines += [
                 "Under the synthetic schedule, planning with live traffic "
                 + (
@@ -373,11 +382,25 @@ def render(results: dict[str, Any]) -> str:
                 + ", and predicts arrivals within "
                 f"~{mean(s['eta_mae_s']['live'] for s in synthetic):.0f} s instead of "
                 f"~{mean(s['eta_mae_s']['free'] for s in synthetic):.0f} s. Under the recorded "
-                "schedule the same comparison moves far less, for reasons in the data rather "
-                "than the router: it covers only arterials (about one arc in a hundred), and "
-                "its mean multiplier moves only between "
-                f"{low:.2f} and {high:.2f} across the evening, so free-flow planning plus a "
-                "near-constant slowdown on a few roads is close to what live planning sees.",
+                "schedule the same comparison moves far less, and the reason is in the data "
+                f"rather than the router: it covers only City arterials, {covered:.1f}% of "
+                "arcs, so the rest of every route is at free flow for both planners. On the "
+                "roads it does cover, the mean multiplier ranges over "
+                f"{low:.2f}-{high:.2f} across the evening; the synthetic schedule ranges over "
+                f"{s_low:.2f}-{s_high:.2f}, on every road.",
+                "",
+            ]
+        disrupted = [s for (src, _), s in summary.items() if src == "synthetic, disrupted"]
+        if disrupted:
+            lines += [
+                "The disrupted schedule closes over a hundred roads an hour, yet a run "
+                f"reroutes only {mean(s['reroutes']['live'] for s in disrupted):.0f} times "
+                "with live planning (against "
+                f"{mean(s['reroutes']['free'] for s in disrupted):.0f} with free-flow "
+                "planning): a closure reroutes a dasher only if it starts while a planned "
+                "route crosses it, and a single road is a small target on this graph. Every "
+                "reroute is checked: the integration tests replay each run's arc entries "
+                "against the schedule, and no arc is ever entered while closed.",
                 "",
             ]
         first = next(iter(summary.values()))
