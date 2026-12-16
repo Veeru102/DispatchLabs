@@ -162,6 +162,16 @@ def _tables(g: dict[str, Any]) -> list[str]:
     return rows
 
 
+_TABLE_METHODS = [
+    "`ch-buckets`: bucket many-to-many (one backward search per target, one forward per",
+    "source). `ch-phast`: one PHAST sweep per row or column, whichever side is smaller.",
+    "`routingkit`: RoutingKit's API has no many-to-many; this is its pinned-targets search,",
+    "run once per source, so it is the best RoutingKit offers rather than the same",
+    "algorithm. `ch-p2p`: one point-to-point query per cell, small tables only. `scipy`:",
+    "one full Dijkstra per row or column, and the reference every other column must equal.",
+]
+
+
 def _e2e(g: dict[str, Any]) -> list[str]:
     runs = g["end_to_end"]
     if not runs:
@@ -299,7 +309,7 @@ def render(results: dict[str, Any]) -> str:
             lines += ["### Latency by Dijkstra rank", "", *rank, ""]
         tables = _tables(g)
         if tables:
-            lines += ["### Distance tables (fastest in bold)", "", *tables, ""]
+            lines += ["### Distance tables (fastest in bold)", "", *_TABLE_METHODS, "", *tables, ""]
         e2e = _e2e(g)
         if e2e:
             lines += ["### End to end, per router (fastest in bold)", "", *e2e, ""]
