@@ -97,3 +97,61 @@ def load_or_build(
         except (OSError, RuntimeError):
             tmp.unlink(missing_ok=True)
     return ch, HierarchyInfo(path, False, seconds, ch.stats, ch.memory_bytes)
+
+
+# -- customizable hierarchies -----------------------------------------------------------------
+
+
+def order_path(graph_path: Path) -> Path:
+    """Where a graph's nested-dissection order is cached: ``data/<city>.order.npz``."""
+    name = graph_path.name
+    stem = name.removesuffix(".roadgraph.npz") if name.endswith(".roadgraph.npz") else name
+    return graph_path.with_name(f"{stem}.order.npz")
+
+
+def topology_fingerprint(indptr: np.ndarray, indices: np.ndarray) -> str:
+    """A hash of the graph's shape alone. An order depends on nothing else, so changed
+    weights keep it valid and a changed graph never reuses it."""
+    import hashlib
+
+    digest = hashlib.sha256()
+    digest.update(np.ascontiguousarray(indptr, dtype=np.int64).tobytes())
+    digest.update(np.ascontiguousarray(indices, dtype=np.int32).tobytes())
+    return digest.hexdigest()
+
+
+@dataclass(slots=True)
+class OrderInfo:
+    path: Path | None
+    loaded_from_disk: bool
+    seconds: float
+    stats: dict[str, Any]
+
+
+def load_or_build_order(
+    graph: Any, lat: np.ndarray, lon: np.ndarray, path: Path | None, fingerprint: str
+) -> tuple[np.ndarray, OrderInfo]:
+    """The metric-independent order for a customizable hierarchy: cached at ``path`` when it
+    was computed for this exact topology, else computed (and cached, best effort)."""
+    started = time.perf_counter()
+    if path is not None and path.is_file():
+        try:
+            with np.load(path, allow_pickle=False) as blob:
+                if str(blob["fingerprint"]) == fingerprint:
+                    order = blob["order"].astype(np.uint32)
+                    return order, OrderInfo(path, True, time.perf_counter() - started, {})
+        except (OSError, KeyError, ValueError):
+            pass  # unreadable or foreign: recompute below
+    # Longitude scaled by cos(latitude): a local isotropic projection, all inertial flow needs.
+    x = np.asarray(lon, dtype=np.float64) * np.cos(np.radians(float(np.mean(lat))))
+    y = np.asarray(lat, dtype=np.float64)
+    order, stats = module().nested_dissection_order(graph, x, y)
+    order = np.asarray(order, dtype=np.uint32)
+    if path is not None:
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp.npz")
+        try:
+            np.savez(tmp, order=order, fingerprint=np.array(fingerprint))
+            tmp.replace(path)
+        except OSError:
+            tmp.unlink(missing_ok=True)
+    return order, OrderInfo(path, False, time.perf_counter() - started, dict(stats))

@@ -81,9 +81,9 @@ class H3GeoIndex(NearestDasherIndex):
             raise ValueError("max_ring must be non-negative")
         self.resolution = resolution
         self.max_ring = max_ring
-        #: Ranks candidates by ``travel.distance(dasher, query)`` but stops expanding on
-        #: ``travel.lower_bound``, which is what keeps the search exact when the two
-        #: differ. See the Exactness note above.
+        #: Ranks candidates by ``travel.cost(dasher, query)`` but stops expanding on
+        #: ``travel.cost_floor`` of the straight-line bound, which is what keeps the search
+        #: exact when the two differ. See the Exactness note above.
         #:
         #: The direction matters. Deadhead is driven *from* the dasher *to* the pickup, and
         #: a road network with one-way streets is asymmetric, so ranking by the reverse
@@ -358,7 +358,7 @@ class H3GeoIndex(NearestDasherIndex):
             # candidate so far — never merely because a candidate was found.
             # Strictly closer, so a dasher outside the disk at exactly the same distance, which
             # might have the lower id, is never ruled out.
-            if best_id is not None and best_distance < self.min_distance_outside_disk(k):
+            if best_id is not None and best_distance < self._cost_floor(k):
                 self._trace(location, cell, k, examined, best_id, best_distance, truncated=False)
                 return best_id, best_distance, examined
             k += 1
@@ -433,7 +433,7 @@ class H3GeoIndex(NearestDasherIndex):
             if len(found) >= target:
                 found.sort()
                 # Strict, as in nearest_with_cost: an equal distance outside could win on id.
-                if found[target - 1][0] < self.min_distance_outside_disk(ring):
+                if found[target - 1][0] < self._cost_floor(ring):
                     return [(did, dist) for dist, did in found[:target]]
             ring += 1
         else:
@@ -446,7 +446,17 @@ class H3GeoIndex(NearestDasherIndex):
     def _distances_to(self, location: Location, dasher_ids: list[str]) -> list[float]:
         if not dasher_ids:
             return []
-        return self.travel.distances_to(location, [self._locations[d] for d in dasher_ids])
+        return self.travel.costs_to(location, [self._locations[d] for d in dasher_ids])
+
+    def _cost_floor(self, k: int) -> float:
+        """A lower bound on the *cost* of reaching anything outside grid-disk ``k``.
+
+        ``min_distance_outside_disk`` bounds the straight-line distance; the travel model
+        turns that into a bound on its own cost (the identity for metres; for travel time,
+        division by the fastest speed any open road allows, re-read after every change of
+        traffic). Comparing costs against a distance would be comparing seconds to metres.
+        """
+        return self.travel.cost_floor(self.min_distance_outside_disk(k))
 
     def location_of(self, dasher_id: str) -> Location:
         """The position recorded when ``dasher_id`` was last indexed."""

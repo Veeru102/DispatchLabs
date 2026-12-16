@@ -26,12 +26,23 @@ the first call for a given target computes the field, and the rest are array loo
 Every search is a full single-source search over the whole graph: there is no radius bound,
 so a cache miss costs the same however short the trip. ``docs/routing_baseline.md`` has the
 measured cost.
+
+**Metric.** A graph routes by one integer weight per arc: road centimetres (``"distance"``,
+the default) or free-flow centiseconds of travel time (``"time"``). Every method returns the
+metric divided by :data:`WEIGHT_SCALE`, so metres or seconds. With ``customizable=True`` (the
+default for ``"time"``) the weights can change during a run: :meth:`set_weights` closes roads
+and slows them down, and the native router is a customizable hierarchy (``native/src/cch.h``)
+that absorbs a change in milliseconds instead of a 9 s rebuild. Cached fields are dropped,
+and listeners (the road kNN index) are told, so nothing answers from a stale metric.
 """
 
 from __future__ import annotations
 
 import itertools
+import math
 import os
+import time
+import weakref
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -55,6 +66,11 @@ DATA_DIR = Path("data")
 DEFAULT_CACHE_FIELDS = 128
 
 ROUTERS = ("scipy", "ch", "ch-fields", "ch-adaptive")
+
+METRICS = ("distance", "time")
+
+#: An arc weight meaning "closed": no route may use it.
+CLOSED = native.UNREACHABLE_U32
 
 #: A field cache never holds more than this many bytes of fields, whatever ``cache_fields``
 #: says: 128 fields of a 1.3M-junction graph would otherwise be 670 MB.
@@ -94,10 +110,18 @@ class RoadGraph:
         cache_fields: int = DEFAULT_CACHE_FIELDS,
         router: str = "auto",
         witness_limit: int = native.DEFAULT_WITNESS_LIMIT,
+        metric: str = "distance",
+        customizable: bool | None = None,
     ) -> None:
+        if metric not in METRICS:
+            raise ValueError(f"unknown metric {metric!r}; choose from {', '.join(METRICS)}")
         self.path = Path(path)
         self.router = resolve_router(router)
         self._witness_limit = witness_limit
+        self.metric = metric
+        #: Whether the weights may change. A static hierarchy cannot follow them, so a
+        #: customizable graph routes natively on a CCH instead.
+        self.customizable = metric == "time" if customizable is None else customizable
         blob = np.load(self.path, allow_pickle=False)
         meta = blob["meta"] if "meta" in blob.files else np.array([])
         version = int(meta[5]) if len(meta) > 5 else 1
@@ -109,12 +133,26 @@ class RoadGraph:
         self.lat = blob["lat"].astype(np.float64)
         self.lon = blob["lon"].astype(np.float64)
         n = len(self.lat)
-        # Weights stay in integer centimetres inside the router (held as float64, which
-        # represents every such sum exactly) and become metres only on the way out. Any two
-        # correct shortest-path algorithms therefore return bit-identical answers.
+        # Weights stay integers inside the router (held as float64, which represents every
+        # such sum exactly) and become metres or seconds only on the way out. Any two correct
+        # shortest-path algorithms therefore return bit-identical answers.
+        self._weight_cm = blob["weight_cm"].astype(np.uint32)  # road length, always
+        if metric == "time":
+            if "duration_cs" not in blob.files:
+                raise ValueError(f"{path} has no travel times; rebuild it")
+            self._base_weight = np.maximum(blob["duration_cs"].astype(np.uint32), 1)
+        else:
+            self._base_weight = self._weight_cm.copy()
+        #: The metric in force: free flow until :meth:`set_weights` changes it.
+        self._weight = self._base_weight.copy()
+        self.metric_version = 0
+        self._listeners: list[weakref.WeakMethod[Callable[[np.ndarray], None]]] = []
+        self._speed_bound: float | None = None
+        self._cch: Any = None
+        self.customizations: list[dict[str, Any]] = []
         self._csr = csr_matrix(
             (
-                blob["weight_cm"].astype(np.float64),
+                self._weight.astype(np.float64),
                 blob["indices"].astype(np.int32),
                 blob["indptr"].astype(np.int64),
             ),
@@ -122,7 +160,6 @@ class RoadGraph:
         )
         # Held transposed as well, so "everything that can reach this point" is one search.
         self._reverse = self._csr.T.tocsr()
-        self._weight_cm = blob["weight_cm"].astype(np.uint32)
         self._geom_lat = blob["geom_lat"].astype(np.float64)
         self._geom_lon = blob["geom_lon"].astype(np.float64)
         self._geom_offsets = blob["geom_offsets"].astype(np.int64)
@@ -195,7 +232,8 @@ class RoadGraph:
         junctions would pile every order downtown.
         """
         indptr = self._csr.indptr
-        sums = np.add.reduceat(np.concatenate([self._csr.data, [0.0]]), indptr[:-1]) / WEIGHT_SCALE
+        lengths = self._weight_cm.astype(np.float64)
+        sums = np.add.reduceat(np.concatenate([lengths, [0.0]]), indptr[:-1]) / WEIGHT_SCALE
         # A dead end has outgoing length but could legitimately be zero after contraction;
         # give it a floor so it stays reachable by the sampler.
         return np.maximum(sums[: len(self.lat)], 1.0)
@@ -246,19 +284,55 @@ class RoadGraph:
 
     def _native_query(self) -> Any:
         if self._query is None:
-            self._hierarchy, self.hierarchy = native.load_or_build(
-                self.native_graph(),
-                native.hierarchy_path(self.path),
-                witness_limit=self._witness_limit,
-            )
+            if self.customizable:
+                self._build_customizable()
+            else:
+                self._hierarchy, self.hierarchy = native.load_or_build(
+                    self.native_graph(),
+                    native.hierarchy_path(self.path),
+                    witness_limit=self._witness_limit,
+                )
             self._query = native.module().CHQuery(self._hierarchy)
         return self._query
 
+    def _build_customizable(self) -> None:
+        """Order (cached on disk), chordal structure, then customization to the metric now
+        in force. The hierarchy object is the one every later customization rewrites."""
+        started = time.perf_counter()
+        topology = self.native_graph()
+        order, info = native.load_or_build_order(
+            topology,
+            self.lat,
+            self.lon,
+            native.order_path(self.path),
+            native.topology_fingerprint(self._csr.indptr, self._csr.indices),
+        )
+        self._cch = native.module().CustomizableCH(topology, order)
+        self._cch.customize(self._weight)
+        self._hierarchy = self._cch.hierarchy
+        self.hierarchy = native.HierarchyInfo(
+            info.path,
+            info.loaded_from_disk,
+            time.perf_counter() - started,
+            {
+                "kind": "cch",
+                "order_seconds": info.seconds,
+                "order_stats": info.stats,
+                "structure_seconds": self._cch.build_seconds,
+                "arcs": self._cch.arc_count,
+                "triangles": self._cch.triangle_count,
+                "customize_seconds": self._cch.last["seconds"],
+            },
+            self._cch.memory_bytes,
+        )
+
     def native_graph(self) -> Any:
-        """The graph as the native core holds it, built once."""
+        """The graph as the native core holds it, built once, with free-flow weights. Under
+        a changing metric only its shape is relied on: the hierarchy is customized and the
+        kNN indexes are given the weights in force, separately."""
         if self._native_graph is None:
             self._native_graph = native.native_graph(
-                self._csr.indptr, self._csr.indices, self._weight_cm
+                self._csr.indptr, self._csr.indices, self._base_weight
             )
         return self._native_graph
 
@@ -431,6 +505,165 @@ class RoadGraph:
             return None
         return int(start + hit[np.argmin(self._csr.data[start:end][hit])])
 
+    # -- a changing metric ----------------------------------------------------------------
+
+    @property
+    def weights(self) -> np.ndarray:
+        """The metric in force, one uint32 per arc (:data:`CLOSED` for a closed arc). A
+        read-only view: change it with :meth:`set_weights`."""
+        return _read_only(self._weight)
+
+    @property
+    def free_flow(self) -> np.ndarray:
+        return _read_only(self._base_weight)
+
+    @property
+    def lengths_cm(self) -> np.ndarray:
+        return _read_only(self._weight_cm)
+
+    def add_listener(self, listener: Callable[[np.ndarray], None]) -> None:
+        """Call ``listener(changed_arcs)`` after every change of metric.
+
+        ``listener`` must be a bound method, and is held weakly: a graph outlives the many
+        indexes a benchmark builds over it, and must not keep them alive or busy.
+        """
+        self._listeners.append(weakref.WeakMethod(listener))
+
+    def set_weights(self, weights: np.ndarray) -> dict[str, Any]:
+        """Put a new metric in force: one uint32 per arc, :data:`CLOSED` to close one.
+
+        Only the arcs that differ are passed on. The native hierarchy re-customizes just what
+        depends on them (or everything, when that is cheaper); scipy's matrices are
+        rewritten; every cached field and every target's rent is forgotten, since they
+        describe the old metric. Returns what the update did and cost.
+        """
+        if not self.customizable:
+            raise RuntimeError(
+                "this graph's hierarchy is static; construct it with customizable=True"
+            )
+        weights = np.asarray(weights, dtype=np.uint32)
+        if weights.shape != self._weight.shape:
+            raise ValueError(f"expected {len(self._weight)} weights, got {weights.shape}")
+        changed = np.flatnonzero(weights != self._weight).astype(np.uint32)
+        report: dict[str, Any] = {"changed_arcs": len(changed), "seconds": 0.0}
+        if not len(changed):
+            return report
+        started = time.perf_counter()
+        self._weight[changed] = weights[changed]
+        data = self._weight.astype(np.float64)
+        data[self._weight == CLOSED] = np.inf
+        self._csr.data[:] = data
+        self._reverse = self._csr.T.tocsr()
+        if self._cch is not None:
+            report["native"] = self._cch.update(changed, self._weight[changed])
+        self._backward.clear()
+        self._rent.clear()
+        self._speed_bound = None
+        self.metric_version += 1
+        report["seconds"] = time.perf_counter() - started
+        self.customizations.append(report)
+        live = [ref for ref in self._listeners if ref() is not None]
+        self._listeners = live
+        for ref in live:
+            listener = ref()
+            if listener is not None:
+                listener(changed)
+        return report
+
+    def speed_bound(self) -> float:
+        """A ratio no open arc exceeds: length over weight, in metres per metric unit.
+
+        Every route is at least as long as the straight line between its ends, and no longer
+        than its weight times this ratio, so ``straight_line / speed_bound()`` never exceeds
+        a route's cost. Under the distance metric the ratio is 1 (weights are lengths).
+        """
+        if self._speed_bound is None:
+            open_arcs = self._weight != CLOSED
+            lengths = self._weight_cm[open_arcs].astype(np.float64)
+            weights = self._weight[open_arcs].astype(np.float64)
+            if self.metric == "distance" and np.array_equal(lengths, weights):
+                self._speed_bound = 1.0
+            elif (weights == 0).any() and (lengths[weights == 0] > 0).any():
+                self._speed_bound = math.inf  # a free arc of real length: no useful bound
+            else:
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    ratio = np.where(weights > 0, lengths / weights, 0.0)
+                # A hair above the largest ratio, so float rounding can only weaken the bound.
+                self._speed_bound = float(ratio.max(initial=0.0)) * (1 + 1e-12) or 1.0
+        return self._speed_bound
+
+    def cost_floor(self, metres: float) -> float:
+        """A lower bound on the cost of any route between points ``metres`` apart."""
+        bound = self.speed_bound()
+        if bound == 1.0:
+            return metres
+        return 0.0 if math.isinf(bound) else metres / bound
+
+    def route_edges(self, source: int, target: int) -> tuple[float, np.ndarray]:
+        """Cost (metres or seconds) and the arcs of the shortest route, under the metric now
+        in force; parallel arcs resolve to the cheapest, as the router does."""
+        if source == target:
+            return 0.0, np.empty(0, dtype=np.int64)
+        if self.on_query is not None:
+            self.on_query(source, target, "path")
+        if self.router != "scipy":
+            cost, nodes = self._native_query().path(source, target)
+            if cost < 0:
+                raise UnreachableError(f"no route from junction {source} to {target}")
+            return float(cost) / WEIGHT_SCALE, self.edges_along(np.asarray(nodes, dtype=np.int64))
+        distances, predecessors = dijkstra(
+            self._csr, directed=True, indices=source, return_predecessors=True
+        )
+        if not np.isfinite(distances[target]):
+            raise UnreachableError(f"no route from junction {source} to {target}")
+        path = [target]
+        while path[-1] != source:
+            path.append(int(predecessors[path[-1]]))
+        return float(distances[target]) / WEIGHT_SCALE, self.edges_along(
+            np.asarray(path[::-1], dtype=np.int64)
+        )
+
+    def edges_along(self, nodes: np.ndarray) -> np.ndarray:
+        """The arc taken between each pair of consecutive junctions (the cheapest of any
+        parallel arcs under the metric in force)."""
+        if len(nodes) < 2:
+            return np.empty(0, dtype=np.int64)
+        out = np.empty(len(nodes) - 1, dtype=np.int64)
+        indptr, indices = self._csr.indptr, self._csr.indices
+        for i in range(len(nodes) - 1):
+            u, v = int(nodes[i]), int(nodes[i + 1])
+            start, end = int(indptr[u]), int(indptr[u + 1])
+            hit = np.flatnonzero(indices[start:end] == v)
+            if not len(hit):
+                raise ValueError(f"no arc {u} -> {v}")
+            out[i] = start + hit[np.argmin(self._weight[start:end][hit])]
+        return out
+
+    def arc_offsets(self) -> np.ndarray:
+        """CSR offsets: junction ``v``'s outgoing arcs are ``arc_offsets()[v]:[v + 1]``."""
+        return _read_only(np.asarray(self._csr.indptr))
+
+    def arc_heads(self) -> np.ndarray:
+        return _read_only(np.asarray(self._csr.indices))
+
+    def arc_tails(self) -> np.ndarray:
+        if getattr(self, "_tails", None) is None:
+            self._tails = np.repeat(np.arange(len(self), dtype=np.int64), np.diff(self._csr.indptr))
+        return self._tails
+
+    def geometry_of(self, edges: Sequence[int] | np.ndarray, start: int) -> list[Location]:
+        """The polyline along ``edges`` (from junction ``start``), shape points included."""
+        if not len(edges):
+            return [self.location_of(start)]
+        points: list[Location] = []
+        for edge in edges:
+            lo, hi = self._geom_offsets[edge], self._geom_offsets[edge + 1]
+            segment = [
+                Location(float(self._geom_lat[i]), float(self._geom_lon[i])) for i in range(lo, hi)
+            ]
+            points.extend(segment[1:] if points and segment else segment)
+        return points
+
     # -- diagnostics --------------------------------------------------------------------
 
     def straight_line(self, origin: Location, destination: Location) -> float:
@@ -446,7 +679,18 @@ class RoadGraph:
             "field_cache_hits": self.field_hits,
             "point_queries": self.point_queries,
             "table_cells": self.table_cells,
-        }
+        } | (
+            # Only for a time metric, so a distance run's output is what it always was.
+            {"metric": self.metric, "metric_changes": self.metric_version}
+            if self.metric != "distance"
+            else {}
+        )
+
+
+def _read_only(array: np.ndarray) -> np.ndarray:
+    view: np.ndarray = array.view()
+    view.flags.writeable = False
+    return view
 
 
 def _reachable(value: Any) -> bool:

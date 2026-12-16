@@ -19,7 +19,10 @@ from dispatch_sim.world import DEFAULT_WORLD
 # own and pydantic can reject a bad name at parse time. tests/unit/test_config.py asserts
 # each Literal still matches what is registered.
 StrategyName = Literal["naive", "h3_greedy", "hungarian_batch", "batched"]
-TravelModelName = Literal["haversine", "road"]
+TravelModelName = Literal["haversine", "road", "traffic"]
+
+#: Travel models that move on the road graph, and so need a city.
+ROAD_TRAVEL_MODELS = ("road", "traffic")
 WorldName = Literal["uniform_box", "road"]
 
 
@@ -41,6 +44,36 @@ class AreaBounds(BaseModel):
 
     def contains(self, loc: Location) -> bool:
         return self.min_lat <= loc.lat <= self.max_lat and self.min_lon <= loc.lon <= self.max_lon
+
+
+class TrafficConfig(BaseModel):
+    """Changing road conditions, for ``travel_model: traffic``.
+
+    ``source`` says where the conditions come from, and the results say it too:
+    ``synthetic`` is a seeded *simulation* (:mod:`dispatch_sim.traffic.synthetic`),
+    ``recorded`` replays real measurements prepared by ``scripts/fetch_chicago_traffic.py``,
+    and ``free-flow`` holds every road at its free-flow time throughout.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    source: Literal["synthetic", "recorded", "free-flow"] = "synthetic"
+    #: What the dispatcher plans with: the traffic in force now (``live``), or free-flow
+    #: times plus closures (``free-flow``). Legs are always *driven* in the actual traffic.
+    planning: Literal["live", "free-flow"] = "live"
+    #: Hour of the day at the start of the run (synthetic congestion follows the clock).
+    start_hour: float = Field(default=17.0, ge=0, lt=24, allow_inf_nan=False)
+    epoch_minutes: float = Field(default=10.0, gt=0, allow_inf_nan=False)
+    incidents_per_hour: float = Field(default=4.0, ge=0, allow_inf_nan=False)
+    closures_per_hour: float = Field(default=2.0, ge=0, allow_inf_nan=False)
+    #: For ``recorded``: the file under ``data/traffic/``, without its extension.
+    recording: str | None = None
+
+    @model_validator(mode="after")
+    def _recorded_names_a_recording(self) -> TrafficConfig:
+        if self.source == "recorded" and not self.recording:
+            raise ValueError("recorded traffic needs `recording` naming a prepared file")
+        return self
 
 
 class ScenarioConfig(BaseModel):
@@ -71,6 +104,9 @@ class ScenarioConfig(BaseModel):
     demand_profile: DemandProfile | None = None
     #: Dasher speed, metres per second.
     dasher_speed_ms: float = Field(default=DEFAULT_SPEED_MS, gt=0, allow_inf_nan=False)
+    #: Road conditions over the run. Only for ``travel_model: traffic`` (defaults apply when
+    #: it is left out there).
+    traffic: TrafficConfig | None = None
 
     @model_validator(mode="after")
     def _road_mode_needs_a_city(self) -> ScenarioConfig:
@@ -79,12 +115,19 @@ class ScenarioConfig(BaseModel):
         Checked here rather than at load time so the failure arrives while the caller is
         still holding the config, not several layers down inside an engine constructor.
         """
-        if "road" in (self.travel_model, self.world) and not self.city:
+        if (self.travel_model in ROAD_TRAVEL_MODELS or self.world == "road") and not self.city:
             raise ValueError(
                 "road travel_model/world requires `city` naming a built graph "
                 "(see scripts/build_road_graph.py)"
             )
+        if self.traffic is not None and self.travel_model != "traffic":
+            raise ValueError("`traffic` only applies to travel_model: traffic")
         return self
+
+    @property
+    def traffic_settings(self) -> TrafficConfig:
+        """The traffic block, with defaults when a traffic scenario leaves it out."""
+        return self.traffic or TrafficConfig()
 
     @property
     def duration_seconds(self) -> float:
@@ -107,12 +150,21 @@ class ScenarioConfig(BaseModel):
         )
         if self.travel_model != DEFAULT_TRAVEL_MODEL:
             base = f"{base}-{self.travel_model}"
+        if self.travel_model == "traffic":
+            settings = self.traffic_settings
+            base = f"{base}-{settings.source}"
+            if settings.planning != "live":
+                base = f"{base}-plan-{settings.planning}"
         if self.demand != DEFAULT_DEMAND:
             base = f"{base}-{self.demand}"
         return base
 
     def to_record(self) -> dict[str, Any]:
-        return self.model_dump(mode="json")
+        record = self.model_dump(mode="json")
+        # Left out when unset, so every record minted before traffic existed is unchanged.
+        if record.get("traffic") is None:
+            record.pop("traffic", None)
+        return record
 
     @classmethod
     def from_yaml(cls, path: str | Path, **overrides: Any) -> ScenarioConfig:

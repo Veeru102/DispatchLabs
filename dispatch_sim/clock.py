@@ -25,6 +25,8 @@ class EventKind(StrEnum):
     DASHER_IDLE = "dasher_idle"
     BATCH_WINDOW_CLOSED = "batch_window_closed"
     SIMULATION_ENDED = "simulation_ended"
+    TRAFFIC_CHANGED = "traffic_changed"
+    DASHER_REROUTED = "dasher_rerouted"
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,6 +122,29 @@ class DasherIdle(Event):
 @dataclass(frozen=True, slots=True)
 class BatchWindowClosed(Event):
     kind: ClassVar[EventKind] = EventKind.BATCH_WINDOW_CLOSED
+
+
+@dataclass(frozen=True, slots=True)
+class TrafficChanged(Event):
+    """A new traffic epoch begins: road times (and closures) change from this instant."""
+
+    epoch: int
+    kind: ClassVar[EventKind] = EventKind.TRAFFIC_CHANGED
+
+    def payload(self) -> dict[str, Any]:
+        return {"epoch": self.epoch}
+
+
+@dataclass(frozen=True, slots=True)
+class DasherRerouted(Event):
+    """A dasher reached a junction whose next road on its route had closed, and plans again
+    from there."""
+
+    dasher_id: str
+    kind: ClassVar[EventKind] = EventKind.DASHER_REROUTED
+
+    def payload(self) -> dict[str, Any]:
+        return {"dasher_id": self.dasher_id}
 
 
 @dataclass(frozen=True, slots=True)

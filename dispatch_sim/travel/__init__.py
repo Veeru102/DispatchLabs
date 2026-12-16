@@ -20,6 +20,7 @@ from typing import Any, Final
 from dispatch_sim.travel.base import DistanceTable, TravelModel
 from dispatch_sim.travel.haversine import HaversineTravelModel
 from dispatch_sim.travel.road import RoadNetworkTravelModel
+from dispatch_sim.travel.traffic import TrafficTravelModel
 
 #: The model used when a scenario does not name one. Straight-line, constant speed — the
 #: benchmark baseline every other model is measured against.
@@ -30,6 +31,7 @@ __all__ = [
     "DistanceTable",
     "HaversineTravelModel",
     "RoadNetworkTravelModel",
+    "TrafficTravelModel",
     "TravelModel",
     "build_travel_model",
 ]
@@ -37,6 +39,7 @@ __all__ = [
 _REGISTRY: dict[str, type[TravelModel]] = {
     HaversineTravelModel.name: HaversineTravelModel,
     RoadNetworkTravelModel.name: RoadNetworkTravelModel,
+    TrafficTravelModel.name: TrafficTravelModel,
 }
 
 

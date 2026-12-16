@@ -44,5 +44,6 @@ data/*.buildstats.json
 # Native build output and fetched third-party baselines
 native/build/
 .deps/
-# Contraction hierarchies are rebuilt from the graph on demand
+# Contraction hierarchies and nested-dissection orders are rebuilt from the graph on demand
 data/*.ch
+data/*.order.npz

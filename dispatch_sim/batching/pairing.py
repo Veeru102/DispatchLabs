@@ -59,7 +59,8 @@ class PairEvaluation:
 
     @property
     def saving(self) -> float:
-        """Dasher metres saved versus doing the two trips one after the other."""
+        """Dasher cost (metres, or seconds under traffic) saved versus doing the two trips
+        one after the other."""
         return self.sequential_distance - self.combined_distance
 
     @property
@@ -68,9 +69,7 @@ class PairEvaluation:
 
 
 def _route_length(travel: TravelModel, stops: tuple[RouteStop, ...]) -> float:
-    return sum(
-        travel.distance(stops[i].location, stops[i + 1].location) for i in range(len(stops) - 1)
-    )
+    return sum(travel.cost(stops[i].location, stops[i + 1].location) for i in range(len(stops) - 1))
 
 
 def _distance_between(travel: TravelModel, stops: tuple[RouteStop, ...], order_id: str) -> float:
@@ -80,7 +79,7 @@ def _distance_between(travel: TravelModel, stops: tuple[RouteStop, ...], order_i
     }
     start = positions[(StopKind.PICKUP, order_id)]
     end = positions[(StopKind.DROPOFF, order_id)]
-    return sum(travel.distance(stops[i].location, stops[i + 1].location) for i in range(start, end))
+    return sum(travel.cost(stops[i].location, stops[i + 1].location) for i in range(start, end))
 
 
 def _candidate_routes(a: Order, b: Order) -> list[tuple[RouteStop, ...]]:
@@ -117,8 +116,9 @@ def evaluate_pair(
 ) -> PairEvaluation:
     """Assess putting ``a`` and ``b`` on one trip, picking the best stop ordering."""
     travel = travel or HaversineTravelModel()
-    solo_a = travel.distance(a.pickup_location, a.dropoff_location)
-    solo_b = travel.distance(b.pickup_location, b.dropoff_location)
+    # Costs throughout (metres, or seconds under traffic: see TravelModel.cost).
+    solo_a = travel.cost(a.pickup_location, a.dropoff_location)
+    solo_b = travel.cost(b.pickup_location, b.dropoff_location)
 
     best: tuple[RouteStop, ...] | None = None
     best_length = float("inf")
@@ -135,8 +135,8 @@ def evaluate_pair(
         solo_a
         + solo_b
         + min(
-            travel.distance(a.dropoff_location, b.pickup_location),
-            travel.distance(b.dropoff_location, a.pickup_location),
+            travel.cost(a.dropoff_location, b.pickup_location),
+            travel.cost(b.dropoff_location, a.pickup_location),
         )
     )
 
@@ -145,15 +145,17 @@ def evaluate_pair(
     worst_detour = max(detour_a, detour_b)
     saving = sequential - best_length
 
-    if worst_detour > max_detour_m:
+    limit = travel.detour_limit(max_detour_m)
+    unit = travel.cost_unit
+    if worst_detour > limit:
         accepted = False
-        reason = f"detour {worst_detour:.0f}m exceeds {max_detour_m:.0f}m"
+        reason = f"detour {worst_detour:.0f}{unit} exceeds {limit:.0f}{unit}"
     elif saving <= 0:
         accepted = False
-        reason = f"costs {-saving:.0f}m more than two trips in sequence"
+        reason = f"costs {-saving:.0f}{unit} more than two trips in sequence"
     else:
         accepted = True
-        reason = f"saves {saving:.0f}m, worst detour {worst_detour:.0f}m"
+        reason = f"saves {saving:.0f}{unit}, worst detour {worst_detour:.0f}{unit}"
 
     return PairEvaluation(
         first=a if best[0].order_id == a.id else b,

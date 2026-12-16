@@ -86,9 +86,10 @@ def resolve_geo_index(travel_model: str, requested: str | None = None) -> str:
     choice = requested or os.environ.get("DISPATCH_GEO_INDEX", "auto")
     if choice not in GEO_INDEXES:
         raise ValueError(f"unknown geo index {choice!r}; expected one of {GEO_INDEXES}")
+    on_roads = travel_model in ("road", "traffic")
     if choice == "auto":
-        return "road" if travel_model == "road" else "h3"
-    if choice == "road" and travel_model != "road":
+        return "road" if on_roads else "h3"
+    if choice == "road" and not on_roads:
         raise ValueError("the road index needs road travel: it measures distance on the graph")
     return choice
 

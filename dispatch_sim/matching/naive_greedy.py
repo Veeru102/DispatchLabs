@@ -54,7 +54,7 @@ class NaiveGreedyStrategy(MatchingStrategy):
                 # Select on distance to pickup. The dropoff leg is identical for every
                 # candidate, so it cannot change the argmin, but selecting on it would be
                 # the wrong thing the moment batching arrives.
-                d = self.travel.distance(dasher.current_location, order.pickup_location)
+                d = self.travel.cost(dasher.current_location, order.pickup_location)
                 # Ties go to the lower id: the same rule every index uses, so the brute-force
                 # scan and an index agree even when two dashers are equally near.
                 if d < best_pickup_distance or (

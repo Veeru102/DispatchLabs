@@ -50,6 +50,11 @@ class MetricsCollector:
         #: dasher id -> time its current busy stretch started (absent when idle)
         self._busy_since: dict[str, float] = {}
         self._closed_at: float | None = None
+        #: Under traffic only (see enable_traffic); None keeps it out of the output.
+        self._traffic: dict[str, Any] | None = None
+        #: (predicted, actual) seconds per completed leg, under traffic.
+        self.eta_predicted: list[float] = []
+        self.eta_actual: list[float] = []
 
     # -- recording ----------------------------------------------------------------------
 
@@ -82,6 +87,37 @@ class MetricsCollector:
         if assignment.dasher_id in self._busy_since:
             raise ValueError(f"dasher {assignment.dasher_id!r} was already busy")
         self._busy_since[assignment.dasher_id] = assignment.assigned_at
+
+    def enable_traffic(self, schedule: dict[str, Any], planning: str) -> None:
+        self._traffic = {
+            "schedule": schedule,
+            "planning": planning,
+            "epochs_applied": 0,
+            "arcs_changed": 0,
+            "full_customizations": 0,
+            "partial_customizations": 0,
+            "reroutes": 0,
+        }
+
+    def record_traffic_change(self, report: dict[str, Any]) -> None:
+        """A new traffic epoch was put in force. Counts only: the wall-clock cost of the
+        update is measured by the benchmarks, never stored in a run's output."""
+        assert self._traffic is not None
+        self._traffic["epochs_applied"] += 1
+        self._traffic["arcs_changed"] += report.get("changed_arcs", 0)
+        native = report.get("native")
+        if native is not None:
+            key = "full_customizations" if native["full"] else "partial_customizations"
+            self._traffic[key] += 1
+
+    def record_reroute(self) -> None:
+        assert self._traffic is not None
+        self._traffic["reroutes"] += 1
+
+    def record_eta(self, predicted: float, actual: float) -> None:
+        """A leg finished: the time its plan predicted, against the time it took."""
+        self.eta_predicted.append(predicted)
+        self.eta_actual.append(actual)
 
     def record_leg(self, metres: float) -> None:
         """Record a leg the fleet has actually driven, as each stop is reached.
@@ -203,4 +239,29 @@ class MetricsCollector:
                 else 0.0
             ),
             "elapsed": elapsed,
+        } | ({"traffic": self.traffic_stats()} if self._traffic is not None else {})
+
+    def traffic_stats(self) -> dict[str, Any]:
+        """How the run's travel times compared with what was planned, under traffic."""
+        assert self._traffic is not None
+        errors = [a - p for p, a in zip(self.eta_predicted, self.eta_actual, strict=True)]
+        absolute = [abs(e) for e in errors]
+        return {
+            **self._traffic,
+            "legs": len(errors),
+            "drive_time_s": sum(self.eta_actual),
+            "predicted_drive_time_s": sum(self.eta_predicted),
+            # Positive: legs took longer than planned.
+            "eta_mean_error_s": mean(errors),
+            "eta_mae_s": mean(absolute),
+            "eta_p95_abs_error_s": percentile(absolute, 0.95),
+            "eta_max_abs_error_s": max(absolute, default=0.0),
+            # Relative to the predicted time, over the legs that took any time at all.
+            "eta_mape": mean(
+                [
+                    abs(a - p) / p
+                    for p, a in zip(self.eta_predicted, self.eta_actual, strict=True)
+                    if p > 0
+                ]
+            ),
         }

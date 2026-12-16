@@ -98,6 +98,8 @@ class AdaptiveKNN:
         self._regret = 0.0
         self._pending = 0.0  # bucket update costs since the last query
         self.switches = 0
+        #: Times the buckets were rebuilt because the metric changed under them.
+        self.rebuilds = 0
 
     @property
     def using_buckets(self) -> bool:
@@ -156,6 +158,18 @@ class AdaptiveKNN:
             self.switches += 1
         return found  # type: ignore[no-any-return]
 
+    def metric_changed(self, weights: np.ndarray) -> None:
+        """The graph's weights changed: expansion reads them in place; buckets hold
+        distances under the old metric and are rebuilt over the same dashers. Whether
+        buckets pay depends on how many dashers are idle, which a new metric does not
+        change, so the choice between the two stands."""
+        self._expansion.set_weights(weights)
+        if self._buckets is not None:
+            switches = self.switches
+            self._build()
+            self.switches = switches
+            self.rebuilds += 1
+
     def _build(self) -> None:
         self._buckets = native.module().BucketKNN(self._hierarchy)
         nodes = np.fromiter(
@@ -195,12 +209,29 @@ class RoadNearestIndex(NearestDasherIndex):
             self._native = native.module().BucketKNN(graph.hierarchy_object())
         elif self.backend == "expansion":
             self._native = native.module().NetworkExpansionKNN(graph.native_graph())
+        if graph.customizable and self._native is not None:
+            # The native graph holds the weights of when it was first built; bring every
+            # index to the metric in force now, and follow it from here on.
+            self._metric_changed(np.empty(0, dtype=np.uint32))
+            graph.add_listener(self._metric_changed)
         # node -> ids standing there (insertion-ordered dict: deterministic iteration)
         self._at: dict[int, dict[str, None]] = {}
         self._node_of: dict[str, int] = {}
         self._locations: dict[str, Location] = {}
         self.search_traces: list[dict[str, Any]] = []
         self.queries = 0
+
+    def _metric_changed(self, changed: np.ndarray) -> None:
+        weights = self.graph.weights
+        if isinstance(self._native, AdaptiveKNN):
+            self._native.metric_changed(weights)
+        elif self.backend == "expansion":
+            self._native.set_weights(weights)
+        elif self.backend == "buckets" and len(changed):
+            self._native = native.module().BucketKNN(self.graph.hierarchy_object())
+            nodes = [v for v, ids in self._at.items() for _ in ids]
+            if nodes:
+                self._native.add_many(np.asarray(nodes, dtype=np.uint32))
 
     # -- membership ---------------------------------------------------------------------
 
