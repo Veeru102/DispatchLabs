@@ -92,6 +92,29 @@ graph; [`docs/corrections.md`](docs/corrections.md) separates the two.)
 | `hungarian_batch` | 1,215 m | 5.53 | 1.000 | 53 s |
 | `batched` | 1,002 m | 5.24 | 1.204 | 6 s |
 
+**Routing.** Road mode now routes on a contraction hierarchy written in C++ (`native/`), and
+falls back to scipy, with byte-identical results, when it is not installed. Measured in
+[`docs/routing_native.md`](docs/routing_native.md), every answer checked for exact equality
+against scipy:
+
+| | Chicago metro (209k junctions) | IL + IN + WI (1.31M junctions) |
+|---|---:|---:|
+| random query p50, scipy → hierarchy | 20 ms → 43.0 µs (**457×**) | 169 ms → 87.3 µs (**1,935×**) |
+| same query on RoutingKit's hierarchy | 40.2 µs | 87.9 µs |
+| preprocessing: time, extra memory | 9.0 s, 111 MB | 106 s, 420 MB |
+| simulation, 3,000 dashers: `h3_greedy` | 59.2 s → 0.46 s (**129×**) | — |
+| simulation, 3,000 dashers: `hungarian_batch` | 59.0 s → 2.14 s (**28×**) | — |
+
+Query speed is level with RoutingKit, the reference implementation; our build is slower on
+the largest graph (106 s against 89 s) but needs about 30% less memory to run. Whether to keep
+the old per-target distance cache turned out to depend on the graph. On Madison a cached
+field (all distances to one target) costs about as much as four queries, and dropping the
+cache makes `naive` 2.9× slower than scipy was. On the metro graph a field costs as much as
+~97 of a local-demand run's short queries, a cached target is asked only 17–62 times, and
+caching makes a run up to 7.1× slower. The default router decides per target (rent or buy):
+across every measured run it was at most 1.20× slower than the fastest router for that run;
+always point-to-point was 4.3× slower on one, always caching 7.1× on another.
+
 ## Running it
 
 Requires Python 3.12+.
@@ -159,6 +182,22 @@ every answer for exact equality against plain Dijkstra, and runs the simulation 
 for the share of wall time spent routing. [`docs/routing_baseline.md`](docs/routing_baseline.md)
 is the current baseline.
 
+### Native routing
+
+```bash
+uv pip install ./native                 # C++ core; road mode picks it up automatically
+DISPATCH_ROUTER=scipy python ...        # force the scipy fallback (also: ch, ch-fields, ch-adaptive)
+
+scripts/fetch_routingkit.sh             # optional RoutingKit baseline, pinned commit
+DISPATCH_ROUTINGKIT_DIR=$PWD/.deps/RoutingKit uv pip install --no-build-isolation ./native
+python scripts/bench_routing.py --profile native   # regenerates docs/routing_native.md, ~40 min
+```
+
+A hierarchy is built on first use and cached next to the graph (`data/<city>.ch`): 9 s for
+the metro graph, then 76 ms to load. The file records a fingerprint of the graph it was built
+from and is rebuilt if the graph changes. Design notes and validation are in
+[`native/README.md`](native/README.md).
+
 ### Web UI
 
 A React + MapLibre front end over a small FastAPI server. It runs the engine on demand and
@@ -178,7 +217,7 @@ npm --prefix web test               # replay-reconstruction tests (vitest)
 ## Tests
 
 ```bash
-pytest                              # ~650 tests, unit / integration / e2e
+pytest                              # ~690 tests, unit / integration / e2e
 ruff check . && ruff format --check . && mypy
 ```
 
@@ -206,8 +245,9 @@ dispatch_sim/
   batching/       batch window, pairing heuristic
   metrics/        collector and summary statistics
   benchmark/      harness, suites, report and plot generation
-    routing/      routing benchmark: backends, workloads and traces, report
+    routing/      routing benchmark: backends, workloads and traces, tables, reports
   api/            FastAPI server (run, replay, compare, serve the report)
+native/           C++ contraction hierarchies with Python bindings (optional package)
 web/              React + MapLibre replay UI
 scripts/          entry points
 configs/          example scenarios

@@ -1,0 +1,121 @@
+# dispatch-native
+
+The C++ routing core for road mode: contraction hierarchies (CH) over the road graph's
+integer-centimetre weights, with Python bindings (nanobind). Optional: without it the
+simulation routes on scipy and produces byte-identical results, only slower.
+
+```bash
+pip install ./native                         # from the repository root
+python -c "import dispatch_native"           # road mode now uses it automatically
+DISPATCH_ROUTER=scipy python ...             # force the scipy fallback
+```
+
+Measured results are in [`docs/routing_native.md`](../docs/routing_native.md).
+
+## What is here
+
+| file | |
+|---|---|
+| `src/ch_build.cpp` | node ordering, witness searches, shortcuts |
+| `src/ch_query.cpp` | point-to-point with stall-on-demand, path unpacking, bucket many-to-many, PHAST one-to-all |
+| `src/ch_io.cpp` | save/load, with a fingerprint of the graph it was built from |
+| `src/dijkstra.h` | point-to-point Dijkstra that stops at the target: the no-preprocessing baseline |
+| `src/heap.h` | indexed 4-ary heap |
+| `src/routingkit_bindings.cpp` | RoutingKit's CH behind the same interface (benchmark only) |
+| `tests/check_ch.cpp` | randomized cross-check of every query against Dijkstra, run under ASan/UBSan |
+
+## Design decisions
+
+**Exact integers end to end.** Weights are centimetres rounded up, sums are 32-bit with a
+saturating add (a sum reaching 2^32 - 1 means "no path"; that is 42,949 km). Any two correct
+algorithms therefore agree to the bit, which is what lets every benchmark and test demand
+exact equality with scipy instead of a tolerance.
+
+**Rank space.** After contraction, nodes are renumbered by rank and both upward graphs are
+stored as CSR in that order, arcs sorted by head. A query only ever moves up in rank, so it
+walks memory in one direction, and path unpacking finds an arc by binary search. In
+development profiling, latency tracked the number of nodes a query settles almost exactly
+(correlation 0.95–0.97, about 100 ns per settled node on the two large graphs), so the tail
+is long searches rather than stalls.
+
+**Ordering.** RoutingKit's priority, `1000·level + 1000·added/removed arcs + 1000·added/removed
+hops`, with neighbours updated after each contraction. Ties break on node id and nothing is
+parallel, so the same graph always produces a byte-identical hierarchy file.
+
+**Witness searches stop when every target is decided.** A witness search from in-neighbour
+`u` must settle, for each out-neighbour `w`, whether some path avoiding `v` is no longer than
+`u → v → w`. A tentative label is the length of a real path, so the moment one reaches `w`
+within its limit, `w` is decided, and the search radius shrinks to the largest limit still
+open. The first version ran until every target was *settled*. Profiling showed 92% of build
+time in neighbour priority updates, which are almost all witness searches; deciding targets
+on relaxation cut the three-state build from 134 s to 94 s, back to back, with an identical
+hierarchy. (The full benchmark run measured 106 s; RoutingKit takes 89 s but peaks 190 MB
+higher.)
+
+**The settle limit is not a speed knob.** Below about 100 settled nodes, missed witnesses
+leave extra shortcuts, the core densifies, and the build gets *slower*, not faster: on the
+metro graph, 348 s at a limit of 25 against 9.0 s at 500, with queries 2.7× slower too.
+Between 100 and 1,000 nothing moves by more than ~20%. The default is 500, RoutingKit's.
+
+**Stall-on-demand compares with `<`.** Stalling on ties (`<=`) would also be correct: the
+stalling node is higher-ranked, so the tie's highest node is never stalled and carries the
+optimum. A mutation test made exactly that change, and the cross-check rightly did not fail.
+
+**One-to-all is PHAST.** One upward search from the target, then one sweep over all nodes in
+descending rank: `d(x) = min(label(x), min over upward arcs x→y of w + d(y))`. About 5 ns per
+node, so a full distance field costs about 1 ms on the 209k-junction metro graph and 7 ms on
+1.31M junctions. A point-to-point query costs about 100 ns per node it settles, so a field is
+worth `junctions / 20` settled nodes: the exchange rate the adaptive router uses.
+
+**Rent or buy.** The simulation asks for distances to the same target many times (every idle
+dasher to one pickup). `ch-adaptive` answers point-to-point and charges each target the nodes
+its queries settle; when a target's bill reaches the price of a field (`junctions / 20`
+settled nodes), it computes the field and serves that target from it. That is the classic
+ski-rental rule, never worse than twice the better of the two fixed policies in hindsight.
+Measured, it was within 1.20× of the fastest router on every run, while always-point-to-point
+and always-cache were each 4–7× off on some run. Where it loses, it loses for the textbook
+reason: `scripts/analyze_rent_or_buy.py` replays the metro `hungarian_batch` trace and finds
+71% of bought fields never saved their price, because a pickup stops being asked about once it
+is assigned. On Madison, where a field costs four queries, 6% did.
+
+## Validation
+
+- `tests/check_ch.cpp`: 300 random graphs built to be hostile (few distinct weights, zero
+  weights, parallel arcs, self-loops, one-way arcs, several components), witness limits 0, 2
+  and 500; every pair through every query type, save/load, refusal of a foreign graph,
+  determinism. Clean under AddressSanitizer and UndefinedBehaviorSanitizer. Mutation-tested:
+  a witness search that may pass through the contracted node, a stall test that ignores the
+  arc weight, swapped unpacking order, an upward PHAST sweep, a bucket bound on the minimum,
+  and a shortcut not mirrored into the in-list are each caught.
+- `tests/unit/test_native_ch.py`: the Python package against scipy, on random graphs and on
+  Madison; RoutingKit agreement.
+- `tests/integration/test_native_routing.py`: whole simulation runs byte-identical under
+  every router, route polylines included.
+- The benchmark checks every answer it times against scipy.
+
+## Limitations
+
+- **One metric, no turns.** Distance in centimetres only; no turn restrictions or penalties,
+  and no time-dependent or live-traffic weights. A changed weight means a rebuild (9 s
+  metro, 106 s three states); customizable CH would make that a seconds-scale update.
+- **Serial build.** Contraction is single-threaded, which is also what keeps it
+  byte-deterministic. A parallel build would need independent-set rounds and a check that
+  the output is still unique.
+- **The queries themselves are what is left, not the interpreter.** On the metro
+  `hungarian_batch` trace a query costs 9.75 µs timed inside C++ and 9.87 µs through the
+  binding, so per-call overhead is about 1%. Its 182,565 queries are 1.78 s of the run's
+  2.14 s. A 100 × 100 bucket table costs 5.3 ms against roughly 100 ms as 10,000 separate
+  queries, so the next gain is asking for each batch's cost matrix in one call.
+- **No restricted one-to-many.** Our one-to-many is a full PHAST sweep or buckets.
+  RoutingKit's pinned targets beat both for one source to 1,000 targets on the three-state
+  graph (4.5 ms against 8.3 ms); restricted PHAST would close that.
+
+## RoutingKit baseline
+
+```bash
+scripts/fetch_routingkit.sh   # pinned commit, into .deps/ (BSD-2-Clause)
+DISPATCH_ROUTINGKIT_DIR=$PWD/.deps/RoutingKit pip install --no-build-isolation ./native
+```
+
+Only RoutingKit's contraction hierarchy sources are compiled, with the same flags as ours
+(`-O3`, Release), and it is given the same graph and weights.
