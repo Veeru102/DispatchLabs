@@ -317,7 +317,7 @@ class RoadGraph:
             else:
                 self._hierarchy, self.hierarchy = native.load_or_build(
                     self.native_graph(),
-                    self._cache_path(native.hierarchy_path(self.path)),
+                    self.hierarchy_cache_path(),
                     witness_limit=self._witness_limit,
                 )
             self._query = native.module().CHQuery(self._hierarchy)
@@ -378,6 +378,12 @@ class RoadGraph:
                 self._csr.indptr, self._csr.indices, self.routing.weights(self._base_weight)
             )
         return self._native_graph
+
+    def hierarchy_cache_path(self) -> Path:
+        """Where this routing graph's contraction hierarchy is cached. Anything that builds
+        or loads one for it (the benchmarks included) must use this path, or it caches a
+        hierarchy the router never reads."""
+        return self._cache_path(native.hierarchy_path(self.path))
 
     def _cache_path(self, path: Path) -> Path:
         """Where a hierarchy or order for the routing graph is cached: its own file when the

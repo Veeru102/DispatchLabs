@@ -10,6 +10,7 @@ from scipy.sparse.csgraph import dijkstra
 
 from dispatch_sim.benchmark.routing.backends import (
     NATIVE_BACKENDS,
+    CHPointToPoint,
     NullBackend,
     ScipyDijkstra,
     ScipyFieldCache,
@@ -257,3 +258,32 @@ def test_the_native_quick_profile_writes_a_report(tmp_path: Path) -> None:
     ):
         assert heading in text, heading
     assert "wrong**" not in text and "**NO**" not in text
+
+
+@pytest.mark.skipif(not backend_available("ch"), reason="native core not installed")
+def test_preprocessing_saves_the_hierarchy_the_router_loads(tmp_path: Path) -> None:
+    """The build measured is of the graph routed on (turn-expanded), saved where both the
+    benchmark backend and the router read it, so neither rebuilds it as stale."""
+    import shutil
+
+    from dispatch_sim.benchmark.routing import preprocess
+    from dispatch_sim.geo.road import native
+
+    for name in ("madison.roadgraph.npz", "madison.turns.npz"):
+        shutil.copy(Path("data") / name, tmp_path / name)
+    path = tmp_path / "madison.roadgraph.npz"
+    road = RoadGraph(path, router="scipy")
+    assert road.routing.expanded  # otherwise this test checks nothing
+
+    built = preprocess.run(path, "ch", native.DEFAULT_WITNESS_LIMIT, save=True)
+    assert road.hierarchy_cache_path().is_file()
+    assert not native.hierarchy_path(path).exists()
+
+    backend = CHPointToPoint(road)
+    backend.prepare()
+    assert backend.info is not None and backend.info.loaded_from_disk
+    assert backend.info.stats["upward_arcs"] == built["upward_arcs"]
+
+    router = RoadGraph(path, router="ch")
+    router.distance(router.location_of(0), router.location_of(1))
+    assert router.hierarchy is not None and router.hierarchy.loaded_from_disk

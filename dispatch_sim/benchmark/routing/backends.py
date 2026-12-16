@@ -215,7 +215,7 @@ class CHPointToPoint:
         build cost is measured out of process, see :mod:`.preprocess`."""
         self._native = _native_graph(self.graph)
         self.hierarchy, self.info = native.load_or_build(
-            self._native, native.hierarchy_path(self.graph.path), witness_limit=self.witness_limit
+            self._native, self.graph.hierarchy_cache_path(), witness_limit=self.witness_limit
         )
         self._query = native.module().CHQuery(self.hierarchy)
 

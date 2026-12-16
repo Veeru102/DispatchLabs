@@ -5,6 +5,9 @@ long since loaded graphs and filled caches, so each build runs in a fresh interp
 loads the graph, records its peak resident set, builds, and records it again. The difference
 is what the build itself needed on top of the graph.
 
+The graph built on is the one the router routes on: with turn restrictions, the expanded
+graph, and the hierarchy is saved where the router looks for it.
+
 ``python -m dispatch_sim.benchmark.routing.preprocess --graph data/x.roadgraph.npz`` prints one
 JSON object; :func:`measure` runs that and parses it.
 """
@@ -20,9 +23,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
-from dispatch_sim.geo.road import native
+from dispatch_sim.geo.road import RoadGraph, native
 
 
 def _peak_rss() -> int:
@@ -30,13 +31,9 @@ def _peak_rss() -> int:
     return int(peak if sys.platform == "darwin" else peak * 1024)
 
 
-def _load(path: Path) -> Any:
-    blob = np.load(path, allow_pickle=False)
-    return native.native_graph(blob["indptr"], blob["indices"], blob["weight_cm"])
-
-
 def run(graph_path: Path, engine: str, witness_limit: int, save: bool) -> dict[str, Any]:
-    graph = _load(graph_path)
+    road = RoadGraph(graph_path, router="scipy")
+    graph = road.native_graph()
     baseline = _peak_rss()
     started = time.perf_counter()
     if engine == "ch":
@@ -45,7 +42,7 @@ def run(graph_path: Path, engine: str, witness_limit: int, save: bool) -> dict[s
         peak = _peak_rss()
         record: dict[str, Any] = {**ch.stats, "memory_bytes": ch.memory_bytes}
         if save:
-            out = native.hierarchy_path(graph_path)
+            out = road.hierarchy_cache_path()
             ch.save(str(out))
             record["file_bytes"] = out.stat().st_size
     elif engine == "routingkit-ch":
