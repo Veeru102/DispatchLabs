@@ -143,10 +143,14 @@ NB_MODULE(_core, m) {
       .def_prop_ro("node_count", &ContractionHierarchy::node_count)
       .def_prop_ro("memory_bytes", &ContractionHierarchy::memory_bytes)
       .def_prop_ro("stats", &stats_dict)
-      .def_prop_ro("rank", [](const ContractionHierarchy& ch) {
-        std::vector<NodeId> copy = ch.rank;
-        return to_numpy(std::move(copy), {ch.rank.size()});
-      });
+      // A fresh copy each time, owned by the array: not a view into the hierarchy.
+      .def_prop_ro(
+          "rank",
+          [](const ContractionHierarchy& ch) {
+            std::vector<NodeId> copy = ch.rank;
+            return to_numpy(std::move(copy), {ch.rank.size()});
+          },
+          nb::rv_policy::take_ownership);
 
   nb::class_<CHQuery>(m, "CHQuery")
       .def(nb::init<const ContractionHierarchy&>(), "hierarchy"_a, nb::keep_alive<1, 2>())

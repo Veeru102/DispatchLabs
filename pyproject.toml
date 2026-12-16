@@ -71,5 +71,5 @@ warn_unreachable = true
 packages = ["dispatch_sim"]
 
 [[tool.mypy.overrides]]
-module = ["h3", "h3.*", "scipy", "scipy.*", "osmium", "osmium.*"]
+module = ["h3", "h3.*", "scipy", "scipy.*", "osmium", "osmium.*", "dispatch_native", "dispatch_native.*"]
 ignore_missing_imports = true

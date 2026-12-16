@@ -1,7 +1,19 @@
 """The routable graph, at simulation time.
 
-Loads the committed artifact with numpy, routes with ``scipy.sparse.csgraph``. No new
-dependency, no second process, no network access.
+Loads the committed artifact with numpy and routes with one of three engines (``router=``):
+
+- ``"scipy"``: ``scipy.sparse.csgraph`` behind the backward field cache described below.
+  Always available; the reference every other engine is checked against.
+- ``"ch"``: a contraction hierarchy from the optional native package (``native/``), one
+  point-to-point query per call, nothing cached.
+- ``"ch-fields"``: the same field cache as ``"scipy"``, but each field is computed with the
+  hierarchy (PHAST) instead of a full Dijkstra.
+- ``"ch-adaptive"``: point-to-point queries until a target has been asked about often
+  enough that a field would have been cheaper, then the field (see :class:`RentOrBuy`).
+
+``"auto"`` (the default) picks ``"ch-adaptive"`` when the native package is installed and
+``"scipy"`` otherwise; the ``DISPATCH_ROUTER`` environment variable overrides it. All of them
+return the same integer-centimetre distances, so the choice changes speed, never results.
 
 The design decision that makes road mode affordable is the **backward field cache**. A
 matching decision asks "how far is each of these dashers from this pickup" — many sources,
@@ -19,6 +31,7 @@ measured cost.
 from __future__ import annotations
 
 import itertools
+import os
 from collections import OrderedDict
 from collections.abc import Callable
 from pathlib import Path
@@ -29,6 +42,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
 from dispatch_sim.geo.distance import haversine
+from dispatch_sim.geo.road import native
 from dispatch_sim.geo.road.build import FORMAT_VERSION, WEIGHT_SCALE
 from dispatch_sim.models import Location
 
@@ -40,6 +54,31 @@ DATA_DIR = Path("data")
 #: costs 214 MB on the 209k-junction metro graph, which is part of why it does not scale.
 DEFAULT_CACHE_FIELDS = 128
 
+ROUTERS = ("scipy", "ch", "ch-fields", "ch-adaptive")
+
+#: A field cache never holds more than this many bytes of fields, whatever ``cache_fields``
+#: says: 128 fields of a 1.3M-junction graph would otherwise be 670 MB.
+FIELD_CACHE_BYTES = 256 * 2**20
+
+#: What a one-to-all field costs, in point-to-point settled nodes, per junction of the graph.
+#: Measured (docs/routing_native.md): PHAST sweeps at about 5 ns per junction and a
+#: point-to-point query costs about 100 ns per settled node, on graphs from 6k to 1.3M
+#: junctions; a field is therefore worth about n / 20 settled nodes.
+FIELD_COST_PER_JUNCTION = 1 / 20
+
+
+def resolve_router(router: str) -> str:
+    """The engine ``router`` names; ``"auto"`` consults ``DISPATCH_ROUTER``, then the install."""
+    if router == "auto":
+        router = os.environ.get("DISPATCH_ROUTER", "auto") or "auto"
+    if router == "auto":
+        return "ch-adaptive" if native.available() else "scipy"
+    if router not in ROUTERS:
+        raise ValueError(f"unknown router {router!r}; choose from auto, {', '.join(ROUTERS)}")
+    if router != "scipy" and not native.available():
+        raise RuntimeError(f"router {router!r} needs the native routing core: pip install ./native")
+    return router
+
 
 class UnreachableError(RuntimeError):
     """Raised when no route exists between two graph positions."""
@@ -48,8 +87,18 @@ class UnreachableError(RuntimeError):
 class RoadGraph:
     """A contracted, strongly-connected city road network."""
 
-    def __init__(self, path: str | Path, *, cache_fields: int = DEFAULT_CACHE_FIELDS) -> None:
-        blob = np.load(Path(path), allow_pickle=False)
+    def __init__(
+        self,
+        path: str | Path,
+        *,
+        cache_fields: int = DEFAULT_CACHE_FIELDS,
+        router: str = "auto",
+        witness_limit: int = native.DEFAULT_WITNESS_LIMIT,
+    ) -> None:
+        self.path = Path(path)
+        self.router = resolve_router(router)
+        self._witness_limit = witness_limit
+        blob = np.load(self.path, allow_pickle=False)
         meta = blob["meta"] if "meta" in blob.files else np.array([])
         version = int(meta[5]) if len(meta) > 5 else 1
         if version != FORMAT_VERSION:
@@ -73,6 +122,7 @@ class RoadGraph:
         )
         # Held transposed as well, so "everything that can reach this point" is one search.
         self._reverse = self._csr.T.tocsr()
+        self._weight_cm = blob["weight_cm"].astype(np.uint32)
         self._geom_lat = blob["geom_lat"].astype(np.float64)
         self._geom_lon = blob["geom_lon"].astype(np.float64)
         self._geom_offsets = blob["geom_offsets"].astype(np.int64)
@@ -89,9 +139,16 @@ class RoadGraph:
         self._kdtree: Any = None
         self._cos_lat0 = float(np.cos(np.radians(np.mean(self.lat)))) if n else 1.0
         self._cache_fields = max(1, cache_fields)
+        if self.router != "scipy":
+            self._cache_fields = max(1, min(self._cache_fields, FIELD_CACHE_BYTES // (4 * n or 1)))
+        self._rent = RentOrBuy(n)
         self._backward: OrderedDict[int, np.ndarray] = OrderedDict()
         self.field_computations = 0
         self.field_hits = 0
+        self.point_queries = 0
+        # Built on first use: a run that never routes never pays for the hierarchy.
+        self._query: Any = None
+        self.hierarchy: native.HierarchyInfo | None = None
         #: Called with ``(source, target, kind)`` for every query, when set. This is how the
         #: routing benchmark records the queries a real simulation issues; it observes only,
         #: and ``None`` costs one attribute check per query.
@@ -143,6 +200,12 @@ class RoadGraph:
     def reset_stats(self) -> None:
         self.field_computations = 0
         self.field_hits = 0
+        self.point_queries = 0
+
+    def clear_cache(self) -> None:
+        """Forget every cached field and every target's rent: the next run starts cold."""
+        self._backward.clear()
+        self._rent.clear()
 
     def location_of(self, node: int) -> Location:
         return Location(float(self.lat[node]), float(self.lon[node]))
@@ -177,14 +240,31 @@ class RoadGraph:
 
     # -- routing ------------------------------------------------------------------------
 
+    def _native_query(self) -> Any:
+        if self._query is None:
+            graph = native.native_graph(self._csr.indptr, self._csr.indices, self._weight_cm)
+            hierarchy, self.hierarchy = native.load_or_build(
+                graph, native.hierarchy_path(self.path), witness_limit=self._witness_limit
+            )
+            self._query = native.module().CHQuery(hierarchy)
+        return self._query
+
     def _backward_field(self, target: int) -> np.ndarray:
-        """Road distance from every junction to ``target``, cached."""
+        """Road distance from every junction to ``target`` in centimetres, cached.
+
+        float64 with ``inf`` from scipy, uint32 with :data:`native.UNREACHABLE_U32` from the
+        hierarchy; the callers below handle both.
+        """
         cached = self._backward.get(target)
         if cached is not None:
             self._backward.move_to_end(target)
             self.field_hits += 1
             return cached
-        field: np.ndarray = dijkstra(self._reverse, directed=True, indices=target)
+        field: np.ndarray
+        if self.router in ("ch-fields", "ch-adaptive"):
+            field = self._native_query().distances_to_all(target)
+        else:
+            field = dijkstra(self._reverse, directed=True, indices=target)
         self.field_computations += 1
         self._backward[target] = field
         if len(self._backward) > self._cache_fields:
@@ -198,15 +278,34 @@ class RoadGraph:
             self.on_query(source, target, "distance")
         if source == target:
             return 0.0
-        value = float(self._backward_field(target)[source])
-        if not np.isfinite(value):
+        if self.router == "ch" or (self.router == "ch-adaptive" and target not in self._backward):
+            query = self._native_query()
+            self.point_queries += 1
+            cm = query.distance(source, target)
+            if cm < 0:
+                raise UnreachableError(f"no route from {origin} to {destination}")
+            if self.router == "ch-adaptive" and self._rent.pay(target, query.settled):
+                self._backward_field(target)  # bought: later queries are lookups
+            return float(cm) / WEIGHT_SCALE
+        value = self._backward_field(target)[source]
+        if not _reachable(value):
             raise UnreachableError(f"no route from {origin} to {destination}")
-        return value / WEIGHT_SCALE
+        return float(value) / WEIGHT_SCALE
 
     def distances_to(self, destination: Location, origins: list[Location]) -> list[float]:
-        """Every origin's distance to one destination, from a single search."""
-        field = self._backward_field(self.node_for(destination))
-        return [float(field[self.node_for(o)]) / WEIGHT_SCALE for o in origins]
+        """Every origin's distance to one destination, from a single search (or table)."""
+        target = self.node_for(destination)
+        sources = [self.node_for(o) for o in origins]
+        if self.router == "ch":
+            table = self._native_query().distance_table(
+                np.asarray(sources, dtype=np.uint32), np.asarray([target], dtype=np.uint32)
+            )
+            return [float(cm) / WEIGHT_SCALE if cm >= 0 else float("inf") for cm in table[:, 0]]
+        field = self._backward_field(target)
+        return [
+            float(field[s]) / WEIGHT_SCALE if _reachable(field[s]) else float("inf")
+            for s in sources
+        ]
 
     def route(self, origin: Location, destination: Location) -> tuple[float, list[int]]:
         """Distance and the junction sequence along the shortest path.
@@ -219,6 +318,11 @@ class RoadGraph:
             self.on_query(source, target, "path")
         if source == target:
             return 0.0, [source]
+        if self.router != "scipy":
+            cm, nodes = self._native_query().path(source, target)
+            if cm < 0:
+                raise UnreachableError(f"no route from {origin} to {destination}")
+            return float(cm) / WEIGHT_SCALE, [int(v) for v in nodes]
         distances, predecessors = dijkstra(
             self._csr, directed=True, indices=source, return_predecessors=True
         )
@@ -278,6 +382,48 @@ class RoadGraph:
             "city": self.city,
             "junctions": len(self),
             "edges": self.edge_count,
+            "router": self.router,
             "field_computations": self.field_computations,
             "field_cache_hits": self.field_hits,
+            "point_queries": self.point_queries,
         }
+
+
+def _reachable(value: Any) -> bool:
+    """A field entry that is a real distance: finite (scipy) and not the uint32 sentinel."""
+    return bool(np.isfinite(value)) and int(value) != native.UNREACHABLE_U32
+
+
+class RentOrBuy:
+    """When to stop answering point-to-point and compute a target's whole field instead.
+
+    The ski-rental problem: each point-to-point query to a target pays "rent" (the nodes it
+    settled), and a field is a one-off "purchase" worth :data:`FIELD_COST_PER_JUNCTION` x n
+    settled nodes. Rent until what has been paid for a target equals the price, then buy.
+    Whatever the future queries turn out to be, that never costs more than twice what the
+    best choice in hindsight would have, and it needs no tuning per workload: a target asked
+    about twice never buys, a pickup every dasher in the city is ranked against buys early.
+
+    Rent is counted in settled nodes, not seconds, so the decisions (and with them which
+    fields get cached) are deterministic.
+    """
+
+    #: Targets whose rent is remembered at once; the least recently asked is forgotten first.
+    TRACKED = 16_384
+
+    def __init__(self, junctions: int) -> None:
+        self.price = max(1.0, junctions * FIELD_COST_PER_JUNCTION)
+        self._paid: OrderedDict[int, float] = OrderedDict()
+
+    def pay(self, target: int, settled: int) -> bool:
+        """Record one query's rent. True when the target should be bought now."""
+        paid = self._paid.pop(target, 0.0) + settled
+        if paid >= self.price:
+            return True
+        self._paid[target] = paid
+        if len(self._paid) > self.TRACKED:
+            self._paid.popitem(last=False)
+        return False
+
+    def clear(self) -> None:
+        self._paid.clear()
