@@ -139,9 +139,11 @@ cross-check, seed 6).
 
 ## Limitations
 
-- **No turns, no time-dependence.** Any integer metric (centimetres or centiseconds), but no
-  turn restrictions or penalties, and a metric holds until it is replaced: no time-dependent
-  (TD-CCH) queries. The static hierarchy still needs a rebuild on any change (2.9 s metro,
+- **No turn costs, no time-dependence.** Any integer metric (centimetres or centiseconds),
+  and a metric holds until it is replaced: no time-dependent (TD-CCH) queries. Turn
+  *restrictions* are honoured without the core knowing: the Python layer hands it a graph
+  expanded at restricted junctions (`dispatch_sim/geo/road/turns.py`). Turn *costs* would need
+  an edge-based graph. The static hierarchy still needs a rebuild on any change (2.9 s metro,
   23 s three states, under travel time); the customizable one absorbs a whole new metric in
   31.6 ms and 210.9 ms ([`docs/routing_traffic.md`](../docs/routing_traffic.md)).
 - **A CCH is bigger and, on the largest graph, slower to query.** Chordal shortcuts are not

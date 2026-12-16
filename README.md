@@ -210,6 +210,12 @@ routes on it. Dashers and orders are sampled on the graph rather than snapped to
 uniform box over Madison puts a lot of points in the lakes. Map data ©
 [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
 
+Routes obey OpenStreetMap's turn restrictions (no left turn here, straight on only there)
+when the graph has a `data/<city>.turns.npz`, committed for Madison and built for the others
+with `python scripts/build_turn_restrictions.py --city <graph>`. Ignoring them had made 3-6%
+of dispatch-length routes on the metro graph include a forbidden turn
+([`docs/corrections.md`](docs/corrections.md), C9).
+
 `demand: local` places each dropoff a short drive (≈2.5 km straight-line on average) from its
 own pickup, which is what keeps metropolitan-scale runs realistic: with independent draws, a
 delivery across a 100 km region would be tens of kilometres.
@@ -288,7 +294,7 @@ npm --prefix web test               # replay-reconstruction tests (vitest)
 ## Tests
 
 ```bash
-pytest                              # ~780 tests, unit / integration / e2e
+pytest                              # ~830 tests, unit / integration / e2e
 ruff check . && ruff format --check . && mypy
 ```
 

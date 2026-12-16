@@ -133,13 +133,56 @@ dashers, local demand): 18 of 1,492 greedy decisions were ties, and in 2 the old
 a different dasher. On Madison (300 dashers) 6 of 200 were ties, none decided differently.
 Straight-line runs are unchanged: exact ties between random points do not occur there.
 
+## C9. Routes made turns that OpenStreetMap forbids
+
+Found in Phase 4, while scoping time-dependent routing: the graph's nodes were junctions, so
+every route through a junction could leave by any road, and OSM's turn restrictions (no left
+turn here, straight on only there) were ignored. Measured by routing the same random trips
+with the restrictions ignored and obeyed (`python scripts/measure_turn_restrictions.py
+--city <graph> --metric <metric>`; trips "dispatch-length" are 1-6 km apart in a straight
+line, "long" are uniformly random):
+
+| graph, metric | trips with a forbidden turn: dispatch-length / long | extra cost when obeyed: mean / max |
+|---|---:|---:|
+| Madison, distance | 5.1% / 7.3% | 0.20% / 37.4% |
+| Chicago metro, distance | 3.1% / 12.0% | 0.13% / 49.9% |
+| Chicago metro, travel time | 6.0% / 17.3% | 0.15% / 25.0% |
+
+Most illegal routes were only slightly shorter than the legal one; a few saved a long detour
+by a single forbidden left turn, which is where the maxima come from.
+
+**Fix.** `scripts/build_turn_restrictions.py` matches each OSM restriction onto the graph by
+coordinate and writes `data/<city>.turns.npz`; road mode obeys it. Only junctions with a
+restriction are expanded (a copy per restricted incoming road, an arrival node per junction),
+so every routing algorithm, both nearest-dasher indexes and the traffic machinery run
+unchanged on the expanded graph, and the rest of the code keeps its junction and road
+numbering. On the metro graph: 4,270 forbidden turns from 4,062 matched relations; 215,459
+routing nodes for 208,910 junctions; hierarchy memory up 2% (16.7 to 17.0 MB), build time
+and query time unchanged within noise. A restriction is dropped if, with it, some junction
+could no longer reach or be reached by every other (12 turns on the metro graph). A dasher
+rerouted mid-leg obeys the restrictions of the road it arrived on; one who has stopped may
+leave a junction any way.
+
+**Guards.** Every router and both kNN indexes are checked against an oracle that searches
+roads rather than junctions (a line graph of allowed turns), on random graphs with closures
+and changing weights, and on Madison; no route either returns, and no road a dasher drives in
+a traffic run, contains a forbidden turn. Mutation-tested: eight planted bugs (copies keeping
+forbidden turns, a missing arrival arc, routing or ranking to the junction instead of its
+arrival node, a reroute ignoring its road, a closure check ignoring restrictions, a metric
+change skipping copies, a wrong only-turn) are each caught. Without a restrictions file the
+routing graph is the original one, and 16 configurations were byte-identical to before.
+
+**Not applied** (counted by the build): restrictions through a `via` way, or with several
+`from` or `to` members (1,788 of Illinois's 24,421 relations; of the 1,321 through a via way,
+79% are U-turns across a divided road's median), restrictions conditional on time (656), and
+those for other vehicles or with cars exempted. The routing benchmarks published before this fix (`routing_baseline.md`,
+`routing_native.md`, `routing_dispatch.md`, `routing_traffic.md`) were measured without
+restrictions; they are regenerated in the final benchmarking pass.
+
 ## Not fixed: known limitations
 
-- **Turn restrictions and turn costs** are not modelled. Handling them properly means
-  routing on an edge-based graph.
-- **Travel time** is stored per edge (free-flow, from `maxspeed` or the road class, using
-  OSRM car-profile defaults) but not yet used: the simulation still costs road *distance* at
-  a constant speed.
+- **Turn costs** (a left turn taking longer than going straight) are not modelled, nor are
+  turn restrictions through a via way or conditional on time (C9).
 - **Service roads are excluded as a class**, including the occasional public access road
   that is tagged `service`. That matches osmnx's `drive` network; osmnx's `drive_service`
   would keep them.
