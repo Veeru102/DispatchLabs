@@ -175,9 +175,13 @@ routing graph is the original one, and 16 configurations were byte-identical to 
 **Not applied** (counted by the build): restrictions through a `via` way, or with several
 `from` or `to` members (1,788 of Illinois's 24,421 relations; of the 1,321 through a via way,
 79% are U-turns across a divided road's median), restrictions conditional on time (656), and
-those for other vehicles or with cars exempted. The routing benchmarks published before this fix (`routing_baseline.md`,
-`routing_native.md`, `routing_dispatch.md`, `routing_traffic.md`) were measured without
-restrictions; they are regenerated in the final benchmarking pass.
+those for other vehicles or with cars exempted. The routing benchmarks published before this
+fix (`routing_baseline.md`, `routing_native.md`, `routing_dispatch.md`, `routing_traffic.md`)
+were measured without restrictions and have since been regenerated with them. Doing so found
+one more bug, in the benchmark rather than the router: its preprocessing step built and saved
+a hierarchy of the unexpanded graph, which the router never loaded, so the preprocessing
+table described the wrong graph and every "load from disk" was really a rebuild. Answers were
+unaffected (each is checked against Dijkstra); the build and load figures were not.
 
 ## C10. Simulated traffic let a later car overtake an earlier one
 

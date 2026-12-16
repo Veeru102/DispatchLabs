@@ -56,12 +56,12 @@ within its limit, `w` is decided, and the search radius shrinks to the largest l
 open. The first version ran until every target was *settled*. Profiling showed 92% of build
 time in neighbour priority updates, which are almost all witness searches; deciding targets
 on relaxation cut the three-state build from 134 s to 94 s, back to back, with an identical
-hierarchy. (The full benchmark run measured 106 s; RoutingKit takes 89 s but peaks 190 MB
-higher.)
+hierarchy. (The full benchmark run measured 94 s on the turn-expanded graph; RoutingKit takes
+85 s but peaks about 180 MB higher.)
 
 **The settle limit is not a speed knob.** Below about 100 settled nodes, missed witnesses
 leave extra shortcuts, the core densifies, and the build gets *slower*, not faster: on the
-metro graph, 348 s at a limit of 25 against 9.0 s at 500, with queries 2.7× slower too.
+metro graph, 162 s at a limit of 25 against 9.1 s at 500, with queries 2.1× slower too.
 Between 100 and 1,000 nothing moves by more than ~20%. The default is 500, RoutingKit's.
 
 **Stall-on-demand compares with `<`.** Stalling on ties (`<=`) would also be correct: the
@@ -79,8 +79,8 @@ dasher to one pickup). `ch-adaptive` answers point-to-point and charges each tar
 its queries settle; when a target's bill reaches the price of a field (`junctions / 20`
 settled nodes), it computes the field and serves that target from it. That is the classic
 ski-rental rule, never worse than twice the better of the two fixed policies in hindsight.
-Measured, it was within 1.20× of the fastest router on every run, while always-point-to-point
-and always-cache were each 4–7× off on some run. Where it loses, it loses for the textbook
+Measured, it was within 1.07× of the fastest router on every run, while always-point-to-point
+and always-cache were about 4× and 25× off on some run. Where it loses, it loses for the textbook
 reason: `scripts/analyze_rent_or_buy.py` replays the metro `hungarian_batch` trace and finds
 71% of bought fields never saved their price, because a pickup stops being asked about once it
 is assigned. On Madison, where a field costs four queries, 6% did.
@@ -161,25 +161,26 @@ cross-check, seed 6).
   without the core knowing: the Python layer hands it a graph expanded at restricted
   junctions (`dispatch_sim/geo/road/turns.py`). Turn *costs* would need an edge-based graph. The static hierarchy still needs a rebuild on any change (2.9 s metro,
   23 s three states, under travel time); the customizable one absorbs a whole new metric in
-  31.6 ms and 210.9 ms ([`docs/routing_traffic.md`](../docs/routing_traffic.md)).
+  33.6 ms and 215.0 ms ([`docs/routing_traffic.md`](../docs/routing_traffic.md)).
 - **A CCH is bigger and, on the largest graph, slower to query.** Chordal shortcuts are not
   witness-pruned: 4x the memory of the static hierarchy, and on the three-state graph
-  queries about 2x slower (81.9 µs against 40.0 µs p50). On the metro graph they are level.
+  queries about 2x slower (81.8 µs against 40.1 µs p50). On the metro graph they are level.
 - **Serial build.** Contraction is single-threaded, which is also what keeps it
   byte-deterministic. A parallel build would need independent-set rounds and a check that
   the output is still unique.
-- **The queries themselves are what is left, not the interpreter.** On the metro
-  `hungarian_batch` trace a query costs 9.75 µs timed inside C++ and 9.87 µs through the
-  binding, so per-call overhead is about 1%. Its 182,565 queries are 1.78 s of the run's
-  2.14 s. A 100 × 100 bucket table costs 5.3 ms against roughly 100 ms as 10,000 separate
-  queries, so the next gain is asking for each batch's cost matrix in one call.
+- **The queries themselves were what was left, not the interpreter.** Under Phase 1's
+  dispatch, on the metro `hungarian_batch` trace a query cost 9.75 µs timed inside C++ and
+  9.87 µs through the binding, so per-call overhead was about 1%, and its 182,565 queries
+  were 1.78 s of the run's 2.14 s. A 100 × 100 bucket table costs 4.8 ms against 290 ms as
+  10,000 separate random queries; Phase 2 asks for each batch's cost matrix in one call,
+  and the same run now takes 165 ms.
 - **The kNN switch is priced on one machine.** The adaptive backend's exchange rates
   (a bucket insert costs about 4 expansion nodes per node it searches, and so on) were
   fitted on an M3 Pro against two graphs. Wrong rates cost speed, never correctness. Its
   rent-or-buy bound shows in the benchmark: on a sparse fleet it pays for expansion until
-  buckets are bought, which made it 1.51× slower than buckets alone on that run.
+  buckets are bought, which made it 1.53× slower than buckets alone on that run.
 - **Buckets are rebuilt when the metric changes.** Stored search spaces are distances under
-  the old metric, so the adaptive index rebuilds them over the idle fleet (134.5 ms for 3,000
+  the old metric, so the adaptive index rebuilds them over the idle fleet (141.5 ms for 3,000
   dashers on the metro graph, several times a customization); network expansion just reads
   the new weights. At ten-minute traffic epochs that is noise. The adaptive rent-or-buy does
   not yet charge rebuilds to buckets, which it should if metrics changed every few seconds.

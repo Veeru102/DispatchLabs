@@ -53,8 +53,8 @@ caveats is in [`docs/benchmark_results.md`](docs/benchmark_results.md).
 
 **Indexing.** At 10,000 dashers the naive scan compares against all 10,000 per decision;
 the H3 index compares against about 11 and picks the same dasher. On my machine that is
-about **262× less time per matching decision** (3.9 ms → 15 µs). End to end a
-10-minute run is only ~**26× faster**, because building the index is a fixed cost
+about **238× less time per matching decision** (4.2 ms → 18 µs). End to end a
+10-minute run is only ~**27× faster**, because building the index is a fixed cost
 that dominates a short run.
 
 ![lookup cost](docs/plots/lookup_scaling.png)
@@ -79,8 +79,8 @@ pickups are easier to pair.
 ![clustered vs uniform](docs/plots/clustered_vs_uniform.png)
 
 **Road distance.** On Madison's road network, with dashers and orders on the same junctions
-in both arms, road deadhead is 1.19× the straight line at 100 dashers, peaks at 1.75× at 300
-and falls to 1.36× at 2,000. It is not a simple density effect: on this graph circuity is
+in both arms, road deadhead is 1.20× the straight line at 100 dashers, peaks at 1.75× at 300
+and falls to 1.37× at 2,000. It is not a simple density effect: on this graph circuity is
 highest for trips of a few hundred metres to a kilometre, and where a fleet's typical
 deadhead lands on that curve decides the ratio. (An earlier version of this project reported
 a ratio that kept growing to 2.06×. That was mostly an artifact of a bug in which direction
@@ -101,21 +101,23 @@ against scipy:
 
 | | Chicago metro (209k junctions) | IL + IN + WI (1.31M junctions) |
 |---|---:|---:|
-| random query p50, scipy → hierarchy | 20 ms → 43.0 µs (**457×**) | 169 ms → 87.3 µs (**1,935×**) |
-| same query on RoutingKit's hierarchy | 40.2 µs | 87.9 µs |
-| preprocessing: time, extra memory | 9.0 s, 111 MB | 106 s, 420 MB |
-| simulation, 3,000 dashers: `h3_greedy` | 59.2 s → 0.46 s (**129×**) | — |
-| simulation, 3,000 dashers: `hungarian_batch` | 59.0 s → 2.14 s (**28×**) | — |
+| random query p50, scipy → hierarchy | 20 ms → 41.9 µs (**465×**) | 158 ms → 90.1 µs (**1,748×**) |
+| same query on RoutingKit's hierarchy | 39.8 µs | 83.5 µs |
+| preprocessing: time, extra memory | 9.2 s, 108 MB | 94 s, 430 MB |
+| simulation, 3,000 dashers: `h3_greedy` | 60.5 s → 0.13 s (**461×**) | — |
+| simulation, 3,000 dashers: `hungarian_batch` | 59.9 s → 0.17 s (**362×**) | — |
 
-Query speed is level with RoutingKit, the reference implementation; our build is slower on
-the largest graph (106 s against 89 s) but needs about 30% less memory to run. Whether to keep
+The simulation rows run today's dispatch code, so they include Phase 2's route matrices and
+road kNN (below); with Phase 1's dispatch the same runs were 129× and 28× faster than scipy.
+Queries are within 8% of RoutingKit, the reference implementation; our build is slower on
+the largest graph (94 s against 85 s) but needs about 30% less memory to run. Whether to keep
 the old per-target distance cache turned out to depend on the graph. On Madison a cached
 field (all distances to one target) costs about as much as four queries, and dropping the
-cache makes `naive` 2.9× slower than scipy was. On the metro graph a field costs as much as
-~97 of a local-demand run's short queries, a cached target is asked only 17–62 times, and
-caching makes a run up to 7.1× slower. The default router decides per target (rent or buy):
-across every measured run it was at most 1.20× slower than the fastest router for that run;
-always point-to-point was 4.3× slower on one, always caching 7.1× on another.
+cache makes `naive` 2.6× slower than scipy was. On the metro graph a field costs as much as
+over 100 of a local-demand run's short queries, a cached target is asked only 17–62 times, and
+caching makes a run up to 25.1× slower. The default router decides per target (rent or buy):
+across every measured run it was at most 1.07× slower than the fastest router for that run;
+always point-to-point was 3.9× slower on one, always caching 25.1× on another.
 
 **Dispatch at scale.** Phase 2 changed how the simulation asks for distances: route
 matrices instead of one query per pair, and nearest-dasher search on the road network
@@ -125,17 +127,17 @@ run, every variant making identical decisions:
 
 | Chicago metro, whole run | Phase 1 | Phase 2 |
 |---|---:|---:|
-| 3,000 dashers, 150 orders/min: `hungarian_batch` | 2.53 s | 168 ms (**15×**) |
-| 3,000 dashers, 400 orders/min (overloaded): `hungarian_batch` | 7.06 s | 495 ms (**14×**) |
-| 10,000 dashers, 500 orders/min, 30 min: `batched` | 69.21 s | 6.05 s (**11×**) |
+| 3,000 dashers, 150 orders/min: `hungarian_batch` | 2.33 s | 158 ms (**15×**) |
+| 3,000 dashers, 400 orders/min (overloaded): `hungarian_batch` | 6.73 s | 471 ms (**14×**) |
+| 10,000 dashers, 500 orders/min, 30 min: `batched` | 65.54 s | 5.64 s (**12×**) |
 
 Road-network k-nearest has two exact backends: network expansion is cheapest while most of
-the fleet is idle and up to 38.64× slower than the best once it is not; CH buckets keep
+the fleet is idle and up to 40.24× slower than the best once it is not; CH buckets keep
 queries flat at any density but charge every dasher going idle or busy, which costs most on
 a large fleet with spare capacity. The default switches between them by the same
 rent-or-buy rule as the router, and was at
-most 1.51× off the fastest on any run. In straight-line mode the H3 cells now follow the
-idle fleet, which took an overloaded 10,000-dasher `hungarian_batch` run from 107.71 s to 1.69 s.
+most 1.53× off the fastest on any run. In straight-line mode the H3 cells now follow the
+idle fleet, which took an overloaded 10,000-dasher `hungarian_batch` run from 106.07 s to 1.68 s.
 
 **Changing road conditions.** Phase 3 added travel time as a metric, traffic that changes
 during a run (a seeded *simulated* schedule, or *recorded* City of Chicago segment speeds), and
@@ -146,15 +148,15 @@ RoutingKit's CCH and Dijkstra after every change:
 
 | | Chicago metro | IL + IN + WI |
 |---|---:|---:|
-| new traffic epoch, every road re-timed: rebuild → re-customize | 2.9 s → 31.6 ms (**92.4×**) | 23.0 s → 210.9 ms (**109×**) |
-| the same on RoutingKit's CCH | 40.7 ms | 259.9 ms |
-| one road closed | 0.011 ms | 0.014 ms |
-| query p50 afterwards: CCH / static CH | 26.5 / 26.2 µs | 81.9 / 40.0 µs |
+| new traffic epoch, every road re-timed: rebuild → re-customize | 3.0 s → 33.6 ms (**89.8×**) | 23.4 s → 215.0 ms (**109×**) |
+| the same on RoutingKit's CCH | 46.4 ms | 269.7 ms |
+| one road closed | 0.007 ms | 0.006 ms |
+| query p50 afterwards: CCH / static CH | 27.0 / 27.7 µs | 81.8 / 40.1 µs |
 
 The trade-off is in the last row and in memory: a CCH's shortcuts are not witness-pruned, so
 it holds about 4× the memory of a static hierarchy and, on the three-state graph, answers
-about 2× slower. RoutingKit's CCH is faster for the smallest updates (a closure, an incident)
-on both graphs, and for 1,000 scattered changes on the three-state graph. In whole
+about 2× slower. For the smallest updates (a closure, an incident) both implementations take
+hundredths of a millisecond, and which one is faster varies by graph and between runs. In whole
 dispatch runs on the metro graph (3,000 dashers, an evening hour, three seeds), planning with
 the traffic in force rather than free-flow times delivered more orders and fulfilled them
 faster on every seed and strategy under the simulated schedule, and cut arrival-time error
