@@ -35,7 +35,7 @@ class NaiveGreedyStrategy(MatchingStrategy):
         applies the returned assignments.
         """
         assignments: list[Assignment] = []
-        # Snapshot once: insertion-ordered, so ties below break deterministically.
+        # Snapshot once, in insertion order, so the scan itself is deterministic.
         idle = pool.idle_dashers()
         if not idle:
             return assignments
@@ -55,7 +55,11 @@ class NaiveGreedyStrategy(MatchingStrategy):
                 # candidate, so it cannot change the argmin, but selecting on it would be
                 # the wrong thing the moment batching arrives.
                 d = self.travel.distance(dasher.current_location, order.pickup_location)
-                if d < best_pickup_distance:
+                # Ties go to the lower id: the same rule every index uses, so the brute-force
+                # scan and an index agree even when two dashers are equally near.
+                if d < best_pickup_distance or (
+                    d == best_pickup_distance and best is not None and dasher.id < best.id
+                ):
                     best_pickup_distance = d
                     best = dasher
 

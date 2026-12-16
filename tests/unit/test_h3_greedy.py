@@ -136,6 +136,23 @@ def test_picks_the_nearest_of_three_dashers() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "dashers",
+    [
+        # Same spot, so same cell: registered highest id first.
+        [_dasher("d3", 37.76), _dasher("d2", 37.76), _dasher("d1", 37.76)],
+        # Mirror images either side of the pickup: equal distance, different cells.
+        [_dasher("south", 37.74), _dasher("north", 37.76)],
+    ],
+)
+def test_ties_go_to_the_lower_id_like_the_brute_force_scan(dashers: list[Dasher]) -> None:
+    """Which tied dasher the rings reach first is an accident of the index; the id is not."""
+    pool = DasherPool(dashers)
+    (h3,) = H3GreedyStrategy().assign([_order("o1")], pool, _indexed(dashers), now=0.0)
+    (naive,) = NaiveGreedyStrategy().assign([_order("o1")], pool, None, now=0.0)
+    assert h3.dasher_id == naive.dasher_id == min(d.id for d in dashers)
+
+
 def test_each_dasher_claimed_at_most_once_within_a_call() -> None:
     """Two orders in one batch must not both take the same nearest dasher.
 

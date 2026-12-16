@@ -260,6 +260,8 @@ class H3GeoIndex:
     def nearest(self, location: Location, exclude: Set[str] = frozenset()) -> str | None:
         """The idle dasher with the shortest trip *to* ``location``, or ``None`` if none.
 
+        Ties go to the lowest dasher id.
+
         Expands ring by ring, and keeps expanding past the first hit until the best distance
         found is provably shorter than anything still unexplored (see the module docstring).
         The result therefore matches a brute-force scan, at a fraction of the comparisons.
@@ -281,14 +283,20 @@ class H3GeoIndex:
         while k <= self.max_ring:
             ring = [d for d in self.ring_dashers(cell, k) if d not in exclude]
             examined += len(ring)
-            # One call per ring: on a road network, a many-to-one table. Scanned in ring order
-            # with a strict comparison, so ties resolve exactly as one query at a time did.
+            # One call per ring: on a road network, a many-to-one table.
             for dasher_id, distance in zip(ring, self._distances_to(location, ring), strict=True):
-                if distance < best_distance:
+                # Ties go to the lower id, as in k_nearest. Never to whichever the rings
+                # happened to reach first: that is an accident of the index, and no other
+                # index (or the brute-force scan) could reproduce it.
+                if distance < best_distance or (
+                    distance == best_distance and best_id is not None and dasher_id < best_id
+                ):
                     best_distance, best_id = distance, dasher_id
             # Stop only once everything still unexplored is provably farther than the best
             # candidate so far — never merely because a candidate was found.
-            if best_id is not None and best_distance <= self.min_distance_outside_disk(k):
+            # Strictly closer, so a dasher outside the disk at exactly the same distance, which
+            # might have the lower id, is never ruled out.
+            if best_id is not None and best_distance < self.min_distance_outside_disk(k):
                 self._trace(location, cell, k, examined, best_id, best_distance, truncated=False)
                 return best_id, best_distance, examined
             k += 1
@@ -361,7 +369,8 @@ class H3GeoIndex:
                 break  # everything the index holds; no further ring can add to it
             if len(found) >= target:
                 found.sort()
-                if found[target - 1][0] <= self.min_distance_outside_disk(ring):
+                # Strict, as in nearest_with_cost: an equal distance outside could win on id.
+                if found[target - 1][0] < self.min_distance_outside_disk(ring):
                     return [(did, dist) for dist, did in found[:target]]
             ring += 1
         else:

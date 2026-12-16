@@ -117,6 +117,22 @@ become edges.
   not always the nearest on the ground. It now uses a k-d tree on a local metric projection,
   which also removes an O(n) scan per call.
 
+## C8. Equally near dashers were chosen by the index's iteration order
+
+Found in Phase 2, while building a second nearest-dasher index that had to make the same
+decisions as the first. When two idle dashers were exactly as far from a pickup (most often
+two dashers parked at the same junction), `h3_greedy` took whichever the ring search reached
+first and `naive` whichever became idle first. Neither rule is a property of the problem: the
+first depends on H3's cell layout, and no other index could reproduce it. `k_nearest`
+already broke ties on dasher id, so the batch strategies were unaffected.
+
+Ties now go to the lower dasher id everywhere, and the ring search stops only when its best
+distance is *strictly* inside the bound, so a dasher just outside at exactly the same
+distance is not ruled out before its id is compared. Measured on one metro run (3,000
+dashers, local demand): 18 of 1,492 greedy decisions were ties, and in 2 the old rule picked
+a different dasher. On Madison (300 dashers) 6 of 200 were ties, none decided differently.
+Straight-line runs are unchanged: exact ties between random points do not occur there.
+
 ## Not fixed: known limitations
 
 - **Turn restrictions and turn costs** are not modelled. Handling them properly means
