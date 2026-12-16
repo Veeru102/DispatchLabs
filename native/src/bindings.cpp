@@ -439,6 +439,9 @@ NB_MODULE(_core, m) {
             return customization_dict(stats);
           },
           "arcs"_a, "weights"_a, "Change some input arcs; re-evaluate only what depends on them.")
+      .def("set_partial_cost", &CustomizableCH::set_partial_cost, "ratio"_a,
+           "Price of a partial triangle relative to a full one, for choosing between them; "
+           "0 always updates partially.")
       // The hierarchy the customization writes into, for CHQuery and the kNN indexes. It is
       // the same object after every customization: queries built on it see new weights.
       .def_prop_ro(

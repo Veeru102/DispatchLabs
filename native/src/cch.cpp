@@ -241,19 +241,36 @@ CustomizationStats CustomizableCH::update(const std::vector<std::uint32_t>& arcs
   // By lower end: an arc depends only on arcs whose lower end is lower still, so popping in
   // this order sees every dependency final. Arc ids are laid out by lower end, so the
   // smallest id is always a valid next arc.
-  std::priority_queue<std::uint32_t, std::vector<std::uint32_t>, std::greater<>> queue;
-  auto push = [&](std::uint32_t a) {
-    if (queued_[a] == round_) return;
-    queued_[a] = round_;
-    queue.push(a);
-  };
+  std::vector<std::uint32_t> seeds;
   for (std::size_t i = 0; i < arcs.size(); ++i) {
     const std::uint32_t e = arcs[i];
     if (e >= input_weight_.size()) throw std::out_of_range("input arc out of range");
     if (input_weight_[e] == weights[i]) continue;
     input_weight_[e] = weights[i];
-    if (input_arc_[e] != kNone) push(input_arc_[e]);
+    const std::uint32_t a = input_arc_[e];
+    if (a != kNone && queued_[a] != round_) {
+      queued_[a] = round_;
+      seeds.push_back(a);
+    }
   }
+  // So many arcs changed that the partial pass cannot win (see kWholesaleDivisor). Decided
+  // before the heap is built, which for a whole-network change would cost more than the
+  // difference it is deciding.
+  if (partial_cost_ != 0 && seeds.size() * kWholesaleDivisor >= ch_.forward.head.size()) {
+    customize(input_weight_);
+    stats.full = true;
+    stats.triangles = last_.triangles;
+    stats.seconds = since(started);
+    last_ = stats;
+    return stats;
+  }
+  std::priority_queue<std::uint32_t, std::vector<std::uint32_t>, std::greater<>> queue(
+      std::greater<>(), std::move(seeds));
+  auto push = [&](std::uint32_t a) {
+    if (queued_[a] == round_) return;
+    queued_[a] = round_;
+    queue.push(a);
+  };
   while (!queue.empty()) {
     if (partial_cost_ != 0 && stats.triangles * partial_cost_ >= triangles_) {
       // input_weight_ already holds every change: the full pass is the same answer.

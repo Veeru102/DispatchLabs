@@ -37,11 +37,18 @@ struct CustomizationStats {
 
 // A partial update rescans each affected arc's lower triangles by merging two sorted lists
 // behind a priority queue; the full pass walks every triangle once in memory order. Measured
-// on the metro graph a rescanned triangle costs about three times as much (13 ns against
-// 4.5 ns). An update that has rescanned a third of the full pass's triangles has therefore
-// spent about what customizing from scratch costs, and switches: no update ever costs more
-// than about twice the cheaper of the two (the rent-or-buy bound again).
-inline constexpr std::uint64_t kPartialTriangleCost = 3;
+// on the metro graph (1.13M arcs, 9.2M triangles, full pass 30 ms = 3.2 ns a triangle), a
+// rescanned triangle costs 13-15 ns while updates are small and up to 26 ns as they spread.
+// An update that has rescanned a fifth of the full pass's triangles has therefore spent
+// about what customizing from scratch costs, and switches: no update costs much more than
+// twice the cheaper of the two (the rent-or-buy bound again).
+inline constexpr std::uint64_t kPartialTriangleCost = 5;
+
+// An update whose changed arcs alone reach this share of all arcs (1/256: about 4,400 on the
+// metro graph, where random changes make a partial pass 2x a full one) goes straight to the
+// full pass. A traffic epoch changes nearly every arc, and paying the switch above first
+// would cost five full passes instead of one.
+inline constexpr std::uint64_t kWholesaleDivisor = 256;
 
 class CustomizableCH {
  public:
