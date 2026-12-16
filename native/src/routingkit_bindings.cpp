@@ -5,6 +5,7 @@
 // Query semantics are matched to ours: point-to-point distance and node path, and a
 // many-to-many table built the way RoutingKit recommends (targets pinned once, one forward
 // search per source).
+#include <algorithm>
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
 
@@ -38,6 +39,15 @@ NumpyOut<T> to_numpy(std::vector<T>&& values, std::initializer_list<std::size_t>
 
 std::int64_t as_signed(unsigned d) {
   return d >= RoutingKit::inf_weight ? -1 : static_cast<std::int64_t>(d);
+}
+
+// RoutingKit's infinity is 2^31 - 1, and its customization relies on inf + inf not
+// overflowing. Ours is 2^32 - 1. Passing ours through unchanged makes a closed arc's sums wrap
+// to small numbers, and RoutingKit then routes through the closure: so clamp at the border.
+std::vector<unsigned> rk_weights(const Array1<std::uint32_t>& weights) {
+  std::vector<unsigned> w(weights.data(), weights.data() + weights.shape(0));
+  for (unsigned& x : w) x = std::min(x, RoutingKit::inf_weight);
+  return w;
 }
 
 RoutingKit::ContractionHierarchy build(const Graph& g, unsigned max_pop_count, double* seconds) {
@@ -288,7 +298,7 @@ NB_MODULE(_routingkit, m) {
       .def(
           "customize",
           [](RoutingKitCCH& c, Array1<std::uint32_t> weights) {
-            std::vector<unsigned> w(weights.data(), weights.data() + weights.shape(0));
+            std::vector<unsigned> w = rk_weights(weights);
             nb::gil_scoped_release release;
             return c.customize(w);
           },
@@ -297,7 +307,7 @@ NB_MODULE(_routingkit, m) {
           "update",
           [](RoutingKitCCH& c, Array1<std::uint32_t> arcs, Array1<std::uint32_t> weights) {
             std::vector<unsigned> a(arcs.data(), arcs.data() + arcs.shape(0));
-            std::vector<unsigned> w(weights.data(), weights.data() + weights.shape(0));
+            std::vector<unsigned> w = rk_weights(weights);
             nb::gil_scoped_release release;
             return c.update(a, w);
           },

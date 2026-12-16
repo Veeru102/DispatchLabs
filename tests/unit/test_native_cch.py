@@ -167,3 +167,24 @@ def test_routingkit_cch_agrees(madison: dict[str, object]) -> None:
     b, _ = theirs.time_distances(pairs[:, 0], pairs[:, 1])
     assert np.array_equal(a, b)
     assert ours.arc_count == theirs.arc_count  # same order, same chordal completion
+
+
+@pytest.mark.skipif(not dn.routingkit_available(), reason="built without RoutingKit")
+def test_routingkit_cch_honours_closures(madison: dict[str, object]) -> None:
+    """Our closed marker is above RoutingKit's infinity; the binding must clamp it, or
+    RoutingKit's sums overflow and it routes straight through the closure."""
+    from dispatch_native._routingkit import RoutingKitCCH
+
+    weights = np.array(madison["cs"], copy=True)
+    rng = np.random.default_rng(4)
+    closed = rng.choice(len(weights), 300, replace=False)
+    weights[closed] = dn.UNREACHABLE_U32
+    ours = dn.CustomizableCH(madison["graph"], madison["order"])
+    ours.customize(weights)
+    theirs = RoutingKitCCH(madison["graph"], madison["order"])
+    theirs.customize(weights)
+    pairs = rng.integers(0, madison["n"], (2000, 2)).astype(np.uint32)  # type: ignore[call-overload]
+    a, _ = dn.CHQuery(ours.hierarchy).time_distances(pairs[:, 0], pairs[:, 1])
+    b, _ = theirs.time_distances(pairs[:, 0], pairs[:, 1])
+    assert np.array_equal(a, b)
+    _agrees(madison, ours, weights, seed=4)
