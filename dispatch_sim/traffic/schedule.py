@@ -128,6 +128,11 @@ class TrafficSchedule:
             "arcs_ever_closed": len(closures),
             "mean_factor": float(self.factor.mean()),
             "max_factor": float(self.factor.max()),
+            # How much conditions move over time: the mean multiplier, epoch by epoch.
+            "epoch_mean_factor_range": [
+                float(self.factor.mean(axis=1).min()),
+                float(self.factor.mean(axis=1).max()),
+            ],
             **self.info,
         }
 
