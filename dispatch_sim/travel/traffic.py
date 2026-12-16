@@ -7,18 +7,20 @@ Two metrics are in play, and keeping them apart is the point of the model:
   closures, which are public. Every cost a strategy compares (:meth:`cost` and friends),
   every route a leg starts on, and every predicted arrival comes from this metric, through
   the graph's customizable hierarchy.
-* **What actually happens.** A leg is driven arc by arc, each taking the time the schedule
-  gives it in the epoch *in force when the dasher enters it*. A leg that runs across an
-  epoch boundary is therefore costed exactly under the piecewise schedule, not under the
-  snapshot it was planned with. If the next arc has closed by the time the dasher reaches
-  it, the dasher stops at that junction and the engine plans again from there.
+* **What actually happens.** A leg is driven arc by arc at the speed the schedule gives each
+  arc in the epoch in force, changing speed mid-arc at an epoch boundary (FIFO: see
+  :mod:`dispatch_sim.traffic.td`). A leg that runs across a boundary is therefore costed
+  exactly under the piecewise schedule, not under the snapshot it was planned with. If the
+  next arc has closed by the time the dasher reaches it, the dasher stops at that junction
+  and the engine plans again from there.
 
 Planning is snapshot-based, not time-dependent: neither planner foresees the next epoch.
 That is how a live-traffic router behaves, and it is what makes the predicted and the
 actual arrival differ; the run reports the error.
 
 Units: :meth:`cost` is seconds; :meth:`distance` stays metres (the length of the route the
-planner would take), so distance metrics keep their meaning.
+planner would take), so distance metrics keep their meaning. Driving keeps time in whole
+centiseconds, the unit of every arc time; a leg sets off at the next whole centisecond.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ from dispatch_sim.geo.road import DATA_DIR, RoadGraph
 from dispatch_sim.geo.road.build import WEIGHT_SCALE
 from dispatch_sim.geo.road.graph import CLOSED
 from dispatch_sim.models import Location
+from dispatch_sim.traffic import td
 from dispatch_sim.traffic.schedule import TrafficSchedule
 from dispatch_sim.travel.base import TravelModel
 from dispatch_sim.travel.haversine import DEFAULT_SPEED_MS
@@ -181,33 +184,44 @@ class TrafficTravelModel(TravelModel):
             plan[1].flags.writeable = False  # shared by every caller of this plan
         return plan
 
+    def predict(self, arcs: np.ndarray, started_at: float) -> float:
+        """Seconds the planner expects ``arcs`` to take, setting off at ``started_at``: the
+        route costed under the planner's metric, on the clock :meth:`drive` keeps."""
+        total = int(np.asarray(self.graph.weights)[arcs].astype(np.int64).sum())
+        return (td.to_cs(started_at) + total) / td.CS - started_at
+
     def length_of(self, arcs: np.ndarray) -> float:
         return float(self._lengths[arcs].astype(np.int64).sum()) / WEIGHT_SCALE
 
     def drive(self, arcs: np.ndarray, started_at: float) -> Drive:
-        """Drive ``arcs`` from ``started_at``, each at its time in the epoch it is entered
-        in. Stops before the first arc that is closed when reached."""
+        """Drive ``arcs`` from ``started_at`` under the schedule, FIFO. Stops before the
+        first arc that is closed when reached."""
         arcs = np.asarray(arcs, dtype=np.int64)
-        at = started_at
+        starts = self.schedule.starts_cs
+        t = td.to_cs(started_at)
         done = 0
         while done < len(arcs):
-            epoch = self.schedule.epoch_at(at)
-            end = self.schedule.epoch_end(epoch)
-            times = self.actual(epoch)[arcs[done:]]
-            # Entry time of each remaining arc if this epoch held throughout. Integer
-            # centiseconds, then one division: the same arithmetic the router's sums use.
-            entry = at + np.concatenate(([0], np.cumsum(times[:-1], dtype=np.int64))) / WEIGHT_SCALE
-            this_epoch = int(np.searchsorted(entry, end, side="left"))  # entered before `end`
-            closed = np.flatnonzero(times[:this_epoch] == CLOSED)
+            epoch = td.epoch_of(t, starts)
+            end = int(starts[epoch + 1]) if epoch + 1 < len(starts) else None
+            times = self.schedule.traversal(epoch, self._free_flow)[arcs[done:]].astype(np.int64)
+            # Entry times while this epoch holds: every arc but the last entered before its
+            # end is also left before it, at this epoch's speed.
+            entry = t + np.concatenate(([0], np.cumsum(times[:-1])))
+            inside = len(entry) if end is None else int(np.searchsorted(entry, end, side="left"))
+            closed = np.flatnonzero(self.actual(epoch)[arcs[done : done + inside]] == CLOSED)
             if len(closed):
                 stop = int(closed[0])
-                self._log(arcs[done : done + stop], entry[:stop])
-                return Drive(arcs[: done + stop], float(entry[stop]), blocked=True)
-            self._log(arcs[done : done + this_epoch], entry[:this_epoch])
-            total = int(np.sum(times[:this_epoch], dtype=np.int64))
-            at = at + total / WEIGHT_SCALE
-            done += this_epoch
-        return Drive(arcs, at, blocked=False)
+                self._log(arcs[done : done + stop], entry[:stop] / td.CS)
+                return Drive(arcs[: done + stop], float(entry[stop]) / td.CS, blocked=True)
+            self._log(arcs[done : done + inside], entry[:inside] / td.CS)
+            last = int(arcs[done + inside - 1])
+
+            def time_in(e: int, arc: int = last) -> int:
+                return int(self.schedule.traversal(e, self._free_flow)[arc])
+
+            t = td.exit_time(int(entry[inside - 1]), epoch, starts, time_in)
+            done += inside
+        return Drive(arcs, t / td.CS, blocked=False)
 
     def _log(self, arcs: np.ndarray, entered: np.ndarray) -> None:
         if self.audit is not None and len(arcs):

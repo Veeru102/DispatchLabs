@@ -179,6 +179,35 @@ those for other vehicles or with cars exempted. The routing benchmarks published
 `routing_native.md`, `routing_dispatch.md`, `routing_traffic.md`) were measured without
 restrictions; they are regenerated in the final benchmarking pass.
 
+## C10. Simulated traffic let a later car overtake an earlier one
+
+Found in Phase 4, while scoping time-dependent routing. A leg was driven with each road
+taking the time of the epoch the dasher *entered* it in. Wherever a road is faster in the
+next epoch, a dasher entering just before the boundary left after one entering just after:
+travel was not FIFO, and on such a network no route planner can be exact (setting off later
+would sometimes pay). A scoping probe on the metro graph found a time-dependent Dijkstra
+beaten by the plain snapshot route on two of its query sets for this reason.
+
+Measured on the metro graph under a three-hour synthetic schedule from 15:00
+(`python scripts/measure_fifo.py`; simulated, no closures): 35% of (road, epoch boundary)
+pairs broke FIFO and almost every road broke it at some boundary, by 0.6 s on average and
+230 s at worst. Over 300 random routes (median 73 minutes) the fix moves the arrival time by
+12 s on average (p95 45 s, max 99 s; 4 s earlier on average). On `configs/madison_traffic.yaml`
+the leg ETA mean absolute error goes from 4.05 s to 4.31 s.
+
+**Fix.** A dasher moves along a road at each epoch's speed and changes speed at the boundary
+mid-road (Ichoua, Gendreau and Potvin 2003; `dispatch_sim/traffic/td.py`), in integer
+centiseconds, rounding up at each boundary; a leg sets off at the next whole centisecond. A
+closure stops dashers entering a road but no longer applies to one already on it, who drives
+on at the road's congested speed. Predicted ETAs are the planned route costed on the same
+clock, so under free flow they are still exact.
+
+**Guards.** Departures every 13 s over 50 minutes never arrive in the wrong order, on single
+roads and whole routes; drives match an independent arc-by-arc reference using exact
+fractions, closures included; mutation-tested (the old rule, rounding down, carrying the
+leftover at the old speed, a closure freezing cars already on the road, setting off early).
+Runs without traffic are byte-identical to before.
+
 ## Not fixed: known limitations
 
 - **Turn costs** (a left turn taking longer than going straight) are not modelled, nor are

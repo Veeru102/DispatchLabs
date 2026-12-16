@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import math
+from fractions import Fraction
+
 import numpy as np
 import pytest
 
@@ -99,26 +102,94 @@ def test_synthetic_schedule_is_seeded_and_simulated() -> None:
     assert all(np.array_equal(x[0], y[0]) for x, y in zip(a.overrides, b.overrides, strict=True))
 
 
+def _reference_drive(
+    travel: TrafficTravelModel, arcs: np.ndarray, start: float
+) -> tuple[int | None, float]:
+    """Arc by arc, as the model states it: a car moves at each epoch's speed, so at a
+    boundary the unfinished fraction of the arc carries over at the next epoch's speed,
+    rounded up to a centisecond. Entry is refused into an arc closed at that moment."""
+    schedule = travel.schedule
+    starts = [round(float(x) * 100) for x in schedule.starts]
+    free = np.asarray(travel.graph.free_flow)
+    t = math.ceil(round(start * 100, 6))
+    for i, arc in enumerate(arcs.tolist()):
+        e = schedule.epoch_at(t / 100)
+        if travel.actual(e)[arc] == CLOSED:
+            return i, t / 100
+        left = Fraction(1)  # of the arc
+        while True:
+            speed_time = int(schedule.traversal(e, free)[arc])  # cs for the whole arc
+            end = starts[e + 1] if e + 1 < len(starts) else None
+            needed = left * speed_time
+            if end is None or t + needed <= end:
+                t += math.ceil(needed)
+                break
+            left -= Fraction(end - t, speed_time)
+            t, e = end, e + 1
+            # The integer rule: carry the leftover cs, rounded up, at the next speed.
+            nxt = int(schedule.traversal(e, free)[arc])
+            carried = math.ceil(left * nxt)
+            left = Fraction(carried, nxt)
+    return None, t / 100
+
+
 def test_drive_matches_arc_by_arc_reference() -> None:
     graph = RoadGraph.for_city("madison", metric="time")
     schedule = synthetic_schedule(graph, seed=5, duration_s=1800, epoch_s=60, closures_per_hour=200)
     travel = TrafficTravelModel(graph=graph, schedule=schedule)
     rng = np.random.default_rng(0)
-    for _ in range(30):
+    blocked = 0
+    for _ in range(40):
         source, target = (int(v) for v in rng.integers(0, len(graph), 2))
         _, arcs = travel.plan(source, target)
         start = float(rng.uniform(0, 1500))
         drive = travel.drive(arcs, start)
-        at, blocked_at = start, None
-        for i, arc in enumerate(arcs.tolist()):
-            weight = int(travel.actual(schedule.epoch_at(at))[arc])
-            if weight == CLOSED:
-                blocked_at = i
-                break
-            at += weight / 100
+        blocked_at, until = _reference_drive(travel, arcs, start)
+        blocked += blocked_at is not None
         assert drive.blocked == (blocked_at is not None)
         assert len(drive.arcs) == (blocked_at if blocked_at is not None else len(arcs))
-        assert drive.until == pytest.approx(at, abs=1e-6)
+        assert drive.until == until
+    assert blocked  # the closure branch was exercised
+
+
+def test_driving_is_fifo() -> None:
+    """Setting off later never gets you there sooner, on any route, across any boundary."""
+    graph = RoadGraph.for_city("madison", metric="time")
+    schedule = synthetic_schedule(
+        graph, seed=7, duration_s=3600, epoch_s=60, closures_per_hour=0, incidents_per_hour=60
+    )
+    travel = TrafficTravelModel(graph=graph, schedule=schedule)
+    rng = np.random.default_rng(1)
+    for _ in range(15):
+        source, target = (int(v) for v in rng.integers(0, len(graph), 2))
+        _, arcs = travel.plan(source, target)
+        # One arc alone, and the whole route, departing every 13 s for 50 minutes.
+        for route in (arcs[:1], arcs):
+            arrivals = [travel.drive(route, t).until for t in np.arange(0.0, 3000.0, 13.0)]
+            assert all(np.diff(arrivals) >= 0), "a later departure arrived earlier"
+
+
+def test_a_closure_stops_entry_but_not_a_car_already_on_the_road() -> None:
+    graph = RoadGraph.for_city("madison", metric="time")
+    free = np.asarray(graph.free_flow)
+    arc = int(np.argmax(free))  # the slowest arc: a closure is sure to start mid-way
+    n = len(free)
+    empty = (np.empty(0, dtype=np.int64), np.empty(0))
+    shut = (np.array([arc]), np.array([math.inf]))
+    schedule = TrafficSchedule(
+        label="test",
+        simulated=True,
+        starts=np.array([0.0, 1.0]),
+        group=np.zeros(n, dtype=np.int32),
+        factor=np.array([[2.0], [1.0]]),
+        overrides=(empty, shut),
+    )
+    travel = TrafficTravelModel(graph=graph, schedule=schedule)
+    # On the arc before it closes: 1 s at half speed, the rest at full speed.
+    drive = travel.drive(np.array([arc]), 0.0)
+    assert not drive.blocked
+    assert drive.until == (100 + math.ceil((2 * int(free[arc]) - 100) / 2)) / 100
+    assert travel.drive(np.array([arc]), 1.0).blocked  # after: refused
 
 
 def test_config_records_are_unchanged_without_traffic() -> None:

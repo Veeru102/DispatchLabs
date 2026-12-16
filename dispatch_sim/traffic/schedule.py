@@ -13,6 +13,10 @@ travel time, derived from its free-flow time in two steps:
 Arc times stay integer centiseconds (``ceil(free_flow * multiplier)``, at least 1), the same
 unit the router works in, so a schedule produces bit-identical routing on every backend.
 
+A closure stops cars *entering* an arc; one already on it drives on at the arc's speed
+without the closure (:meth:`TrafficSchedule.traversal`). Within an arc a car changes speed
+at each epoch boundary, which keeps travel FIFO (:mod:`dispatch_sim.traffic.td`).
+
 Whether a schedule is **simulated** or **recorded** is part of the object (``simulated``,
 ``label``), and is reported with every result produced under it: synthetic congestion is a
 model, and nothing measured on it says anything about a real city.
@@ -89,28 +93,45 @@ class TrafficSchedule:
     def epoch_end(self, epoch: int) -> float:
         return float(self.starts[epoch + 1]) if epoch + 1 < len(self.starts) else math.inf
 
+    @property
+    def starts_cs(self) -> np.ndarray:
+        """Epoch starts in whole centiseconds (int64), the clock of the FIFO arithmetic."""
+        cached = self._cache.get(-1)
+        if cached is None:
+            cached = self._cache[-1] = np.round(self.starts * 100).astype(np.int64)
+        return cached
+
     # -- weights --------------------------------------------------------------------------
 
     def weights(self, epoch: int, free_flow: np.ndarray) -> np.ndarray:
         """Arc times (uint32 centiseconds, :data:`~dispatch_sim.geo.road.graph.CLOSED` for a
         closed arc) during ``epoch``. Read-only; the last few epochs are cached."""
-        cached = self._cache.get(epoch)
+        return self._times(epoch, free_flow, closures=True)
+
+    def traversal(self, epoch: int, free_flow: np.ndarray) -> np.ndarray:
+        """Arc times during ``epoch`` for a car already on the arc: :meth:`weights` with
+        closures left out (a closed arc keeps its congested time). Never ``CLOSED``."""
+        return self._times(epoch, free_flow, closures=False)
+
+    def _times(self, epoch: int, free_flow: np.ndarray, *, closures: bool) -> np.ndarray:
+        key = epoch if closures else -2 - epoch
+        cached = self._cache.get(key)
         if cached is not None:
             return cached
         multiplier = self.factor[epoch][self.group]
         arcs, extra = self.overrides[epoch]
         if len(arcs):
             multiplier = multiplier.copy()
-            multiplier[arcs] *= extra
+            multiplier[arcs] *= extra if closures else np.where(np.isfinite(extra), extra, 1.0)
         closed = ~np.isfinite(multiplier)
         with np.errstate(invalid="ignore", over="ignore"):
             times = np.ceil(free_flow.astype(np.float64) * np.where(closed, 1.0, multiplier))
         out = np.clip(times, 1, MAX_ARC_CS).astype(np.uint32)
         out[closed] = np.uint32(2**32 - 1)
         out.flags.writeable = False
-        if len(self._cache) >= 4:
-            self._cache.pop(next(iter(self._cache)))
-        self._cache[epoch] = out
+        if len(self._cache) >= 8:
+            self._cache.pop(next(k for k in self._cache if k != -1))
+        self._cache[key] = out
         return out
 
     def closed(self, epoch: int) -> np.ndarray:

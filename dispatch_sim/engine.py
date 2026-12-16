@@ -792,7 +792,8 @@ class SimulationEngine:
         trip.leg_metres = 0.0
         trip.leg_arcs = []
         target = self._traffic.graph.node_for(trip.stops[trip.next_stop].location)
-        trip.predicted, arcs = self._traffic.plan(trip.node, target)
+        _, arcs = self._traffic.plan(trip.node, target)
+        trip.predicted = self._traffic.predict(arcs, self.now)
         self._drive(dasher_id, trip, arcs)
 
     def _drive(self, dasher_id: str, trip: _Trip, arcs: np.ndarray) -> None:
