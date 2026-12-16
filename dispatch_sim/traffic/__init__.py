@@ -6,6 +6,6 @@ schedule says which it is (``simulated``, ``label``), and results carry that lab
 """
 
 from dispatch_sim.traffic.schedule import DEFAULT_EPOCH_SECONDS, TrafficSchedule
-from dispatch_sim.traffic.synthetic import synthetic_schedule
+from dispatch_sim.traffic.synthetic import synthetic_profile, synthetic_schedule
 
-__all__ = ["DEFAULT_EPOCH_SECONDS", "TrafficSchedule", "synthetic_schedule"]
+__all__ = ["DEFAULT_EPOCH_SECONDS", "TrafficSchedule", "synthetic_profile", "synthetic_schedule"]

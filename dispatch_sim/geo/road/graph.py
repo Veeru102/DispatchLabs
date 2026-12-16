@@ -156,6 +156,7 @@ class RoadGraph:
         self._listeners: list[weakref.WeakMethod[Callable[[np.ndarray], None]]] = []
         self._speed_bound: float | None = None
         self._cch: Any = None
+        self._order: tuple[np.ndarray, Any] | None = None
         self.customizations: list[dict[str, Any]] = []
         # The road network as built, in the numbering every caller sees.
         self._arc_indptr = blob["indptr"].astype(np.int64)
@@ -327,14 +328,7 @@ class RoadGraph:
         in force. The hierarchy object is the one every later customization rewrites."""
         started = time.perf_counter()
         topology = self.native_graph()
-        lat, lon = self.routing_coordinates()
-        order, info = native.load_or_build_order(
-            topology,
-            lat,
-            lon,
-            self._cache_path(native.order_path(self.path)),
-            native.topology_fingerprint(self._csr.indptr, self._csr.indices),
-        )
+        order, info = self._nested_dissection()
         self._cch = native.module().CustomizableCH(topology, order)
         self._cch.customize(self._routing_weight)
         self._hierarchy = self._cch.hierarchy
@@ -353,6 +347,27 @@ class RoadGraph:
             },
             self._cch.memory_bytes,
         )
+
+    def _nested_dissection(self) -> tuple[np.ndarray, Any]:
+        """The metric-independent order a customizable hierarchy is built on (cached)."""
+        if self._order is None:
+            lat, lon = self.routing_coordinates()
+            self._order = native.load_or_build_order(
+                self.native_graph(),
+                lat,
+                lon,
+                self._cache_path(native.order_path(self.path)),
+                native.topology_fingerprint(self._csr.indptr, self._csr.indices),
+            )
+        return self._order
+
+    def customizable_hierarchy(self, routing_weights: np.ndarray) -> Any:
+        """A second customizable hierarchy over the routing graph, with the same order as
+        the graph's own, customized to ``routing_weights`` and then left alone: for a metric
+        other than the one in force (the time-dependent router's lower bounds)."""
+        cch = native.module().CustomizableCH(self.native_graph(), self._nested_dissection()[0])
+        cch.customize(np.ascontiguousarray(routing_weights, dtype=np.uint32))
+        return cch
 
     def native_graph(self) -> Any:
         """The graph as the native core holds it, built once, with free-flow weights. Under

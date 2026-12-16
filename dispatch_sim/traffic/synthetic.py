@@ -14,7 +14,10 @@ The model, deliberately simple and stated in full:
   ``1 + sensitivity[band] * c(h) * region_intensity * exp(noise)``, with sensitivities 0.2,
   0.5, 0.9 and 1.4 (a highway at the height of the evening peak runs ~2.4x free flow).
 * **Space.** The graph's bounding box is cut into ``regions`` x ``regions`` cells; each gets a
-  fixed log-normal intensity (sd 0.35), so some districts are consistently worse.
+  fixed log-normal intensity (sd 0.35), so some districts are consistently worse. With a
+  ``city_seed`` the intensities come from it alone, so days with different ``seed`` share a
+  city and differ only by the day's noise, incidents and closures: the predictable and the
+  unpredictable parts of traffic. :func:`synthetic_profile` averages such days.
 * **Noise.** An AR(1) process per (band, region) group across epochs (0.7 carry-over,
   sd 0.15): congestion drifts rather than jumping.
 * **Incidents.** Poisson in time; each slows every collector-or-larger arc within two hops
@@ -78,6 +81,7 @@ def synthetic_schedule(
     incidents_per_hour: float = 4.0,
     closures_per_hour: float = 2.0,
     regions: int = 4,
+    city_seed: int | None = None,
 ) -> TrafficSchedule:
     """A reproducible simulated schedule over ``duration_s`` seconds starting at
     ``start_hour``. Same graph and arguments, same schedule, bit for bit."""
@@ -101,7 +105,10 @@ def synthetic_schedule(
     cells = regions * regions
     group = (band * cells + region).astype(np.int32)
 
-    intensity = rng.lognormal(0.0, 0.35, cells)
+    if city_seed is None:
+        intensity = rng.lognormal(0.0, 0.35, cells)
+    else:
+        intensity = np.random.default_rng([city_seed, 0x5EED]).lognormal(0.0, 0.35, cells)
     noise = np.zeros((epochs, len(SENSITIVITY) * cells))
     noise[0] = rng.normal(0.0, 0.15 / math.sqrt(1 - 0.7**2), noise.shape[1])
     for i in range(1, epochs):
@@ -188,10 +195,51 @@ def synthetic_schedule(
         info={
             "source": "synthetic",
             "seed": seed,
+            **({} if city_seed is None else {"city_seed": city_seed}),
             "regions": regions,
             "incidents": len(incidents),
             "closures": len(accepted),
             "closures_rejected_for_connectivity": rejected,
             "arcs_by_band": {name: int((band == i).sum()) for i, name in enumerate(BAND_NAMES)},
         },
+    )
+
+
+def synthetic_profile(
+    graph: RoadGraph,
+    *,
+    city_seed: int,
+    day_seeds: list[int],
+    duration_s: float,
+    start_hour: float = 17.0,
+    epoch_s: float = DEFAULT_EPOCH_SECONDS,
+    regions: int = 4,
+) -> TrafficSchedule:
+    """A typical day: the mean group multipliers of ``day_seeds`` days in the city
+    ``city_seed``, with no incidents or closures. What a historical forecast would know,
+    provided the day it is used on is not among ``day_seeds``."""
+    days = [
+        synthetic_schedule(
+            graph,
+            seed=s,
+            city_seed=city_seed,
+            duration_s=duration_s,
+            start_hour=start_hour,
+            epoch_s=epoch_s,
+            regions=regions,
+            incidents_per_hour=0,
+            closures_per_hour=0,
+        )
+        for s in day_seeds
+    ]
+    empty = (np.empty(0, dtype=np.int64), np.empty(0, dtype=np.float64))
+    return TrafficSchedule(
+        label=f"profile (simulated: mean of {len(days)} synthetic days)",
+        simulated=True,
+        starts=days[0].starts,
+        group=days[0].group,
+        factor=np.mean([d.factor for d in days], axis=0),
+        overrides=tuple(empty for _ in range(days[0].epochs)),
+        start_hour=start_hour,
+        info={"source": "synthetic profile", "city_seed": city_seed, "day_seeds": day_seeds},
     )
