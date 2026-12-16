@@ -36,6 +36,7 @@ import h3
 
 from dispatch_sim.config import AreaBounds
 from dispatch_sim.geo.distance import haversine
+from dispatch_sim.geo.nearest import NearestDasherIndex
 from dispatch_sim.models import Dasher, Location
 from dispatch_sim.travel import HaversineTravelModel, TravelModel
 
@@ -58,7 +59,7 @@ MAX_SEARCH_TRACES = 20_000
 _SQRT3 = math.sqrt(3.0)
 
 
-class H3GeoIndex:
+class H3GeoIndex(NearestDasherIndex):
     """Maps H3 cells to the idle dashers standing in them."""
 
     def __init__(
@@ -197,6 +198,16 @@ class H3GeoIndex:
     @property
     def occupied_cells(self) -> int:
         return len(self._cells)
+
+    def stats(self) -> dict[str, Any]:
+        return {
+            "kind": "h3",
+            "resolution": self.resolution,
+            "max_ring": self.max_ring,
+            "indexed_at_end": len(self),
+            "occupied_cells": self.occupied_cells,
+            "truncated_queries": self.truncated_queries,
+        }
 
     # -- geometry -----------------------------------------------------------------------
 

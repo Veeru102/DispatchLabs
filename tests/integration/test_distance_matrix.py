@@ -128,8 +128,11 @@ def _digest(config: ScenarioConfig, travel: TravelModel, graph: RoadGraph) -> st
 )
 @pytest.mark.parametrize("router", ROUTERS)
 def test_a_run_with_tables_is_the_run_without(
-    strategy: str, dashers: int, seed: int, router: str
+    strategy: str, dashers: int, seed: int, router: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # The H3 index is where ring candidates are ranked in tables; the road index asks for
+    # no candidate distances at all.
+    monkeypatch.setenv("DISPATCH_GEO_INDEX", "h3")
     config = ScenarioConfig(
         seed=seed,
         duration_minutes=8.0,

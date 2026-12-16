@@ -161,9 +161,29 @@ def record_trace(config: Any, graph: RoadGraph, *, record_events: bool = False) 
         targets.append(target)
         kinds.append(QUERY_KINDS.index("path") if kind == "path" else _caller_kind())
 
+    # Recorded under the H3 index on purpose. These traces are a router benchmark: the
+    # ring search ranks its candidates with routing queries, which is the workload Phase 1
+    # measured routers on. The road index answers from its own search and asks the router
+    # for almost nothing, so recording under it would quietly change what is being measured.
+    from dispatch_sim.geo.nearest import build_geo_index
+    from dispatch_sim.matching import build_strategy
+    from dispatch_sim.travel import RoadNetworkTravelModel
+
+    travel = RoadNetworkTravelModel(graph=graph, speed_ms=config.dasher_speed_ms)
+    strategy = build_strategy(config.strategy, travel=travel)
+    extra: dict[str, Any] = {}
+    if strategy.requires_geo:
+        extra["geo"] = build_geo_index(config, travel, "h3")
     graph.on_query = observe
     try:
-        engine = SimulationEngine.from_config(config, road_graph=graph, record_events=record_events)
+        engine = SimulationEngine.from_config(
+            config,
+            road_graph=graph,
+            travel=travel,
+            strategy=strategy,
+            record_events=record_events,
+            **extra,
+        )
         result = engine.run()
     finally:
         graph.on_query = None

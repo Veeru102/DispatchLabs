@@ -149,6 +149,8 @@ class RoadGraph:
         self.table_cells = 0
         # Built on first use: a run that never routes never pays for the hierarchy.
         self._query: Any = None
+        self._native_graph: Any = None
+        self._hierarchy: Any = None
         self.hierarchy: native.HierarchyInfo | None = None
         #: Called with ``(source, target, kind)`` for every query, when set. This is how the
         #: routing benchmark records the queries a real simulation issues; it observes only,
@@ -244,12 +246,26 @@ class RoadGraph:
 
     def _native_query(self) -> Any:
         if self._query is None:
-            graph = native.native_graph(self._csr.indptr, self._csr.indices, self._weight_cm)
-            hierarchy, self.hierarchy = native.load_or_build(
-                graph, native.hierarchy_path(self.path), witness_limit=self._witness_limit
+            self._hierarchy, self.hierarchy = native.load_or_build(
+                self.native_graph(),
+                native.hierarchy_path(self.path),
+                witness_limit=self._witness_limit,
             )
-            self._query = native.module().CHQuery(hierarchy)
+            self._query = native.module().CHQuery(self._hierarchy)
         return self._query
+
+    def native_graph(self) -> Any:
+        """The graph as the native core holds it, built once."""
+        if self._native_graph is None:
+            self._native_graph = native.native_graph(
+                self._csr.indptr, self._csr.indices, self._weight_cm
+            )
+        return self._native_graph
+
+    def hierarchy_object(self) -> Any:
+        """The loaded contraction hierarchy (built and saved on first use)."""
+        self._native_query()
+        return self._hierarchy
 
     def _backward_field(self, target: int) -> np.ndarray:
         """Road distance from every junction to ``target`` in centimetres, cached.

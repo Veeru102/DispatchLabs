@@ -46,6 +46,7 @@ from dispatch_sim.demand import ClusteredWorld, LocalDeliveryWorld, apply_demand
 from dispatch_sim.generator import OrderGenerator
 from dispatch_sim.geo import GeoIndex
 from dispatch_sim.geo.h3_index import H3GeoIndex
+from dispatch_sim.geo.nearest import NearestDasherIndex, build_geo_index
 from dispatch_sim.geo.polyline import encode as encode_polyline
 from dispatch_sim.matching import MatchingStrategy, build_strategy
 from dispatch_sim.metrics.collector import MetricsCollector
@@ -341,9 +342,7 @@ class SimulationEngine:
         )
         strategy = kwargs.get("strategy")
         if strategy is not None and strategy.requires_geo and kwargs.get("geo") is None:
-            kwargs["geo"] = H3GeoIndex.for_scenario(
-                config.area_bounds, config.num_dashers, travel=travel
-            )
+            kwargs["geo"] = build_geo_index(config, travel)
         if strategy is not None and strategy.batch_mode:
             kwargs.setdefault("batch_window_seconds", config.batch_window_seconds)
         return cls(
@@ -523,15 +522,8 @@ class SimulationEngine:
                     # metrics["shared_trips"].
                     batching["pairs_proposed"] = pairs
                 stats["batching"] = batching
-            if isinstance(self.geo, H3GeoIndex):
-                stats["geo"] = {
-                    "kind": "h3",
-                    "resolution": self.geo.resolution,
-                    "max_ring": self.geo.max_ring,
-                    "indexed_at_end": len(self.geo),
-                    "occupied_cells": self.geo.occupied_cells,
-                    "truncated_queries": self.geo.truncated_queries,
-                }
+            if isinstance(self.geo, NearestDasherIndex):
+                stats["geo"] = self.geo.stats()
             if isinstance(self.world, ClusteredWorld | LocalDeliveryWorld):
                 # Seed-derived, so deterministic — safe inside the byte-compared output.
                 # Absent for uniform demand, so those runs serialize exactly as before.

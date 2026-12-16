@@ -216,7 +216,7 @@ def test_requires_a_geo_index_and_says_so() -> None:
     pool = DasherPool([_dasher("d0", 37.76)])
     with pytest.raises(MissingGeoIndexError, match="needs a GeoIndex"):
         strategy.assign([_order("o1")], pool, None, now=0.0)
-    with pytest.raises(MissingGeoIndexError, match="needs an H3GeoIndex"):
+    with pytest.raises(MissingGeoIndexError, match="needs a nearest-dasher index"):
         strategy.assign([_order("o1")], pool, object(), now=0.0)  # type: ignore[arg-type]
 
 

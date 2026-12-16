@@ -198,7 +198,7 @@ def test_wiring() -> None:
     assert strategy.name == "batched"
     with pytest.raises(ValueError, match="max_detour_m"):
         BatchedStrategy(max_detour_m=-1.0)
-    with pytest.raises(TypeError, match="needs an H3GeoIndex"):
+    with pytest.raises(TypeError, match="needs a nearest-dasher index"):
         strategy.assign(_twins(), DasherPool(), None, 0.0)
 
 
