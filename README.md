@@ -161,6 +161,29 @@ faster on every seed and strategy under the simulated schedule, and cut arrival-
 from about two minutes to about five seconds. Under the recorded Chicago speeds the same
 change is small, because that data covers only City arterials (1.3% of the graph's arcs).
 
+**Time-dependent routing.** Phase 4 asked what planning on a *forecast* of traffic over the
+trip is worth, against the Phase 3 snapshot. Two correctness fixes came first: routes now obey
+OpenStreetMap's turn restrictions (ignoring them had put a forbidden turn in 3-6% of
+dispatch-length routes), and simulated traffic is now FIFO, so a car entering a road later
+never leaves it earlier, without which no time-dependent router can be exact
+([`docs/corrections.md`](docs/corrections.md), C9 and C10). The router is exact time-dependent
+A* with potentials from a customizable hierarchy of lower bounds, checked against brute force.
+Forecasts are a profile of other days, and the present fading into it (*blend*); perfect
+foresight bounds them all. Measured in [`docs/routing_td.md`](docs/routing_td.md):
+
+| metro graph | snapshot | blend | perfect foresight |
+|---|---:|---:|---:|
+| simulated, ~70-minute trips: extra drive time / ETA error | 1.24% / 475.4 s | 0.99% / 123.4 s | 0 / 0 |
+| simulated, ~10-minute trips: extra drive time / ETA error | 0.05% / 11.0 s | 0.03% / 9.6 s | 0 / 0 |
+| real Chicago Tuesdays, ~9-minute trips: extra drive time / ETA error | 0.63% / 7.4 s | 0.65% / 7.4 s | 0 / 0 |
+| query p50, long trips: static CCH / time-dependent A* | 27 µs | 3.14 ms | |
+
+Forecasting pays on long trips, mostly in arrival-time accuracy. On dispatch-length trips the
+snapshot is already within a fraction of a percent of perfect foresight, so dispatch costs stay
+on the snapshot and only each leg's route and ETA use the forecast. On real data the effect is
+smaller still, because the recorded speeds cover only City arterials. A time-dependent query
+costs over 100× a static one on long trips.
+
 ## Running it
 
 Requires Python 3.12+.
@@ -226,6 +249,8 @@ delivery across a 100 km region would be tens of kilometres.
 python scripts/run_scenario.py --config configs/madison_traffic.yaml    # simulated evening traffic
 python scripts/fetch_chicago_traffic.py --start 17:00 --hours 2         # real speeds, metro graph
 python scripts/bench_traffic.py          # regenerates docs/routing_traffic.md, ~7 min
+python scripts/prepare_chicago_days.py   # 12 spring-2023 Tuesdays, for profiles and held-out tests
+python scripts/bench_td.py               # regenerates docs/routing_td.md, ~3 min
 ```
 
 `travel_model: traffic` routes by travel time and changes it every ten minutes from a
@@ -234,9 +259,13 @@ schedule. `source: synthetic` is a seeded model of rush hours, incidents and clo
 about a real city, and every result says so. `source: recorded` replays the City of Chicago's
 [historical segment speeds](https://data.cityofchicago.org/d/sxs8-h27x): estimated from bus
 GPS, City arterials only, with gaps filled and counted. `planning: free-flow` dispatches as if
-the roads were empty (closures aside) while dashers still drive in the traffic. Each leg is
-planned when it starts and driven road by road in the conditions in force as each road is
-entered; a dasher whose next road has closed plans again from that junction. Closures are
+the roads were empty (closures aside) while dashers still drive in the traffic;
+`profile`, `blend` and `oracle` plan each leg, and predict its arrival, on a time-dependent
+forecast (synthetic traffic needs a `city_seed` for the profile to mean anything; recorded
+traffic a multi-day `recording` and the `day` to replay, profiled from earlier days only).
+Each leg is planned when it starts and driven road by road at each epoch's speed, changing
+speed mid-road at an epoch boundary; a dasher whose next road has closed plans again from that
+junction, obeying the turn restrictions of the road it arrived on. Closures are
 never allowed to cut part of the network off. With `traffic` unset, every run is byte-identical
 to before.
 
@@ -294,7 +323,7 @@ npm --prefix web test               # replay-reconstruction tests (vitest)
 ## Tests
 
 ```bash
-pytest                              # ~830 tests, unit / integration / e2e
+pytest                              # ~850 tests, unit / integration / e2e
 ruff check . && ruff format --check . && mypy
 ```
 
@@ -319,7 +348,7 @@ dispatch_sim/
   generator.py    Poisson order arrivals
   geo/            haversine, H3 index, road graph (OSM build + router)
   travel/         TravelModel: haversine, road, traffic
-  traffic/        traffic schedules: synthetic, recorded (Chicago), connectivity checks
+  traffic/        traffic schedules (synthetic, recorded), forecasts, FIFO time-dependent routing
   world.py        where entities are placed: uniform box or road graph
   demand.py       uniform, clustered or local demand
   matching/       the four strategies
@@ -328,7 +357,7 @@ dispatch_sim/
   benchmark/      harness, suites, report and plot generation
     routing/      routing benchmark: backends, workloads and traces, tables, reports
   api/            FastAPI server (run, replay, compare, serve the report)
-native/           C++ contraction hierarchies (static and customizable), Python bindings
+native/           C++ contraction hierarchies (static and customizable), time-dependent A*, bindings
 web/              React + MapLibre replay UI
 scripts/          entry points
 configs/          example scenarios
