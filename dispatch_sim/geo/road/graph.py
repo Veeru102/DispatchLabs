@@ -32,8 +32,9 @@ the default) or free-flow centiseconds of travel time (``"time"``). Every method
 metric divided by :data:`WEIGHT_SCALE`, so metres or seconds. With ``customizable=True`` (the
 default for ``"time"``) the weights can change during a run: :meth:`set_weights` closes roads
 and slows them down, and the native router is a customizable hierarchy (``native/src/cch.h``)
-that absorbs a change in milliseconds instead of a 9 s rebuild. Cached fields are dropped,
-and listeners (the road kNN index) are told, so nothing answers from a stale metric.
+that absorbs a change in milliseconds instead of a rebuild in seconds
+(``docs/routing_traffic.md``). Cached fields are dropped, and listeners (the road kNN index)
+are told, so nothing answers from a stale metric.
 """
 
 from __future__ import annotations
@@ -624,20 +625,29 @@ class RoadGraph:
         )
 
     def edges_along(self, nodes: np.ndarray) -> np.ndarray:
-        """The arc taken between each pair of consecutive junctions (the cheapest of any
-        parallel arcs under the metric in force)."""
+        """The arc taken between each pair of consecutive junctions: the cheapest of any
+        parallel arcs under the metric in force, the lowest id among equals."""
+        nodes = np.asarray(nodes, dtype=np.int64)
         if len(nodes) < 2:
             return np.empty(0, dtype=np.int64)
-        out = np.empty(len(nodes) - 1, dtype=np.int64)
-        indptr, indices = self._csr.indptr, self._csr.indices
-        for i in range(len(nodes) - 1):
-            u, v = int(nodes[i]), int(nodes[i + 1])
-            start, end = int(indptr[u]), int(indptr[u + 1])
-            hit = np.flatnonzero(indices[start:end] == v)
-            if not len(hit):
-                raise ValueError(f"no arc {u} -> {v}")
-            out[i] = start + hit[np.argmin(self._weight[start:end][hit])]
-        return out
+        tails, heads = nodes[:-1], nodes[1:]
+        indptr = self._csr.indptr
+        starts = indptr[tails].astype(np.int64)
+        counts = indptr[tails + 1].astype(np.int64) - starts
+        # Every arc out of every tail, labelled with the step it belongs to.
+        step = np.repeat(np.arange(len(tails)), counts)
+        within = np.arange(int(counts.sum())) - np.repeat(np.cumsum(counts) - counts, counts)
+        candidates = np.repeat(starts, counts) + within
+        hit = self._csr.indices[candidates] == heads[step]
+        candidates, step = candidates[hit], step[hit]
+        if len(np.unique(step)) != len(tails):
+            missing = int(np.setdiff1d(np.arange(len(tails)), step)[0])
+            raise ValueError(f"no arc {int(tails[missing])} -> {int(heads[missing])}")
+        order = np.lexsort((candidates, self._weight[candidates], step))
+        step, candidates = step[order], candidates[order]
+        first = np.concatenate(([True], step[1:] != step[:-1]))
+        chosen: np.ndarray = candidates[first]
+        return chosen
 
     def arc_offsets(self) -> np.ndarray:
         """CSR offsets: junction ``v``'s outgoing arcs are ``arc_offsets()[v]:[v + 1]``."""
@@ -647,22 +657,33 @@ class RoadGraph:
         return _read_only(np.asarray(self._csr.indices))
 
     def arc_tails(self) -> np.ndarray:
-        if getattr(self, "_tails", None) is None:
-            self._tails = np.repeat(np.arange(len(self), dtype=np.int64), np.diff(self._csr.indptr))
+        """The junction each arc leaves from (the inverse of :meth:`arc_offsets`)."""
+        tails: np.ndarray | None = getattr(self, "_tails", None)
+        if tails is None:
+            tails = np.repeat(np.arange(len(self), dtype=np.int64), np.diff(self._csr.indptr))
+            self._tails = _read_only(tails)
         return self._tails
 
     def geometry_of(self, edges: Sequence[int] | np.ndarray, start: int) -> list[Location]:
-        """The polyline along ``edges`` (from junction ``start``), shape points included."""
+        """The polyline along ``edges`` (from junction ``start``), shape points included; the
+        point two consecutive arcs share appears once."""
+        lat, lon = self.geometry_arrays(edges, start)
+        return [Location(a, b) for a, b in zip(lat.tolist(), lon.tolist(), strict=True)]
+
+    def geometry_arrays(
+        self, edges: Sequence[int] | np.ndarray, start: int
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """:meth:`geometry_of` as latitude and longitude arrays."""
+        edges = np.asarray(edges, dtype=np.int64)
         if not len(edges):
-            return [self.location_of(start)]
-        points: list[Location] = []
-        for edge in edges:
-            lo, hi = self._geom_offsets[edge], self._geom_offsets[edge + 1]
-            segment = [
-                Location(float(self._geom_lat[i]), float(self._geom_lon[i])) for i in range(lo, hi)
-            ]
-            points.extend(segment[1:] if points and segment else segment)
-        return points
+            return self.lat[[start]].astype(np.float64), self.lon[[start]].astype(np.float64)
+        lo, hi = self._geom_offsets[edges], self._geom_offsets[edges + 1]
+        counts = hi - lo
+        # Every arc after the first nonempty one drops its first point: it repeats the last.
+        skip = ((np.cumsum(counts) - counts > 0) & (counts > 0)).astype(np.int64)
+        lo, counts = lo + skip, counts - skip
+        index = np.repeat(lo - (np.cumsum(counts) - counts), counts) + np.arange(int(counts.sum()))
+        return self._geom_lat[index], self._geom_lon[index]
 
     # -- diagnostics --------------------------------------------------------------------
 

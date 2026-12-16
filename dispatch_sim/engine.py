@@ -52,6 +52,7 @@ from dispatch_sim.geo import GeoIndex
 from dispatch_sim.geo.h3_index import H3GeoIndex
 from dispatch_sim.geo.nearest import NearestDasherIndex, build_geo_index
 from dispatch_sim.geo.polyline import encode as encode_polyline
+from dispatch_sim.geo.polyline import encode_arrays
 from dispatch_sim.matching import MatchingStrategy, build_strategy
 from dispatch_sim.metrics.collector import MetricsCollector
 from dispatch_sim.models import (
@@ -811,8 +812,8 @@ class SimulationEngine:
                     "start_time": trip.leg_started_at,
                     "end_time": drive.until,
                     "distance_m": leg,
-                    "polyline": encode_polyline(
-                        self._traffic.graph.geometry_of(route, trip.leg_origin)
+                    "polyline": encode_arrays(
+                        *self._traffic.graph.geometry_arrays(route, trip.leg_origin)
                     ),
                 }
             )
