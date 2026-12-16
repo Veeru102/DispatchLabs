@@ -85,3 +85,57 @@ def test_the_phase1_variant_really_asks_one_query_per_distance() -> None:
     assert column == full.distances_to(stops[0], stops[1:])
     if graph.router not in ("scipy", "ch-fields"):  # those answer matrices from fields
         assert graph.table_cells > before  # so the counter above could have moved
+
+
+# -- the README quotes the current write-up ---------------------------------------------
+
+TIMES = chr(0xD7)  # MULTIPLICATION SIGN
+
+
+def _row(scenario: str, strategy: str) -> dict[str, str]:
+    lines = DOC.read_text().splitlines()
+    header = next(
+        i for i, ln in enumerate(lines) if ln.startswith("| scenario | strategy | `phase1`")
+    )
+    names = [c.replace("`", "").strip() for c in lines[header].strip("|").split("|")]
+    for line in lines[header + 2 :]:
+        if not line.startswith("|"):
+            break
+        cells = [c.replace("`", "").strip().strip("*") for c in line.strip("|").split("|")]
+        row = dict(zip(names, cells, strict=True))
+        if (row["scenario"], row["strategy"]) == (scenario, strategy):
+            return row
+    raise AssertionError(f"no row for {scenario} {strategy}")
+
+
+@pytest.mark.skipif(not DOC.exists(), reason="dispatch report not generated")
+@pytest.mark.parametrize(
+    ("scenario", "strategy"),
+    [
+        ("metro-normal", "hungarian_batch"),
+        ("metro-peak", "hungarian_batch"),
+        ("metro-large", "batched"),
+    ],
+)
+def test_readme_quotes_the_current_phase2_speedups(scenario: str, strategy: str) -> None:
+    row = _row(scenario, strategy)
+    readme = Path("README.md").read_text()
+    assert row["identical"] == "yes"
+    quoted = f"| {row['phase1']} | {row['+road-index']} (**{row['Phase 2 vs Phase 1']}**) |"
+    assert quoted in readme, f"README is missing {quoted}"
+
+
+@pytest.mark.skipif(not DOC.exists(), reason="dispatch report not generated")
+def test_readme_quotes_the_current_backend_and_h3_verdicts() -> None:
+    doc, readme = DOC.read_text(), Path("README.md").read_text()
+    verdict = next(ln for ln in doc.splitlines() if ln.startswith("Over ") and "worst run" in ln)
+    adaptive = verdict.split("adaptive ")[1].split(TIMES)[0] + TIMES
+    expansion = verdict.split("expansion only ")[1].split(TIMES)[0] + TIMES
+    assert f"most {adaptive} off" in readme
+    assert f"up to {expansion} slower" in readme
+    assert adaptive in Path("native/README.md").read_text()
+    peak = next(
+        ln for ln in doc.splitlines() if ln.startswith("| `straight-peak` | `hungarian_batch`")
+    )
+    fixed, adaptive_cells = (c.strip() for c in peak.strip("|").split("|")[2:4])
+    assert f"from {fixed} to {adaptive_cells}" in readme

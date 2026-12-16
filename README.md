@@ -23,11 +23,13 @@ given seed, with a benchmark harness that regenerates
 - **Matching.** A `MatchingStrategy` looks at pending orders and idle dashers and returns
   assignments; the engine applies them and schedules the travel events. Strategies never
   mutate state themselves.
-- **Spatial index.** Idle dashers are indexed by [h3-py](https://github.com/uber/h3-py)
-  cell (the hexagonal grid library open-sourced by Uber and used by DoorDash). Nearest-dasher
-  lookup is an expanding ring search that keeps expanding until the best candidate is
-  provably nearer than anything outside the searched disk, so it returns exactly the dasher
-  a full scan would.
+- **Spatial index.** In straight-line mode idle dashers are indexed by
+  [h3-py](https://github.com/uber/h3-py) cell (the hexagonal grid library open-sourced by
+  Uber and used by DoorDash). Nearest-dasher lookup is an expanding ring search that keeps
+  expanding until the best candidate is provably nearer than anything outside the searched
+  disk, so it returns exactly the dasher a full scan would; the cells are re-sized as the
+  idle fleet grows and shrinks. In road mode the index works on the road network itself
+  (exact k-nearest by drive distance, see below). Either way, ties go to the lower dasher id.
 - **Travel.** Distance goes through a `TravelModel`: straight-line haversine by default, or
   shortest-path distance over a preprocessed OpenStreetMap road graph (Madison, WI is
   included).
@@ -115,6 +117,26 @@ caching makes a run up to 7.1× slower. The default router decides per target (r
 across every measured run it was at most 1.20× slower than the fastest router for that run;
 always point-to-point was 4.3× slower on one, always caching 7.1× on another.
 
+**Dispatch at scale.** Phase 2 changed how the simulation asks for distances: route
+matrices instead of one query per pair, and nearest-dasher search on the road network
+itself instead of H3 rings filtered by road distance. Measured in
+[`docs/routing_dispatch.md`](docs/routing_dispatch.md), each change as a variant of the same
+run, every variant making identical decisions:
+
+| Chicago metro, whole run | Phase 1 | Phase 2 |
+|---|---:|---:|
+| 3,000 dashers, 150 orders/min: `hungarian_batch` | 2.53 s | 168 ms (**15×**) |
+| 3,000 dashers, 400 orders/min (overloaded): `hungarian_batch` | 7.06 s | 495 ms (**14×**) |
+| 10,000 dashers, 500 orders/min, 30 min: `batched` | 69.21 s | 6.05 s (**11×**) |
+
+Road-network k-nearest has two exact backends: network expansion is cheapest while most of
+the fleet is idle and up to 38.64× slower than the best once it is not; CH buckets keep
+queries flat at any density but charge every dasher going idle or busy, which costs most on
+a large fleet with spare capacity. The default switches between them by the same
+rent-or-buy rule as the router, and was at
+most 1.51× off the fastest on any run. In straight-line mode the H3 cells now follow the
+idle fleet, which took an overloaded 10,000-dasher `hungarian_batch` run from 107.71 s to 1.69 s.
+
 ## Running it
 
 Requires Python 3.12+.
@@ -187,16 +209,21 @@ is the current baseline.
 ```bash
 uv pip install ./native                 # C++ core; road mode picks it up automatically
 DISPATCH_ROUTER=scipy python ...        # force the scipy fallback (also: ch, ch-fields, ch-adaptive)
+DISPATCH_GEO_INDEX=h3 python ...        # road mode: H3 rings instead of the road kNN index
+DISPATCH_ROAD_INDEX=buckets python ...  # road kNN backend: adaptive (default), buckets, expansion, scipy
 
 scripts/fetch_routingkit.sh             # optional RoutingKit baseline, pinned commit
 DISPATCH_ROUTINGKIT_DIR=$PWD/.deps/RoutingKit uv pip install --no-build-isolation ./native
 python scripts/bench_routing.py --profile native   # regenerates docs/routing_native.md, ~40 min
+python scripts/bench_dispatch.py                   # regenerates docs/routing_dispatch.md, ~10 min
 ```
 
 A hierarchy is built on first use and cached next to the graph (`data/<city>.ch`): 9 s for
 the metro graph, then 76 ms to load. The file records a fingerprint of the graph it was built
 from and is rebuilt if the graph changes. Design notes and validation are in
-[`native/README.md`](native/README.md).
+[`native/README.md`](native/README.md). Every nearest-dasher index decides exactly as the H3
+search does, so the scipy fallback (no kNN index: it scans a distance field) stays
+byte-identical.
 
 ### Web UI
 
@@ -217,7 +244,7 @@ npm --prefix web test               # replay-reconstruction tests (vitest)
 ## Tests
 
 ```bash
-pytest                              # ~690 tests, unit / integration / e2e
+pytest                              # ~740 tests, unit / integration / e2e
 ruff check . && ruff format --check . && mypy
 ```
 

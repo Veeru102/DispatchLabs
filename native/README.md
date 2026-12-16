@@ -10,7 +10,8 @@ python -c "import dispatch_native"           # road mode now uses it automatical
 DISPATCH_ROUTER=scipy python ...             # force the scipy fallback
 ```
 
-Measured results are in [`docs/routing_native.md`](../docs/routing_native.md).
+Measured results are in [`docs/routing_native.md`](../docs/routing_native.md) (routing) and
+[`docs/routing_dispatch.md`](../docs/routing_dispatch.md) (nearest-dasher search, whole runs).
 
 ## What is here
 
@@ -19,6 +20,7 @@ Measured results are in [`docs/routing_native.md`](../docs/routing_native.md).
 | `src/ch_build.cpp` | node ordering, witness searches, shortcuts |
 | `src/ch_query.cpp` | point-to-point with stall-on-demand, path unpacking, bucket many-to-many, PHAST one-to-all |
 | `src/ch_io.cpp` | save/load, with a fingerprint of the graph it was built from |
+| `src/knn.cpp` | exact k-nearest objects on the road network over a changing object set: network expansion and CH buckets |
 | `src/dijkstra.h` | point-to-point Dijkstra that stops at the target: the no-preprocessing baseline |
 | `src/heap.h` | indexed 4-ary heap |
 | `src/routingkit_bindings.cpp` | RoutingKit's CH behind the same interface (benchmark only) |
@@ -78,6 +80,31 @@ reason: `scripts/analyze_rent_or_buy.py` replays the metro `hungarian_batch` tra
 71% of bought fields never saved their price, because a pickup stops being asked about once it
 is assigned. On Madison, where a field costs four queries, 6% did.
 
+**Two exact kNN indexes, because neither wins everywhere.** The simulation asks "which idle
+dashers have the shortest drive *to* this pickup?" while dashers go idle and busy between
+queries. `NetworkExpansionKNN` runs Dijkstra backwards from the pickup on the reverse graph
+and stops once the k-th dasher is settled: no preprocessing and free updates, but it settles
+about `k × junctions / idle dashers` nodes (measured slope 1.0 on both cities), which is
+nothing while most of the fleet is idle and most of the region once it is not.
+`BucketKNN` is the bucket method of Knopp et al. used as an index: each dasher leaves its
+forward upward search space in per-rank buckets, sorted by distance; a query is a backward
+upward search from the pickup that scans buckets in order and stops once the heap's minimum
+passes the k-th best seen. Its query cost hardly depends on density, but every dasher going
+idle costs one upward search (a few hundred nodes on the metro graph) and every dasher going
+busy costs removing that many bucket entries; the space is stored per dasher so removal needs
+no search. The Python side (`dispatch_sim/geo/road/nearest.py`) runs expansion, builds
+buckets when expansion's excess cost would have paid for them, and drops them once their
+upkeep would pay for a rebuild: rent or buy again, both sides priced in settled nodes.
+
+**Ties are returned, not broken.** Both indexes return every dasher at or within the k-th
+distance, counted with multiplicity (several dashers can stand on one junction). Choosing
+among equals is the simulation's rule (lower dasher id), applied once in Python, so the two
+backends, the scipy fallback and the H3 index make identical decisions by construction. The
+bound has to be the k-th distance *with* multiplicity: a mutation that bounded by distinct
+nodes is caught by the cross-check. Expansion sorts its output at the end, because a
+zero-weight arc can settle two nodes at one distance out of node order (found by the
+cross-check, seed 6).
+
 ## Validation
 
 - `tests/check_ch.cpp`: 300 random graphs built to be hostile (few distinct weights, zero
@@ -86,11 +113,17 @@ is assigned. On Madison, where a field costs four queries, 6% did.
   determinism. Clean under AddressSanitizer and UndefinedBehaviorSanitizer. Mutation-tested:
   a witness search that may pass through the contracted node, a stall test that ignores the
   arc weight, swapped unpacking order, an upward PHAST sweep, a bucket bound on the minimum,
-  and a shortcut not mirrored into the in-list are each caught.
+  and a shortcut not mirrored into the in-list are each caught. The same graphs drive a random
+  stream of adds, removes and queries (with exclusions) through both kNN indexes against
+  brute force; a bucket scan or search stop that compares with the wrong inequality, a bound
+  that ignores multiplicity, and a query that ignores exclusions are each caught.
 - `tests/unit/test_native_ch.py`: the Python package against scipy, on random graphs and on
   Madison; RoutingKit agreement.
 - `tests/integration/test_native_routing.py`: whole simulation runs byte-identical under
   every router, route polylines included.
+- `tests/integration/test_road_index.py`: every kNN backend against brute force through the
+  Python index, the adaptive backend switching both ways, and whole runs making the same
+  decisions under the road index (each backend) as under the H3 index.
 - The benchmark checks every answer it times against scipy.
 
 ## Limitations
@@ -106,6 +139,14 @@ is assigned. On Madison, where a field costs four queries, 6% did.
   binding, so per-call overhead is about 1%. Its 182,565 queries are 1.78 s of the run's
   2.14 s. A 100 × 100 bucket table costs 5.3 ms against roughly 100 ms as 10,000 separate
   queries, so the next gain is asking for each batch's cost matrix in one call.
+- **The kNN switch is priced on one machine.** The adaptive backend's exchange rates
+  (a bucket insert costs about 4 expansion nodes per node it searches, and so on) were
+  fitted on an M3 Pro against two graphs. Wrong rates cost speed, never correctness. Its
+  rent-or-buy bound shows in the benchmark: on a sparse fleet it pays for expansion until
+  buckets are bought, which made it 1.51× slower than buckets alone on that run.
+- **Buckets assume a static graph.** A changed weight invalidates every stored search space
+  along with the hierarchy. Traffic-aware weights (Phase 3) need customizable CH and a
+  re-insert of the idle fleet, or expansion alone while weights move.
 - **No restricted one-to-many.** Our one-to-many is a full PHAST sweep or buckets.
   RoutingKit's pinned targets beat both for one source to 1,000 targets on the three-state
   graph (4.5 ms against 8.3 ms); restricted PHAST would close that.
