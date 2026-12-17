@@ -142,12 +142,14 @@ class RouteService:
 
     # -- readers -----------------------------------------------------------------------------
 
-    def route(self, source: int, target: int) -> Route:
-        """The shortest route between two junctions under the metric in force."""
+    def route(self, source: int, target: int, arrived_by: int | None = None) -> Route:
+        """The shortest route between two junctions under the metric in force.
+        ``arrived_by``: the arc a car reached ``source`` along without stopping, so the
+        route obeys the turn restrictions at ``source``."""
         from dispatch_sim.geo.road.graph import UnreachableError, _cheapest_arcs
 
         routing = self.graph.routing
-        start, goal = routing.start_node(source), self.graph.target_node(target)
+        start, goal = routing.start_node(source, arrived_by), self.graph.target_node(target)
         cm, nodes, version = self._static.path(start, goal)
         if cm < 0:
             raise UnreachableError(f"no route from junction {source} to {target}")
@@ -175,9 +177,17 @@ class RouteService:
         out = np.where(cm >= 0, cm.astype(np.float64) / WEIGHT_SCALE, np.inf)
         return out, int(version)
 
-    def leave_at(self, source: int, target: int, depart_cs: int, astar: bool = True) -> TimedRoute:
-        """Earliest arrival leaving ``source`` at ``depart_cs``, under the forecast."""
-        return self._timed("leave_at", source, target, depart_cs, astar)
+    def leave_at(
+        self,
+        source: int,
+        target: int,
+        depart_cs: int,
+        astar: bool = True,
+        arrived_by: int | None = None,
+    ) -> TimedRoute:
+        """Earliest arrival leaving ``source`` at ``depart_cs``, under the forecast
+        (``arrived_by`` as for :meth:`route`)."""
+        return self._timed("leave_at", source, target, depart_cs, astar, arrived_by)
 
     def arrive_by(
         self, source: int, target: int, deadline_cs: int, astar: bool = True
@@ -185,13 +195,21 @@ class RouteService:
         """Latest departure from ``source`` that reaches ``target`` by ``deadline_cs``."""
         return self._timed("arrive_by", source, target, deadline_cs, astar)
 
-    def _timed(self, kind: str, source: int, target: int, when: int, astar: bool) -> TimedRoute:
+    def _timed(
+        self,
+        kind: str,
+        source: int,
+        target: int,
+        when: int,
+        astar: bool,
+        arrived_by: int | None = None,
+    ) -> TimedRoute:
         from dispatch_sim.geo.road.graph import UnreachableError
 
         if self._td is None:
             raise RuntimeError("this service was built without time_dependent=True")
         routing = self.graph.routing
-        start, goal = routing.start_node(source), self.graph.target_node(target)
+        start, goal = routing.start_node(source, arrived_by), self.graph.target_node(target)
         time_cs, arcs, version, settled = getattr(self._td, kind)(start, goal, int(when), astar)
         if time_cs is None:
             raise UnreachableError(f"no route from junction {source} to {target}")

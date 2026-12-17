@@ -29,7 +29,7 @@ import json
 import os
 import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import cache
@@ -46,7 +46,7 @@ from dispatch_sim.models import Location
 from dispatch_sim.traffic import synthetic_schedule
 from dispatch_sim.traffic.schedule import reverse_arcs, strongly_connected_without
 from dispatch_sim.traffic.synthetic import BAND_NAMES, speed_bands
-from dispatch_sim.traffic.td import TimeDependentMetric
+from dispatch_sim.traffic.td import TimeDependentMetric, epoch_of, exit_time
 
 router = APIRouter(prefix="/api/playground", tags=["playground"])
 
@@ -60,6 +60,8 @@ MAX_JUNCTIONS = 300_000
 LAYER_POINT_BUDGET = 300_000
 PROFILE_STEP_S = 600.0
 PROFILE_THREADS = 4
+#: Recent writes reported with every answer, newest last.
+HISTORY = 12
 NAMES = {"chicago_metro": "Chicago metro", "madison": "Madison, Wisconsin"}
 
 
@@ -140,6 +142,8 @@ class Playground:
             "forecast": OrderedDict(),
         }
         self.last: dict[str, dict[str, Any]] = {}
+        self.history: deque[dict[str, Any]] = deque(maxlen=HISTORY)
+        self.bands = speed_bands(graph)
         self.pool = ThreadPoolExecutor(PROFILE_THREADS, thread_name_prefix=f"profile-{city}")
         with self._write:
             self._install_forecast("the simulated day")
@@ -161,6 +165,13 @@ class Playground:
     def meaning(self, service: str, version: int) -> Meaning | None:
         return self._meaning[service].get(version)
 
+    def _published(self, service: str, publication: dict[str, Any], kind: str | None) -> None:
+        """Remember a write to ``service``: the last few of all, and the latest of ``kind``
+        (``live``, ``closure`` or ``forecast``; ``None`` for none)."""
+        if kind is not None:
+            self.last[kind] = publication
+        self.history.append({"service": service, **publication})
+
     @property
     def versions(self) -> dict[str, int]:
         return {
@@ -180,7 +191,7 @@ class Playground:
         report = self.live.install_forecast(metric)
         if int(report["version"]) != expected:
             raise RuntimeError("the forecast was installed from outside the playground")
-        self.last["forecast"] = _publication(what, report)
+        self._published("forecast", _publication(what, report), "forecast")
 
     def set_epoch(self, epoch: int) -> None:
         """Put ``epoch``'s traffic in force on the live service (no-op if it is)."""
@@ -197,7 +208,7 @@ class Playground:
                 raise RuntimeError("the live service was written to from outside the playground")
             self.epoch = epoch
             start = float(self.day.starts[epoch])
-            self.last["live"] = _publication(f"traffic at {_hhmm(start)}", report)
+            self._published("live", _publication(f"traffic at {_hhmm(start)}", report), "live")
 
     def change_closures(self, close: np.ndarray, reopen: np.ndarray) -> None:
         """Close and reopen roads, both directions of each, in every service."""
@@ -228,16 +239,35 @@ class Playground:
                 report = service.set_weights(changed, values)
                 if int(report["version"]) != expected:
                     raise RuntimeError(f"the {name} service was written to from outside")
-                if name == "live":
-                    verb = "closed" if shut.all() else "reopened" if not shut.any() else "changed"
-                    self.last["closure"] = _publication(f"{len(changed)} arcs {verb}", report)
+                verb = "closed" if shut.all() else "reopened" if not shut.any() else "changed"
+                publication = _publication(f"{len(changed)} arcs {verb}", report)
+                self._published(name, publication, "closure" if name == "live" else None)
             self._install_forecast(f"{count} arcs closed")
 
     # -- reads -------------------------------------------------------------------------------
 
-    def route_payload(self, source: int, arcs: np.ndarray) -> dict[str, Any]:
+    def exits(self, arcs: np.ndarray, depart_s: float) -> np.ndarray:
+        """When each of ``arcs``, driven in turn from ``depart_s``, is left, as the day
+        happens (seconds from the window's start). :func:`exit_time` on each arc in turn,
+        with the arcs' times sliced out once and the epoch carried along."""
+        arcs = np.asarray(arcs, dtype=np.int64)
+        starts = self.reality.starts.tolist()
+        times = self.reality.times[:, arcs].T.tolist()  # per arc, its time in each epoch
+        t = round(depart_s * 100)
+        epoch = epoch_of(t, self.reality.starts)
+        out = np.empty(len(arcs), dtype=np.int64)
+        for i, row in enumerate(times):
+            while epoch + 1 < len(starts) and t >= starts[epoch + 1]:
+                epoch += 1
+            t = exit_time(t, epoch, starts, row.__getitem__)
+            out[i] = t
+        return out / 100
+
+    def route_payload(
+        self, source: int, arcs: np.ndarray, exits: np.ndarray | None = None
+    ) -> dict[str, Any]:
         """Geometry of a route: ``line`` is flat ``[lon, lat, ...]``; ``ends[i]`` is the
-        index of the point where ``arcs[i]`` ends."""
+        index of the point where ``arcs[i]`` ends; ``times[i]`` when it is left."""
         graph = self.graph
         arcs = np.asarray(arcs, dtype=np.int64)
         lat, lon = graph.geometry_arrays(arcs, source)
@@ -250,16 +280,19 @@ class Playground:
             "ends": ends.tolist(),
             "line": np.round(np.column_stack([lon, lat]), 6).ravel().tolist(),
             "km": float(graph.lengths_cm[arcs].sum()) / 1e5,
+            "times": [] if exits is None else np.round(exits, 2).tolist(),
         }
 
-    def _static(self, name: str, source: int, target: int, epoch: int) -> dict[str, Any]:
+    def _static(
+        self, name: str, source: int, target: int, epoch: int, arrived_by: int | None = None
+    ) -> dict[str, Any]:
         """A static route from a version that held ``epoch``'s traffic (live) or none."""
         service = self.live if name == "live" else self.free
         for _ in range(8):
             if name == "live":
                 self.set_epoch(epoch)
             started = time.perf_counter_ns()
-            r = service.route(source, target)
+            r = service.route(source, target, arrived_by)
             took = time.perf_counter_ns() - started
             meaning = self.meaning(name, r.version)
             if meaning is not None and (name == "free" or meaning.epoch == epoch):
@@ -297,7 +330,7 @@ class Playground:
                 "depart_s": depart,
                 "arrive_s": arrive,
                 "predicted_arrive_s": arrive,
-                "route": self.route_payload(source, t.arcs),
+                "route": self.route_payload(source, t.arcs, self.exits(t.arcs, depart)),
                 "version": t.version,
                 "closures": meaning.closures if meaning else None,
                 "query_us": took / 1e3,
@@ -310,15 +343,52 @@ class Playground:
             r = self._static(name, source, target, epoch)
             arcs = r.pop("arcs")
             leave = depart if arrive_by_s is None else arrive_by_s - r["seconds"]
+            exits = self.exits(arcs, leave)
             out[name] = {
                 "depart_s": leave,
                 "predicted_arrive_s": leave + r["seconds"],
-                "arrive_s": self.reality.arrival(arcs, round(leave * 100)) / 100,
-                "route": self.route_payload(source, arcs),
+                "arrive_s": float(exits[-1]) if len(exits) else leave,
+                "route": self.route_payload(source, arcs, exits),
                 "traffic_at_s": float(self.day.starts[epoch]) if name == "live" else None,
                 **r,
             }
         return out
+
+    def reroute(self, planner: str, via: int, at_s: float, target: int) -> dict[str, Any]:
+        """Plan again from a car that leaves arc ``via`` at ``at_s``: from the arc's head,
+        obeying the turns allowed off it. ``forecast``: time-dependent, under the forecast;
+        ``live``: under the traffic in force at ``at_s`` (published first if need be)."""
+        source = int(self.graph.arc_heads()[via])
+        if planner == "forecast":
+            started = time.perf_counter_ns()
+            t = self.live.leave_at(source, target, round(at_s * 100), arrived_by=via)
+            took = time.perf_counter_ns() - started
+            meaning = self.meaning("forecast", t.version)
+            arcs = np.asarray(t.arcs, dtype=np.int64)
+            seconds = t.time_cs / 100 - at_s
+            info: dict[str, Any] = {
+                "version": t.version,
+                "closures": meaning.closures if meaning else None,
+                "query_us": took / 1e3,
+                "settled": t.settled,
+            }
+        else:
+            epoch = self.day.epoch_at(at_s)
+            r = self._static("live", source, target, epoch, arrived_by=via)
+            arcs = np.asarray(r.pop("arcs"), dtype=np.int64)
+            seconds = r.pop("seconds")
+            info = {**r, "traffic_at_s": float(self.day.starts[epoch])}
+        exits = self.exits(arcs, at_s)
+        return {
+            "planner": planner,
+            "via": via,
+            "depart_s": at_s,
+            "predicted_arrive_s": at_s + seconds,
+            "arrive_s": float(exits[-1]) if len(exits) else at_s,
+            "route": self.route_payload(source, arcs, exits),
+            "seconds": seconds,
+            **info,
+        }
 
     def profile(self, source: int, target: int) -> dict[str, Any]:
         """Trip time by departure across the window, one forecast query per departure, fanned
@@ -364,13 +434,17 @@ class Playground:
 
     def _find_examples(self) -> list[dict[str, Any]]:
         """Trips worth opening with, found by asking the engine: random pairs across town at
-        the height of the evening peak, kept for what the forecast changes about them."""
+        the height of the evening peak, kept for what the forecast changes about them.
+
+        ``rush``: where planning on live traffic costs most. ``deadline``: arrive by 18:30,
+        where trusting the live estimate makes you latest. ``closure``: a long trip on which
+        a stretch of the biggest road ahead closes a quarter of the way in."""
         graph = self.graph
         rng = np.random.default_rng(7)
         lat, lon = graph.lat, graph.lon
         span = np.hypot((lat.max() - lat.min()) * 111.0, (lon.max() - lon.min()) * 82.0)
         depart = 2.5 * 3600  # 17:30
-        scored: list[tuple[float, float, int, int]] = []
+        scored: list[dict[str, Any]] = []
         tries = 0
         while len(scored) < 40 and tries < 400:
             tries += 1
@@ -382,28 +456,35 @@ class Playground:
                 trip = self.trip(s, t, depart, None)
             except (UnreachableError, HTTPException):
                 continue
-            saved = trip["live"]["arrive_s"] - trip["forecast"]["arrive_s"]
-            optimism = trip["live"]["arrive_s"] - trip["live"]["predicted_arrive_s"]
-            scored.append((saved, optimism, s, t))
+            live, forecast = trip["live"], trip["forecast"]
+            scored.append(
+                {
+                    "pair": (s, t),
+                    "saved": live["arrive_s"] - forecast["arrive_s"],
+                    "optimism": live["arrive_s"] - live["predicted_arrive_s"],
+                    "duration": forecast["arrive_s"] - depart,
+                }
+            )
         if not scored:
             return []
         out: list[dict[str, Any]] = []
-        best = max(scored)
+        best = max(scored, key=lambda x: (x["saved"], x["optimism"]))
         out.append(
             {
-                "label": "Leave at 17:30",
-                "detail": f"Planning on live traffic arrives {best[0] / 60:.1f} min later",
-                "source": best[2],
-                "target": best[3],
+                "id": "rush",
+                "label": "Rush hour",
+                "detail": f"Leave at 17:30: live traffic routes you {best['saved'] / 60:.1f} min "
+                "slower",
+                "source": best["pair"][0],
+                "target": best["pair"][1],
                 "depart_s": depart,
             }
         )
         # Arrive by 18:30, where trusting the live estimate makes you latest.
         deadline = 3.5 * 3600
         late: list[tuple[float, float, int, int]] = []
-        for *_, s, t in sorted(scored, key=lambda x: -x[1])[:8]:
-            if (s, t) == best[2:]:
-                continue
+        optimistic = sorted(scored, key=lambda x: -x["optimism"])
+        for s, t in [x["pair"] for x in optimistic if x is not best][:8]:
             trip = self.trip(s, t, None, deadline)
             late.append((trip["live"]["arrive_s"] - deadline, trip["live"]["depart_s"], s, t))
         if late:
@@ -416,6 +497,7 @@ class Playground:
             )
             out.append(
                 {
+                    "id": "deadline",
                     "label": "Arrive by 18:30",
                     "detail": detail,
                     "source": worst[2],
@@ -423,11 +505,63 @@ class Playground:
                     "arrive_by_s": deadline,
                 }
             )
+        used = {best["pair"], *((x[2], x[3]) for x in late[:1])}
+        for x in sorted(scored, key=lambda x: -x["duration"]):
+            if x["pair"] in used:
+                continue
+            s, t = x["pair"]
+            found = self._closure_ahead(s, t, depart=2.0 * 3600)
+            if found is not None:
+                out.append(found)
+                break
         for example in out:
             for end in ("source", "target"):
                 j = example[end]
                 example[f"{end}_at"] = [float(graph.lat[j]), float(graph.lon[j])]
         return out
+
+    def _closure_ahead(self, source: int, target: int, depart: float) -> dict[str, Any] | None:
+        """A drive from ``source`` leaving at ``depart``, and a stretch of the biggest road
+        on its route (0.3 to 1.5 km, a single road class) to close a quarter of the way in,
+        well ahead of the car, without cutting any junction off."""
+        graph = self.graph
+        t = self.live.leave_at(source, target, round(depart * 100))
+        arcs = np.asarray(t.arcs, dtype=np.int64)
+        exits = self.exits(arcs, depart)
+        duration = exits[-1] - depart
+        announce = depart + 0.25 * duration
+        first = int(np.searchsorted(exits, announce + 0.15 * duration))
+        last = int(0.85 * len(arcs))
+        if first >= last:
+            return None
+        bands, lengths = self.bands[arcs], graph.lengths_cm[arcs]
+        top = int(bands[first:last].max())
+        i = first
+        while i < last:
+            if bands[i] != top:
+                i += 1
+                continue
+            j, cm = i, 0
+            while j < len(arcs) and bands[j] == top and cm < 150_000:
+                cm += int(lengths[j])
+                j += 1
+            stretch = arcs[i:j]
+            closed = np.union1d(stretch, reverse_arcs(graph, stretch))
+            if cm >= 30_000 and strongly_connected_without(graph, closed):
+                minutes = (exits[i - 1] - depart) / 60
+                return {
+                    "id": "closure",
+                    "label": "Road closes ahead",
+                    "detail": f"{cm / 1e5:.1f} km of {BAND_NAMES[top].lower()} closes "
+                    f"{(announce - depart) / 60:.0f} min into the drive, "
+                    f"{minutes - (announce - depart) / 60:.0f} min ahead of the car",
+                    "source": source,
+                    "target": target,
+                    "depart_s": depart,
+                    "closure": {"at_s": float(announce), "arcs": stretch.tolist()},
+                }
+            i = j
+        return None
 
 
 # -- the traffic layer --------------------------------------------------------------------------
@@ -633,6 +767,7 @@ def status(city: str) -> dict[str, Any]:
         "versions": p.versions,
         "closures": p.closure_roads(),
         "last": p.last,
+        "history": list(p.history),
         "examples": p.examples,
         "readers": _readers(),
     }
@@ -673,7 +808,35 @@ def trip(
         out = p.trip(source, target, depart_s, arrive_by_s)
     except UnreachableError as exc:
         raise HTTPException(404, str(exc)) from exc
-    out["service"] = {"versions": p.versions, "last": p.last}
+    out["service"] = _service(p)
+    return out
+
+
+def _service(p: Playground) -> dict[str, Any]:
+    return {"versions": p.versions, "last": p.last, "history": list(p.history)}
+
+
+@router.get("/{city}/reroute")
+def reroute(
+    city: str,
+    via: int,
+    target: int,
+    at_s: float = Query(ge=0, le=(WINDOW_HOURS + 3) * 3600),
+    planner: str = Query(default="forecast", pattern="^(forecast|live)$"),
+) -> dict[str, Any]:
+    """Plan again from a car leaving arc ``via`` at ``at_s``: what a navigator does when a
+    road ahead closes or the traffic changes."""
+    p = playground(city)
+    target = _junction(p, target, "target")
+    if not 0 <= via < len(p.free_flow):
+        raise HTTPException(422, f"via must be an arc id in [0, {len(p.free_flow)})")
+    if int(p.graph.arc_heads()[via]) == target:
+        raise HTTPException(422, "the car is already there")
+    try:
+        out = p.reroute(planner, via, at_s, target)
+    except UnreachableError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    out["service"] = _service(p)
     return out
 
 
@@ -698,7 +861,7 @@ class ClosureChange(BaseModel):
 
 
 def _closures_reply(p: Playground) -> dict[str, Any]:
-    return {"versions": p.versions, "closures": p.closure_roads(), "last": p.last}
+    return {"closures": p.closure_roads(), **_service(p)}
 
 
 @router.post("/{city}/closures")

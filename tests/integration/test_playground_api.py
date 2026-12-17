@@ -74,6 +74,17 @@ def _assert_path(graph: RoadGraph, route: dict[str, Any], s: int, t: int) -> Non
     assert route["km"] == pytest.approx(graph.lengths_cm[arcs].sum() / 1e5)
 
 
+def _assert_times(p: playground.Playground, r: dict[str, Any]) -> None:
+    """``times[i]``: when the route's ``i``-th arc is left, driving the day from departure."""
+    arcs, times = np.array(r["route"]["arcs"]), np.array(r["route"]["times"])
+    t, expected = round(r["depart_s"] * 100), []
+    for arc in arcs.tolist():
+        t = p.reality.exit(t, arc)
+        expected.append(t / 100)
+    assert times == pytest.approx(expected, abs=0.006)
+    assert times[-1] == pytest.approx(r["arrive_s"], abs=0.006)
+
+
 def test_overview_and_status(client: TestClient) -> None:
     body = client.get("/api/playground").json()
     assert "madison" in [c["id"] for c in body["cities"]]
@@ -81,7 +92,7 @@ def test_overview_and_status(client: TestClient) -> None:
     status = client.get(CITY).json()
     assert status["junctions"] == 6491 and status["turn_restrictions"] > 0
     assert status["mode"] in ("snapshot", "lock") and status["closures"] == []
-    assert {e["label"] for e in status["examples"]} == {"Leave at 17:30", "Arrive by 18:30"}
+    assert [e["id"] for e in status["examples"]] == ["rush", "deadline", "closure"]
     graph = RoadGraph.for_city("madison")
     for e in status["examples"]:
         assert e["source_at"] == [float(graph.lat[e["source"]]), float(graph.lon[e["source"]])]
@@ -97,6 +108,8 @@ def test_leave_at_routes_against_references(client: TestClient, reference: RoadG
         trip = body.json()
         f = trip["forecast"]
         _assert_path(reference, f["route"], s, t)
+        for name in ("forecast", "live", "free"):
+            _assert_times(p, trip[name])
         driven = p.reality.arrival(np.array(f["route"]["arcs"]), round(depart * 100)) / 100
         assert f["arrive_s"] == pytest.approx(driven, abs=1e-9)
         epoch = p.day.epoch_at(depart)
@@ -198,11 +211,11 @@ def test_a_route_from_traffic_published_meanwhile_is_asked_again(
     route = p.live.route
     raced: list[bool] = []
 
-    def racing(source: int, target: int) -> object:
+    def racing(source: int, target: int, arrived_by: int | None = None) -> object:
         if not raced:
             raced.append(True)
             p.set_epoch(29)  # traffic at 19:50, published by "someone else"
-        return route(source, target)
+        return route(source, target, arrived_by)
 
     monkeypatch.setattr(p.live, "route", racing)
     trip = p.trip(s, t, 0.0, None)
@@ -269,6 +282,72 @@ def test_answers_name_the_version_they_came_from_under_concurrent_writes(
     for epoch, closures, seconds in set(seen):
         want = _static_cost(reference, epoch, states[closures], s, t)
         assert seconds == pytest.approx(want), (epoch, closures)
+
+
+def test_rerouting_a_car_part_way_along(client: TestClient, reference: RoadGraph) -> None:
+    """From the head of the arc the car is on, as it leaves it, turning only where that arc
+    allows: the forecast keeps its own plan (it already knew the traffic); live traffic plans
+    on the traffic in force by then."""
+    p = playground.playground("madison")
+    none = np.zeros(len(p.free_flow), dtype=bool)
+    for s, t in _pairs(6, 5):
+        trip = client.get(f"{CITY}/trip", params={"source": s, "target": t, "depart_s": 7200})
+        f = trip.json()["forecast"]
+        k = len(f["route"]["arcs"]) // 2
+        via, at = f["route"]["arcs"][k], f["route"]["times"][k]
+        if int(reference.arc_heads()[via]) == t:
+            continue
+        query = {"via": via, "at_s": at, "target": t}
+        again = client.get(f"{CITY}/reroute", params={**query, "planner": "forecast"}).json()
+        assert again["arrive_s"] == pytest.approx(f["arrive_s"], abs=0.01)
+        _assert_path(reference, again["route"], int(reference.arc_heads()[via]), t)
+        _assert_times(p, again)
+        live = client.get(f"{CITY}/reroute", params={**query, "planner": "live"}).json()
+        epoch = p.day.epoch_at(at)
+        assert live["traffic_at_s"] == p.day.starts[epoch]
+        assert p.meaning("live", live["version"]).epoch == epoch  # type: ignore[union-attr]
+        weights = p.reality.times[epoch].copy()
+        weights[none] = CLOSED
+        reference.set_weights(weights)
+        cost, _ = reference.route_edges(int(reference.arc_heads()[via]), t, arrived_by=via)
+        assert live["seconds"] == pytest.approx(cost)
+        assert live["predicted_arrive_s"] == pytest.approx(at + cost)
+        _assert_times(p, live)
+        assert again["arrive_s"] <= live["arrive_s"] + 1e-9
+    bad = client.get(f"{CITY}/reroute", params={"via": -1, "at_s": 0, "target": 1})
+    assert bad.status_code == 422
+    planner = client.get(
+        f"{CITY}/reroute", params={"via": 0, "at_s": 0, "target": 1, "planner": "x"}
+    )
+    assert planner.status_code == 422
+
+
+def test_the_closure_scenario_reroutes_the_car(client: TestClient) -> None:
+    """The scenario's stretch is ahead of the car when it closes, closing it strands nobody,
+    and the car's new route from where it is avoids it."""
+    p = playground.playground("madison")
+    e = {x["id"]: x for x in client.get(CITY).json()["examples"]}["closure"]
+    trip = client.get(
+        f"{CITY}/trip",
+        params={"source": e["source"], "target": e["target"], "depart_s": e["depart_s"]},
+    ).json()
+    route = trip["forecast"]["route"]
+    closure = e["closure"]
+    k = int(np.searchsorted(route["times"], closure["at_s"]))  # the arc the car is on
+    ahead = route["arcs"][k + 1 :]
+    assert set(closure["arcs"]) <= set(ahead)
+    reply = client.post(f"{CITY}/closures", json={"close": closure["arcs"]})
+    assert reply.status_code == 200, reply.text
+    services = {h["service"] for h in reply.json()["history"][-3:]}
+    assert services == {"live", "free", "forecast"}
+    again = client.get(
+        f"{CITY}/reroute",
+        params={"via": route["arcs"][k], "at_s": route["times"][k], "target": e["target"]},
+    ).json()
+    assert not set(again["route"]["arcs"]) & set(p.closed.nonzero()[0].tolist())
+    assert again["closures"] == int(p.closed.sum())
+    assert again["arrive_s"] >= trip["forecast"]["arrive_s"] - 1e-9
+    client.delete(f"{CITY}/closures")
 
 
 def test_traffic_layer(client: TestClient) -> None:
