@@ -314,3 +314,26 @@ def test_contention_experiment_checks_every_answer(client: TestClient) -> None:
         assert len(run["worst_us"]) == len(run["count"]) == 20
         assert run["max_us"] == pytest.approx(max(run["worst_us"]), abs=0.1)
     assert body["modes"]["snapshot"]["memory_mb"] > body["modes"]["lock"]["memory_mb"]
+
+
+@pytest.mark.skipif(
+    "chicago_metro" not in playground.cities(), reason="the metro graph is built, not shipped"
+)
+def test_readme_quotes_the_metro_example() -> None:
+    from pathlib import Path
+
+    playground.reset()
+    try:
+        p = playground.playground("chicago_metro")
+        e = p.examples[0]
+        trip = p.trip(e["source"], e["target"], e["depart_s"], None)
+    finally:
+        playground.reset()
+    live = trip["live"]
+    later = (live["arrive_s"] - trip["forecast"]["arrive_s"]) / 60
+    optimistic = (live["arrive_s"] - live["predicted_arrive_s"]) / 60
+    readme = " ".join(Path("README.md").read_text().split())
+    assert (
+        f"planning on live traffic arrives {later:.1f} minutes later and its ETA is "
+        f"{optimistic:.1f} minutes optimistic" in readme
+    )

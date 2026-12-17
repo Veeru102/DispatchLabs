@@ -15,6 +15,46 @@ Everything runs in one Python process on simulated time and is fully determinist
 given seed, with a benchmark harness that regenerates
 [`docs/benchmark_results.md`](docs/benchmark_results.md) from scratch.
 
+Under the dispatcher sits a road-routing engine in C++: contraction hierarchies, a
+customizable hierarchy that absorbs traffic in milliseconds, exact time-dependent A* for
+leave-at and arrive-by queries, OpenStreetMap turn restrictions, and versioned services that
+answer from many threads while traffic changes. The web UI opens on an interactive route
+planner over it.
+
+## Route planner
+
+![route planner](docs/media/route-planner.jpg)
+
+Pick two places on the map and a time on a simulated weekday evening (15:00-20:00: rush hour
+and incidents), and three planners route the trip on the real engine:
+
+- **Time-aware**: time-dependent A* over the traffic each road will have when the car
+  reaches it, leaving at a time or arriving by one (the latest departure that makes it).
+- **Live traffic**: the customizable hierarchy holding the traffic in force when the trip
+  sets off, as if it would never change. This is what a router without a forecast does.
+- **No traffic**: free-flow speeds.
+
+Every route is then driven through the simulated day, so the panel compares when each one
+really arrives with what it promised. On the Chicago metro graph's evening-peak example,
+planning on live traffic arrives 17.8 minutes later and its ETA is 4.8 minutes optimistic.
+The forecast here is the simulated day itself, which is perfect foresight and so an upper
+bound; [`docs/routing_td.md`](docs/routing_td.md) measures realistic forecasts. A chart of
+trip time against departure time comes from 31 time-dependent searches spread across four
+threads. Clicking a road closes it both ways in all three services: a partial update for the
+static hierarchies and a new forecast for the time-dependent one. A closure that would cut a
+junction off is refused. The routes then re-plan around it.
+
+An engineering panel shows which published version each answer came from, the server-side
+time of each search, and how long each write took to become visible. It also runs the
+lock-against-snapshot experiment of
+[`docs/routing_concurrency.md`](docs/routing_concurrency.md) live for one second, with every
+answer checked against a single-threaded replay of the writes. On the metro graph the lock
+stalls queries for about 30 ms per write, and snapshots keep them under a millisecond.
+The traffic is simulated throughout. The endpoints are in
+[`dispatch_sim/api/playground.py`](dispatch_sim/api/playground.py), built on the same
+concurrent route service as `/api/routing`. Madison ships with the repository; the metro
+graph is built with `scripts/build_road_graph.py` and appears in the city list once present.
+
 ## How it works
 
 - **Engine.** A min-heap event queue keyed by `(time, sequence)` drives a `SimulationClock`.
@@ -334,8 +374,9 @@ byte-identical.
 
 ### Web UI
 
-A React + MapLibre front end over a small FastAPI server. It runs the engine on demand and
-replays the event log on a map: dasher movement interpolated along each leg (road polylines
+A React + MapLibre front end over a small FastAPI server. It opens on the route planner
+(above, needs the native core). The other views run the simulation on demand and replay the
+event log on a map: dasher movement interpolated along each leg (road polylines
 in road mode), order states, the H3 cell overlay, live metrics, a side-by-side compare view
 for two strategies on one seed, and the benchmark report.
 
@@ -351,7 +392,7 @@ npm --prefix web test               # replay-reconstruction tests (vitest)
 ## Tests
 
 ```bash
-pytest                              # ~930 tests, unit / integration / e2e
+pytest                              # ~950 tests, unit / integration / e2e
 ruff check . && ruff format --check . && mypy
 ```
 
@@ -384,10 +425,11 @@ dispatch_sim/
   metrics/        collector and summary statistics
   benchmark/      harness, suites, report and plot generation
     routing/      routing benchmark: backends, workloads and traces, tables, reports
-  api/            FastAPI server (run, replay, compare, serve the report, routes under live traffic)
+  api/            FastAPI server (run, replay, compare, the report, routes under live traffic,
+                  the route planner's endpoints)
 native/           C++ contraction hierarchies (static and customizable), time-dependent A*,
                   versioned services for concurrent queries, bindings
-web/              React + MapLibre replay UI
+web/              React + MapLibre UI: route planner, simulation replay
 scripts/          entry points
 configs/          example scenarios
 data/             committed Madison road graph (larger graphs are built, not committed)
