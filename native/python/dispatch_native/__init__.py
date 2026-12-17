@@ -2,10 +2,11 @@
 
 Contraction hierarchies (point-to-point, many-to-many, one-to-all), customizable contraction
 hierarchies for weights that change (with a nested-dissection order), exact k-nearest
-neighbour indexes over a changing set of nodes, time-dependent earliest-arrival routing
-(Dijkstra, and A* with CH-Potentials), and a plain Dijkstra baseline, over integer weights
-(road centimetres, or centiseconds of travel time). Optional: the simulation falls back to
-its SciPy router when this package is not installed.
+neighbour indexes over a changing set of nodes, time-dependent routing (leave at and
+arrive by; Dijkstra, and A* with CH-Potentials), services that answer from many threads while
+the metric changes (RoutingService, TDService), and a plain Dijkstra baseline, over integer
+weights (road centimetres, or centiseconds of travel time). Optional: the simulation falls
+back to its SciPy router when this package is not installed.
 """
 
 from dispatch_native._core import (
@@ -18,8 +19,11 @@ from dispatch_native._core import (
     Dijkstra,
     Graph,
     NetworkExpansionKNN,
+    RoutingService,
     TDRouter,
+    TDService,
     nested_dissection_order,
+    steady_ns,
 )
 
 __all__ = [
@@ -32,8 +36,11 @@ __all__ = [
     "Dijkstra",
     "Graph",
     "NetworkExpansionKNN",
+    "RoutingService",
     "TDRouter",
+    "TDService",
     "nested_dissection_order",
+    "steady_ns",
 ]
 
 

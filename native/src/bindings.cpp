@@ -16,6 +16,7 @@
 #include "dijkstra.h"
 #include "knn.h"
 #include "nested_dissection.h"
+#include "service.h"
 #include "td.h"
 
 namespace nb = nanobind;
@@ -232,6 +233,46 @@ nb::dict customization_dict(const CustomizationStats& s) {
 template <typename T>
 std::vector<T> to_vector(const Array1<T>& a) {
   return std::vector<T>(a.data(), a.data() + a.shape(0));
+}
+
+Publication publication(const std::string& mode) {
+  if (mode == "lock") return Publication::kLock;
+  if (mode == "snapshot") return Publication::kSnapshot;
+  throw std::invalid_argument("mode must be 'lock' or 'snapshot'");
+}
+
+const char* publication_name(Publication p) { return p == Publication::kLock ? "lock" : "snapshot"; }
+
+nb::dict write_dict(const WriteReport& r) {
+  nb::dict d;
+  d["version"] = r.timing.version;
+  d["wait_seconds"] = r.timing.wait_seconds;
+  d["apply_seconds"] = r.timing.apply_seconds;
+  d["publish_seconds"] = r.timing.publish_seconds;
+  d["asked_ns"] = r.asked_ns;
+  d["visible_ns"] = r.visible_ns;
+  d["pinned_versions"] = r.pinned_versions;
+  d["customization"] = customization_dict(r.customization);
+  return d;
+}
+
+nb::dict load_dict(LoadRecords&& r) {
+  nb::dict d;
+  const std::size_t k = r.latency_ns.size();
+  d["start_ns"] = to_numpy(std::move(r.start_ns), {k});
+  d["latency_ns"] = to_numpy(std::move(r.latency_ns), {k});
+  d["version"] = to_numpy(std::move(r.version), {k});
+  d["answer"] = to_numpy(std::move(r.answer), {k});
+  d["pair"] = to_numpy(std::move(r.pair), {k});
+  d["thread"] = to_numpy(std::move(r.thread), {k});
+  return d;
+}
+
+nb::tuple route_tuple(TDService::Route&& r, bool arrive_by) {
+  const std::size_t k = r.arcs.size();
+  nb::object time = nb::none();
+  if (arrive_by ? r.time != kNoDeparture : r.time != kNever) time = nb::int_(r.time);
+  return nb::make_tuple(time, to_numpy(std::move(r.arcs), {k}), r.version, r.settled);
 }
 
 NB_MODULE(_core, m) {
@@ -582,6 +623,239 @@ NB_MODULE(_core, m) {
       .def_prop_ro("settled", &TDRouter::settled)
       .def_prop_ro("epochs", &TDRouter::epochs)
       .def_prop_ro("memory_bytes", &TDRouter::memory_bytes);
+
+  m.def("steady_ns", &steady_ns, "The steady clock the services time themselves with (ns).");
+
+  nb::class_<RoutingService>(m, "RoutingService",
+                             "Shortest paths from many threads while the metric changes: every "
+                             "answer comes from one published version, and says which.")
+      .def(
+          "__init__",
+          [](RoutingService* self, const Graph& g, Array1<std::uint32_t> order,
+             Array1<std::uint32_t> weights, const std::string& mode) {
+            std::vector<NodeId> o = to_vector(order);
+            std::vector<Weight> w = to_vector(weights);
+            const Publication p = publication(mode);
+            nb::gil_scoped_release release;
+            new (self) RoutingService(g, o, w, p);
+          },
+          "topology"_a, "order"_a, "weights"_a, "mode"_a = "snapshot")
+      .def(
+          "update",
+          [](RoutingService& svc, Array1<std::uint32_t> arcs, Array1<std::uint32_t> weights) {
+            std::vector<std::uint32_t> a = to_vector(arcs);
+            std::vector<Weight> w = to_vector(weights);
+            WriteReport r;
+            {
+              nb::gil_scoped_release release;
+              r = svc.update(a, w);
+            }
+            return write_dict(r);
+          },
+          "arcs"_a, "weights"_a, "Change some arcs' weights (2**32 - 1 closes one).")
+      .def(
+          "customize",
+          [](RoutingService& svc, Array1<std::uint32_t> weights) {
+            std::vector<Weight> w = to_vector(weights);
+            WriteReport r;
+            {
+              nb::gil_scoped_release release;
+              r = svc.customize(w);
+            }
+            return write_dict(r);
+          },
+          "weights"_a, "Replace every weight.")
+      .def(
+          "distance",
+          [](RoutingService& svc, NodeId s, NodeId t) {
+            check_node(s, svc.node_count());
+            check_node(t, svc.node_count());
+            Weight d;
+            std::uint64_t v;
+            {
+              nb::gil_scoped_release release;
+              v = svc.distance(s, t, &d);
+            }
+            return nb::make_tuple(as_signed(d), v);
+          },
+          "source"_a, "target"_a, "(distance or -1, version).")
+      .def(
+          "path",
+          [](RoutingService& svc, NodeId s, NodeId t) {
+            check_node(s, svc.node_count());
+            check_node(t, svc.node_count());
+            Weight d;
+            std::vector<NodeId> nodes;
+            std::uint64_t v;
+            {
+              nb::gil_scoped_release release;
+              v = svc.path(s, t, &d, &nodes);
+            }
+            const std::size_t k = nodes.size();
+            return nb::make_tuple(as_signed(d), to_numpy(std::move(nodes), {k}), v);
+          },
+          "source"_a, "target"_a, "(distance or -1, routing nodes, version).")
+      .def(
+          "distances",
+          [](RoutingService& svc, Array1<std::uint32_t> sources, Array1<std::uint32_t> targets,
+             unsigned threads) {
+            const std::size_t k = sources.shape(0);
+            if (targets.shape(0) != k) throw std::invalid_argument("sources and targets differ");
+            std::vector<NodeId> s = checked_ids(sources, svc.node_count());
+            std::vector<NodeId> t = checked_ids(targets, svc.node_count());
+            std::vector<Weight> raw(k);
+            std::uint64_t v;
+            {
+              nb::gil_scoped_release release;
+              v = svc.distances(s.data(), t.data(), k, raw.data(), threads);
+            }
+            std::vector<std::int64_t> out(k);
+            for (std::size_t i = 0; i < k; ++i) out[i] = as_signed(raw[i]);
+            return nb::make_tuple(to_numpy(std::move(out), {k}), v);
+          },
+          "sources"_a, "targets"_a, "threads"_a = 1, "(distances, version): one version for all.")
+      .def(
+          "table",
+          [](RoutingService& svc, Array1<std::uint32_t> sources, Array1<std::uint32_t> targets,
+             unsigned threads) {
+            std::vector<NodeId> s = checked_ids(sources, svc.node_count());
+            std::vector<NodeId> t = checked_ids(targets, svc.node_count());
+            std::vector<Weight> raw(s.size() * t.size());
+            std::uint64_t v;
+            {
+              nb::gil_scoped_release release;
+              v = svc.table(s.data(), s.size(), t.data(), t.size(), raw.data(), threads);
+            }
+            std::vector<std::int64_t> out(raw.size());
+            for (std::size_t i = 0; i < raw.size(); ++i) out[i] = as_signed(raw[i]);
+            return nb::make_tuple(to_numpy(std::move(out), {s.size(), t.size()}), v);
+          },
+          "sources"_a, "targets"_a, "threads"_a = 1, "(matrix, version): one version for all.")
+      .def(
+          "load",
+          [](RoutingService& svc, Array1<std::uint32_t> sources, Array1<std::uint32_t> targets,
+             unsigned readers, double seconds, std::uint64_t seed) {
+            const std::size_t k = sources.shape(0);
+            if (k == 0 || targets.shape(0) != k) throw std::invalid_argument("bad workload");
+            std::vector<NodeId> s = checked_ids(sources, svc.node_count());
+            std::vector<NodeId> t = checked_ids(targets, svc.node_count());
+            LoadRecords r;
+            {
+              nb::gil_scoped_release release;
+              r = svc.load(s.data(), t.data(), k, readers, seconds, seed);
+            }
+            return load_dict(std::move(r));
+          },
+          "sources"_a, "targets"_a, "readers"_a, "seconds"_a, "seed"_a = 1,
+          "Benchmark: `readers` threads query random pairs for `seconds`; per-query records.")
+      .def_prop_ro("version", &RoutingService::version)
+      .def_prop_ro("mode", [](const RoutingService& s) { return publication_name(s.mode()); })
+      .def_prop_ro("contexts", &RoutingService::contexts)
+      .def_prop_ro("node_count", &RoutingService::node_count)
+      .def_prop_ro("memory_bytes", &RoutingService::memory_bytes);
+
+  nb::class_<TDService>(m, "TDService",
+                        "Time-dependent leave-at and arrive-by routing from many threads while "
+                        "forecasts replace each other.")
+      .def(
+          "__init__",
+          [](TDService* self, const Graph& g, Array1<std::uint32_t> order, const std::string& mode) {
+            std::vector<NodeId> o = to_vector(order);
+            const Publication p = publication(mode);
+            nb::gil_scoped_release release;
+            new (self) TDService(g, o, p);
+          },
+          "topology"_a, "order"_a, "mode"_a = "snapshot")
+      .def(
+          "install",
+          [](TDService& svc, Array1<std::int64_t> starts, Array1<std::uint32_t> times,
+             Array1<std::uint8_t> closed) {
+            std::vector<Time> s = to_vector(starts);
+            std::vector<Weight> t = to_vector(times);
+            std::vector<std::uint8_t> c = to_vector(closed);
+            WriteReport r;
+            {
+              nb::gil_scoped_release release;
+              r = svc.install(std::move(s), std::move(t), std::move(c));
+            }
+            return write_dict(r);
+          },
+          "starts"_a, "times"_a, "closed"_a, "Publish a new forecast.")
+      .def(
+          "leave_at",
+          [](TDService& svc, NodeId s, NodeId t, Time depart, bool astar) {
+            check_node(s, svc.node_count());
+            check_node(t, svc.node_count());
+            TDService::Route r;
+            {
+              nb::gil_scoped_release release;
+              r = svc.leave_at(s, t, depart, astar);
+            }
+            return route_tuple(std::move(r), false);
+          },
+          "source"_a, "target"_a, "depart"_a, "astar"_a = true,
+          "(arrival or None, arcs, version, settled).")
+      .def(
+          "arrive_by",
+          [](TDService& svc, NodeId s, NodeId t, Time deadline, bool astar) {
+            check_node(s, svc.node_count());
+            check_node(t, svc.node_count());
+            TDService::Route r;
+            {
+              nb::gil_scoped_release release;
+              r = svc.arrive_by(s, t, deadline, astar);
+            }
+            return route_tuple(std::move(r), true);
+          },
+          "source"_a, "target"_a, "deadline"_a, "astar"_a = true,
+          "(latest departure or None, arcs, version, settled).")
+      .def(
+          "arrivals",
+          [](TDService& svc, Array1<std::uint32_t> sources, Array1<std::uint32_t> targets,
+             Array1<std::int64_t> departs, unsigned threads, bool astar) {
+            const std::size_t k = sources.shape(0);
+            if (targets.shape(0) != k || departs.shape(0) != k) {
+              throw std::invalid_argument("sources, targets and departs differ in length");
+            }
+            std::vector<NodeId> s = checked_ids(sources, svc.node_count());
+            std::vector<NodeId> t = checked_ids(targets, svc.node_count());
+            std::vector<Time> d = to_vector(departs), out(k);
+            std::uint64_t v;
+            {
+              nb::gil_scoped_release release;
+              v = svc.arrivals(s.data(), t.data(), d.data(), k, out.data(), threads, astar);
+            }
+            return nb::make_tuple(to_numpy(std::move(out), {k}), v);
+          },
+          "sources"_a, "targets"_a, "departs"_a, "threads"_a = 1, "astar"_a = true,
+          "(arrivals with -1 for none, version): one version for all.")
+      .def(
+          "load",
+          [](TDService& svc, Array1<std::uint32_t> sources, Array1<std::uint32_t> targets,
+             Array1<std::int64_t> departs, unsigned readers, double seconds, std::uint64_t seed,
+             bool astar) {
+            const std::size_t k = sources.shape(0);
+            if (k == 0 || targets.shape(0) != k || departs.shape(0) != k) {
+              throw std::invalid_argument("bad workload");
+            }
+            std::vector<NodeId> s = checked_ids(sources, svc.node_count());
+            std::vector<NodeId> t = checked_ids(targets, svc.node_count());
+            std::vector<Time> d = to_vector(departs);
+            LoadRecords r;
+            {
+              nb::gil_scoped_release release;
+              r = svc.load(s.data(), t.data(), d.data(), k, readers, seconds, seed, astar);
+            }
+            return load_dict(std::move(r));
+          },
+          "sources"_a, "targets"_a, "departs"_a, "readers"_a, "seconds"_a, "seed"_a = 1,
+          "astar"_a = true, "Benchmark: leave-at queries from `readers` threads for `seconds`.")
+      .def_prop_ro("version", &TDService::version)
+      .def_prop_ro("mode", [](const TDService& s) { return publication_name(s.mode()); })
+      .def_prop_ro("contexts", &TDService::contexts)
+      .def_prop_ro("node_count", &TDService::node_count)
+      .def_prop_ro("memory_bytes", &TDService::memory_bytes);
+
   nb::class_<BucketKNN> buckets(m, "BucketKNN");
   buckets.def(nb::init<const ContractionHierarchy&>(), "hierarchy"_a, nb::keep_alive<1, 2>())
       .def_prop_ro("scanned", &BucketKNN::scanned)

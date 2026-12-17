@@ -12,7 +12,7 @@ endif()
 set(DISPATCH_OPT_FLAGS -O3)
 
 add_library(dispatch_routing STATIC src/ch_build.cpp src/ch_io.cpp src/ch_query.cpp src/knn.cpp
-            src/cch.cpp src/nested_dissection.cpp src/td.cpp)
+            src/cch.cpp src/nested_dissection.cpp src/td.cpp src/service.cpp)
 target_include_directories(dispatch_routing PUBLIC src)
 # Nested dissection tries its four cut directions on separate threads.
 find_package(Threads REQUIRED)
@@ -24,12 +24,24 @@ set_target_properties(dispatch_routing PROPERTIES POSITION_INDEPENDENT_CODE ON)
 option(DISPATCH_NATIVE_CHECKS "Build the standalone check program" OFF)
 if(DISPATCH_NATIVE_CHECKS)
   add_executable(check_ch tests/check_ch.cpp src/ch_build.cpp src/ch_io.cpp src/ch_query.cpp src/knn.cpp
-                 src/cch.cpp src/nested_dissection.cpp src/td.cpp)
+                 src/cch.cpp src/nested_dissection.cpp src/td.cpp src/service.cpp)
   target_include_directories(check_ch PRIVATE src)
   target_link_libraries(check_ch PRIVATE Threads::Threads)
   target_compile_options(check_ch PRIVATE -O1 -g -Wall -Wextra -fsanitize=address,undefined
                                           -fno-omit-frame-pointer -fno-sanitize-recover=all)
   target_link_options(check_ch PRIVATE -fsanitize=address,undefined)
+endif()
+
+# Queries racing metric changes, under ThreadSanitizer (which cannot share a build with ASan).
+option(DISPATCH_NATIVE_TSAN "Build the concurrency check program under ThreadSanitizer" OFF)
+if(DISPATCH_NATIVE_TSAN)
+  add_executable(check_concurrency tests/check_concurrency.cpp src/ch_build.cpp src/ch_io.cpp
+                 src/ch_query.cpp src/cch.cpp src/nested_dissection.cpp src/td.cpp src/service.cpp)
+  target_include_directories(check_concurrency PRIVATE src)
+  target_link_libraries(check_concurrency PRIVATE Threads::Threads)
+  target_compile_options(check_concurrency PRIVATE -O1 -g -Wall -Wextra -fsanitize=thread
+                                                   -fno-omit-frame-pointer)
+  target_link_options(check_concurrency PRIVATE -fsanitize=thread)
 endif()
 
 if(SKBUILD OR DISPATCH_NATIVE_PYTHON)

@@ -12,7 +12,9 @@
 //   answer the Python field cache wants, at a fraction of a Dijkstra's cost.
 //
 // A query object owns its working memory (two distance arrays the size of the graph) and is
-// not thread-safe; use one per thread. The hierarchy itself is read-only and shareable.
+// not thread-safe; use one per thread. It only reads the hierarchy, which may therefore be
+// shared, but only while nothing changes it: a CustomizableCH rewrites its hierarchy in
+// place, so queries concurrent with customization need service.h.
 #pragma once
 
 #include <cstdint>
@@ -43,9 +45,13 @@ class CHQuery {
   // out[v] = distance(source, v) for every node v.
   void distances_from_all(NodeId source, Weight* out);
 
+  // Answer from now on against `ch`, another hierarchy (or another version of one) over a
+  // graph with as many nodes. The working memory is kept: it is sized by node count.
+  void rebind(const ContractionHierarchy& ch);
+
   // Nodes popped from a queue by the last call: the search-space size.
   std::uint64_t settled() const { return settled_; }
-  NodeId node_count() const { return ch_.node_count(); }
+  NodeId node_count() const { return node_count_; }
   std::size_t memory_bytes() const;
 
  private:
@@ -81,7 +87,7 @@ class CHQuery {
   Weight bidirectional(NodeId source, NodeId target, NodeId* meet);
   // Customizable hierarchies: the same searches as walks up the elimination tree. Every
   // node a walk visits is final when it is reached, so no queue is needed.
-  bool tree() const { return !ch_.elimination_parent.empty(); }
+  bool tree() const { return !ch_->elimination_parent.empty(); }
   Weight tree_bidirectional(NodeId s, NodeId t, NodeId* meet);
   void tree_walk(Search& s, NodeId from, const UpwardGraph& up);
   static void label(Search& s, NodeId x, Weight d, NodeId from) {
@@ -92,7 +98,10 @@ class CHQuery {
   NodeId middle_of(NodeId from, NodeId to) const;
   void unpack(NodeId from, NodeId to, std::vector<NodeId>& out);
 
-  const ContractionHierarchy& ch_;
+  // Never dereferenced except during a call: after rebind() the previous hierarchy may be
+  // gone (a service frees superseded versions), so nothing here may read it.
+  const ContractionHierarchy* ch_;
+  NodeId node_count_;
   Search fwd_, bwd_;
   std::vector<Weight> field_;
   std::vector<BucketEntry> buckets_;

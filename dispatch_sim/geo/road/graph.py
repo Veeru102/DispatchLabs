@@ -361,6 +361,11 @@ class RoadGraph:
             )
         return self._order
 
+    def dissection_order(self) -> np.ndarray:
+        """The routing graph's metric-independent nested-dissection order (cached on disk):
+        what any customizable hierarchy over it, the routing services' included, is built on."""
+        return self._nested_dissection()[0]
+
     def customizable_hierarchy(self, routing_weights: np.ndarray) -> Any:
         """A second customizable hierarchy over the routing graph, with the same order as
         the graph's own, customized to ``routing_weights`` and then left alone: for a metric
