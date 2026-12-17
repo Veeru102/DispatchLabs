@@ -30,6 +30,7 @@ import { STRATEGY_LABELS, count, decimal, duration, km, millis, percent } from '
 import { stateAt, type ReplayState } from '../replay/state'
 import { buildTimeline, type Timeline } from '../replay/timeline'
 import { usePlayback } from '../replay/usePlayback'
+import { CompareVerdict, type DiffRow, type Focus } from './CompareVerdict'
 
 interface Props {
   cities: CityPreset[]
@@ -44,13 +45,7 @@ interface Camera {
   zoom: number
 }
 
-export function CompareMode({
-  cities,
-  loads,
-  strategies,
-  request,
-  onRequestChange,
-}: Props): React.JSX.Element {
+export function CompareMode({ cities, loads, strategies, request, onRequestChange }: Props): React.JSX.Element {
   const [pair, setPair] = useState<{ a: StrategyName; b: StrategyName }>({
     a: 'naive',
     b: 'h3_greedy',
@@ -60,26 +55,14 @@ export function CompareMode({
   const [error, setError] = useState<string | null>(null)
   const [camera, setCamera] = useState<Camera | null>(null)
 
-  const timelineA = useMemo(
-    () => (comparison ? buildTimeline(comparison.a) : null),
-    [comparison],
-  )
-  const timelineB = useMemo(
-    () => (comparison ? buildTimeline(comparison.b) : null),
-    [comparison],
-  )
+  const timelineA = useMemo(() => (comparison ? buildTimeline(comparison.a) : null), [comparison])
+  const timelineB = useMemo(() => (comparison ? buildTimeline(comparison.b) : null), [comparison])
   // One clock drives both sides: the whole point is to watch the same instant twice.
   const horizon = timelineA?.horizon ?? 0
   const playback = usePlayback(horizon)
 
-  const stateA = useMemo(
-    () => (timelineA ? stateAt(timelineA, playback.time) : null),
-    [timelineA, playback.time],
-  )
-  const stateB = useMemo(
-    () => (timelineB ? stateAt(timelineB, playback.time) : null),
-    [timelineB, playback.time],
-  )
+  const stateA = useMemo(() => (timelineA ? stateAt(timelineA, playback.time) : null), [timelineA, playback.time])
+  const stateB = useMemo(() => (timelineB ? stateAt(timelineB, playback.time) : null), [timelineB, playback.time])
 
   const run = useCallback(async () => {
     if (pair.a === pair.b) {
@@ -158,12 +141,27 @@ export function CompareMode({
         />
         {error && <div className="error">{error}</div>}
 
-        {comparison && <DifferenceTable comparison={comparison} />}
+        {comparison && (
+          <p className="hint compute-note">
+            Compute time {millis(comparison.a.compute.wall_seconds)} vs {millis(comparison.b.compute.wall_seconds)}.{' '}
+            <em>Wall-clock, machine-dependent — not part of the deterministic run output.</em>
+          </p>
+        )}
       </aside>
 
       <main className="stage">
         {comparison && stateA && stateB && timelineA && timelineB ? (
           <>
+            <CompareVerdict
+              comparison={comparison}
+              rows={buildRows(comparison.a, comparison.b)}
+              focus={focusOf(pair, comparison)}
+              identical={sameDecisions(comparison.a, comparison.b)}
+              timelineA={timelineA}
+              timelineB={timelineB}
+              time={playback.time}
+              onSeek={playback.seek}
+            />
             <div className="compare-grid">
               <ComparePane
                 bundle={comparison.a}
@@ -201,23 +199,28 @@ export function CompareMode({
 }
 
 /** The three documented claims, each with the load it is claimed under. */
-const SUGGESTED: Array<{ a: StrategyName; b: StrategyName; load: string; lookFor: string }> = [
+const SUGGESTED: Array<{ a: StrategyName; b: StrategyName; load: string; focus: Focus; lookFor: string }> = [
   {
     a: 'naive',
     b: 'h3_greedy',
     load: 'loaded',
-    lookFor: 'Identical assignments — the index changes how the nearest dasher is found, never which one. Look for "Assignments: identical" and the candidates-scanned row.',
+    focus: 'candidates',
+    lookFor:
+      'Identical assignments — the index changes how the nearest dasher is found, never which one. Look for "Assignments: identical" and the candidates-scanned row.',
   },
   {
     a: 'h3_greedy',
     b: 'hungarian_batch',
     load: 'loaded',
-    lookFor: 'Optimal assignment cuts deadhead per order at capacity. Switch to the Light preset to see the benefit vanish.',
+    focus: 'deadhead',
+    lookFor:
+      'Optimal assignment cuts deadhead per order at capacity. Switch to the Light preset to see the benefit vanish.',
   },
   {
     a: 'hungarian_batch',
     b: 'batched',
     load: 'loaded',
+    focus: 'trips',
     lookFor: 'Batching lowers trips per order and p95 assignment wait, for a little more distance per trip.',
   },
 ]
@@ -303,161 +306,92 @@ function ComparePane({
   )
 }
 
-/** Final differences, computed from the two runs' own summaries. */
-function DifferenceTable({ comparison }: { comparison: ComparisonBundle }): React.JSX.Element {
-  const { a, b } = comparison
-  const rows = buildRows(a, b)
-
-  return (
-    <div className="panel">
-      <h2>Final difference</h2>
-      <p className="hint">
-        {STRATEGY_LABELS[b.strategy ?? ''] ?? b.strategy} relative to{' '}
-        {STRATEGY_LABELS[a.strategy ?? ''] ?? a.strategy}, from each run&apos;s summary.
-      </p>
-      <table className="diff-table">
-        <thead>
-          <tr>
-            <th>Metric</th>
-            <th>A</th>
-            <th>B</th>
-            <th>Change</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.label}>
-              <td title={row.hint}>{row.label}</td>
-              <td>{row.a}</td>
-              <td>{row.b}</td>
-              <td className={row.tone}>{row.change}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="hint">
-        Compute time {millis(a.compute.wall_seconds)} vs {millis(b.compute.wall_seconds)}.
-        <em>Wall-clock, machine-dependent — not part of the deterministic run output.</em>
-      </p>
-    </div>
-  )
+/** The metric that tells this pair apart: the documented one for a suggested pair, else the
+ * lower-is-better figure that moved most. */
+function focusOf(pair: { a: StrategyName; b: StrategyName }, comparison: ComparisonBundle): Focus {
+  const known = SUGGESTED.find((c) => c.a === pair.a && c.b === pair.b)
+  if (known && comparison.a.strategy === pair.a && comparison.b.strategy === pair.b) return known.focus
+  if (sameDecisions(comparison.a, comparison.b)) return 'candidates'
+  const rows = buildRows(comparison.a, comparison.b)
+  const moved = (k: string) => {
+    const r = rows.find((x) => x.key === k)
+    return r && r.a ? Math.abs((r.b - r.a) / r.a) : 0
+  }
+  return moved('trips') > moved('deadhead') ? 'trips' : 'deadhead'
 }
 
-interface DiffRow {
-  label: string
-  a: string
-  b: string
-  change: string
-  tone: string
-  hint?: string
+/** Identical assignments are the whole claim behind the H3 index: same decisions, cheaper to
+ * reach. */
+function sameDecisions(a: RunBundle, b: RunBundle): boolean {
+  return a.orders.length === b.orders.length && a.orders.every((order, i) => order.dasher_id === b.orders[i]?.dasher_id)
 }
 
+/** Final figures, computed from the two runs' own summaries. */
 function buildRows(a: RunBundle, b: RunBundle): DiffRow[] {
-  const rows: DiffRow[] = []
   const ma = a.stats.metrics ?? {}
   const mb = b.stats.metrics ?? {}
-
   const assignedA = Math.max(a.summary?.total_assigned ?? 0, 1)
   const assignedB = Math.max(b.summary?.total_assigned ?? 0, 1)
-
-  rows.push(
-    row(
-      'Deadhead / order',
-      (ma['total_deadhead'] ?? 0) / assignedA,
-      (mb['total_deadhead'] ?? 0) / assignedB,
-      km,
-      'lower',
-      'What the assignment strategies actually minimise',
-    ),
-  )
-  rows.push(
-    row(
-      'Trips / order',
-      (ma['total_trips'] ?? 0) / assignedA,
-      (mb['total_trips'] ?? 0) / assignedB,
-      (v) => decimal(v, 3),
-      'lower',
-      'What batching reduces',
-    ),
-  )
-  rows.push(
-    row(
-      'Distance / delivered order',
-      ma['distance_per_completed_order'] ?? 0,
-      mb['distance_per_completed_order'] ?? 0,
-      km,
-      'lower',
-      'Counts only trips that finished, so the horizon does not penalise longer trips',
-    ),
-  )
-  rows.push(
-    row(
-      'p95 assign wait',
-      a.summary?.p95_assignment_latency ?? 0,
-      b.summary?.p95_assignment_latency ?? 0,
-      duration,
-      'lower',
-    ),
-  )
-  rows.push(
-    row(
-      'Candidates scanned',
-      a.stats.candidates_scanned ?? 0,
-      b.stats.candidates_scanned ?? 0,
-      count,
-      'lower',
-      'Lookup cost — a count, so it is deterministic rather than a flaky timing',
-    ),
-  )
-  rows.push(
-    row('Delivered', ma['total_delivered'] ?? 0, mb['total_delivered'] ?? 0, count, 'higher'),
-  )
-  rows.push(
-    row(
-      'Utilization',
-      a.summary?.avg_dasher_utilization ?? 0,
-      b.summary?.avg_dasher_utilization ?? 0,
-      (v) => percent(v),
-      'neutral',
-    ),
-  )
-
-  // Identical assignments are the whole claim behind the H3 index: same decisions, cheaper
-  // to reach. Worth saying outright when it holds.
-  const sameDecisions =
-    a.orders.length === b.orders.length &&
-    a.orders.every((order, i) => order.dasher_id === b.orders[i]?.dasher_id)
-  if (sameDecisions) {
-    rows.push({
-      label: 'Assignments',
-      a: '—',
-      b: '—',
-      change: 'identical',
-      tone: 'diff-good',
-      hint: 'Every order went to the same dasher in both runs',
-    })
-  }
-  return rows
-}
-
-function row(
-  label: string,
-  valueA: number,
-  valueB: number,
-  format: (value: number) => string,
-  better: 'lower' | 'higher' | 'neutral',
-  hint?: string,
-): DiffRow {
-  const change = valueA === 0 ? 0 : ((valueB - valueA) / valueA) * 100
-  const improved = better === 'lower' ? change < 0 : change > 0
-  const tone =
-    better === 'neutral' || Math.abs(change) < 0.05 ? '' : improved ? 'diff-good' : 'diff-bad'
-  return {
-    label,
-    a: format(valueA),
-    b: format(valueB),
-    change: valueA === 0 ? '—' : `${change > 0 ? '+' : ''}${change.toFixed(1)}%`,
-    tone,
-    hint,
-  }
+  return [
+    {
+      key: 'deadhead',
+      label: 'Empty km per order',
+      a: (ma['total_deadhead'] ?? 0) / assignedA,
+      b: (mb['total_deadhead'] ?? 0) / assignedB,
+      text: km,
+      better: 'lower',
+      hint: 'Deadhead: dasher to first pickup, what the assignment strategies minimise',
+    },
+    {
+      key: 'trips',
+      label: 'Trips per order',
+      a: (ma['total_trips'] ?? 0) / assignedA,
+      b: (mb['total_trips'] ?? 0) / assignedB,
+      text: (v) => decimal(v, 3),
+      better: 'lower',
+      hint: 'What batching reduces',
+    },
+    {
+      key: 'p95wait',
+      label: 'p95 wait for a dasher',
+      a: a.summary?.p95_assignment_latency ?? 0,
+      b: b.summary?.p95_assignment_latency ?? 0,
+      text: duration,
+      better: 'lower',
+    },
+    {
+      key: 'distance',
+      label: 'km per delivered order',
+      a: ma['distance_per_completed_order'] ?? 0,
+      b: mb['distance_per_completed_order'] ?? 0,
+      text: km,
+      better: 'lower',
+      hint: 'Counts only trips that finished, so the horizon does not penalise longer trips',
+    },
+    {
+      key: 'candidates',
+      label: 'Dashers scanned',
+      a: a.stats.candidates_scanned ?? 0,
+      b: b.stats.candidates_scanned ?? 0,
+      text: count,
+      better: 'lower',
+      hint: 'Lookup cost: a count, so it is deterministic rather than a flaky timing',
+    },
+    {
+      key: 'delivered',
+      label: 'Delivered',
+      a: ma['total_delivered'] ?? 0,
+      b: mb['total_delivered'] ?? 0,
+      text: count,
+      better: 'higher',
+    },
+    {
+      key: 'utilization',
+      label: 'Utilization',
+      a: a.summary?.avg_dasher_utilization ?? 0,
+      b: b.summary?.avg_dasher_utilization ?? 0,
+      text: (v) => percent(v),
+      better: 'neutral',
+    },
+  ]
 }
