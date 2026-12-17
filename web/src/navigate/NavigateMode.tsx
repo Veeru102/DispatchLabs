@@ -183,20 +183,23 @@ export function NavigateMode(): React.JSX.Element {
     })
   }, [city, source, target, kind, at, closureGen, paceTrip])
 
-  // Trip time by departure, whenever where or the closures change.
+  // Trip time by departure, once the trip for these ends is in: fetched after it, not
+  // alongside, so the profile's threads do not inflate the trip's own search times.
+  const tripEnds = trip ? `${trip.source}-${trip.target}-${trip.forecast.version}` : null
   useEffect(() => {
-    if (!city || !source || !target || source.junction === target.junction) {
+    if (!city || !tripEnds) {
       setProfile(null)
       return
     }
+    const [s, t] = tripEnds.split('-').map(Number)
     paceProfile(async () => {
       try {
-        setProfile(await playgroundApi.profile(city, source.junction, target.junction))
+        setProfile(await playgroundApi.profile(city, s!, t!))
       } catch {
         setProfile(null)
       }
     })
-  }, [city, source, target, closureGen, paceProfile])
+  }, [city, tripEnds, paceProfile])
 
   // After a closure, say what it did to the time-aware route once the new trip is in.
   useEffect(() => {
