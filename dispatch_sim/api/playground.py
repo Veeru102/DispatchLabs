@@ -39,7 +39,7 @@ import numpy as np
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from dispatch_sim.geo.road import RoadGraph, native
+from dispatch_sim.geo.road import RoadGraph, native, turns
 from dispatch_sim.geo.road.graph import CLOSED, DATA_DIR, UnreachableError
 from dispatch_sim.geo.road.service import RouteService
 from dispatch_sim.models import Location
@@ -62,6 +62,7 @@ PROFILE_STEP_S = 600.0
 PROFILE_THREADS = 4
 #: Recent writes reported with every answer, newest last.
 HISTORY = 12
+MAX_GROWTH = 120  # most further arcs a closure may take in to keep every junction reachable
 NAMES = {"chicago_metro": "Chicago metro", "madison": "Madison, Wisconsin"}
 
 
@@ -218,13 +219,11 @@ class Playground:
             closed = self.closed.copy()
             closed[reopen] = False
             closed[close] = True
+            if len(close):
+                closed = self._whole_road(closed)
             changed = np.flatnonzero(closed != self.closed)
             if not len(changed):
                 return
-            if closed[changed].any() and not strongly_connected_without(
-                self.graph, np.flatnonzero(closed)
-            ):
-                raise HTTPException(409, "closing that road would cut some junctions off")
             self.closed = closed
             count = int(closed.sum())
             shut = closed[changed]
@@ -243,6 +242,37 @@ class Playground:
                 publication = _publication(f"{len(changed)} arcs {verb}", report)
                 self._published(name, publication, "closure" if name == "live" else None)
             self._install_forecast(f"{count} arcs closed")
+
+    def _whole_road(self, closed: np.ndarray) -> np.ndarray:
+        """``closed`` (a mask) grown to whole roads, so no junction is left cut off.
+
+        Closing one arc of a highway strands the stretch of it behind, back to the last exit,
+        and the ramps that only feed it: those are closed too, as a real closure would be,
+        until every junction still open can reach every other. A closure that would need more than
+        ``MAX_GROWTH`` further arcs is refused (409)."""
+        graph = self.graph
+        offsets, tails, heads = graph.arc_offsets(), graph.arc_tails(), graph.arc_heads()
+        routing = graph.routing
+        arrival = routing.origin < 0  # arrival arcs stand for no road and never close
+        closed = closed.copy()
+        start = int(closed.sum())
+        while True:
+            lost = turns.stranded(routing, arrival | ~closed[np.maximum(routing.origin, 0)])
+            # A junction with every road at it closed is on the closure itself: unreachable
+            # while it lasts, as a closed road's junctions are. Any other is cut off.
+            touched = np.bincount(tails[~closed], minlength=len(graph))
+            touched += np.bincount(heads[~closed], minlength=len(graph))
+            lost = lost[touched[lost] > 0]
+            if not len(lost):
+                return closed
+            out = np.concatenate([np.arange(offsets[j], offsets[j + 1]) for j in lost])
+            into = np.flatnonzero(np.isin(heads, lost))
+            touching = np.union1d(out, into).astype(np.int64)
+            touching = np.union1d(touching, reverse_arcs(graph, touching))
+            fresh = touching[~closed[touching]]
+            if not len(fresh) or int(closed.sum()) + len(fresh) - start > MAX_GROWTH:
+                raise HTTPException(409, "closing that road would cut off part of the map")
+            closed[fresh] = True
 
     # -- reads -------------------------------------------------------------------------------
 
@@ -473,8 +503,8 @@ class Playground:
             {
                 "id": "rush",
                 "label": "Rush hour",
-                "detail": f"Leave at 17:30: live traffic routes you {best['saved'] / 60:.1f} min "
-                "slower",
+                "detail": f"Leave at 17:30: routing on current traffic arrives "
+                f"{best['saved'] / 60:.1f} min later",
                 "source": best["pair"][0],
                 "target": best["pair"][1],
                 "depart_s": depart,
@@ -490,7 +520,7 @@ class Playground:
         if late:
             worst = max(late)
             detail = (
-                f"Leave when live traffic says ({_hhmm(worst[1])}) and arrive "
+                f"Leave when current traffic says ({_hhmm(worst[1])}) and arrive "
                 f"{worst[0] / 60:.1f} min late"
                 if worst[0] > 30
                 else "The latest departure that still makes it"

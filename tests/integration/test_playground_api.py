@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 
 from dispatch_sim.api import playground
 from dispatch_sim.api.app import app
-from dispatch_sim.geo.road import RoadGraph, native
+from dispatch_sim.geo.road import RoadGraph, native, turns
 from dispatch_sim.geo.road.graph import CLOSED
 from dispatch_sim.traffic.schedule import reverse_arcs
 
@@ -225,13 +225,41 @@ def test_a_route_from_traffic_published_meanwhile_is_asked_again(
     assert trip["live"]["seconds"] != pytest.approx(_static_cost(reference, 29, none, s, t))
 
 
-def test_a_closure_that_would_strand_a_junction_is_refused(
-    client: TestClient, reference: RoadGraph
+def _cut_off(graph: RoadGraph, closed: np.ndarray) -> np.ndarray:
+    """Junctions with a road still open that some route can no longer start or end at."""
+    routing = graph.routing
+    open_arcs = (routing.origin < 0) | ~np.isin(routing.origin, closed)
+    lost = turns.stranded(routing, open_arcs)
+    shut = np.isin(np.arange(len(graph.arc_heads())), closed)
+    tails, heads = graph.arc_tails(), graph.arc_heads()
+    has_open = np.zeros(len(graph), dtype=bool)
+    has_open[tails[~shut]] = True
+    has_open[heads[~shut]] = True
+    out: np.ndarray = lost[has_open[lost]]
+    return out
+
+
+def test_a_closure_takes_in_the_road_it_would_cut_off(
+    client: TestClient, reference: RoadGraph, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    out_degree = np.diff(reference.arc_offsets())
-    dead_end = int(np.flatnonzero(out_degree == 1)[0])
-    arc = int(reference.arc_offsets()[dead_end])
-    reply = client.post(f"{CITY}/closures", json={"close": [arc]})
+    """Closing one arc of a one-way chain strands the chain behind it: the closure grows to
+    the whole chain, so every junction still open can reach every other."""
+    offsets = reference.arc_offsets()
+    chains = [
+        int(offsets[j])
+        for j in np.flatnonzero(np.diff(offsets) == 1)[:200].tolist()
+        if len(_cut_off(reference, np.array([offsets[j]])))
+    ]
+    assert chains
+    reply = client.post(f"{CITY}/closures", json={"close": chains[:1]})
+    assert reply.status_code == 200, reply.text
+    closed = np.array([a for road in reply.json()["closures"] for a in road["arcs"]])
+    assert chains[0] in closed and len(closed) > 1
+    assert not len(_cut_off(reference, closed))
+    assert client.delete(f"{CITY}/closures").json()["closures"] == []
+
+    monkeypatch.setattr(playground, "MAX_GROWTH", 0)
+    reply = client.post(f"{CITY}/closures", json={"close": chains[:1]})
     assert reply.status_code == 409
     assert client.get(CITY).json()["closures"] == []
     assert client.post(f"{CITY}/closures", json={"close": [10**9]}).status_code == 422
