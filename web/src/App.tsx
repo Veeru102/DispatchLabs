@@ -1,5 +1,5 @@
 /**
- * Application shell: four views over one simulation engine.
+ * Application shell: the route planner, and four views over the dispatch simulation.
  *
  * State lives here because it is genuinely shared — the scenario the user has configured
  * carries between Simulate and Compare, and a run opened from history lands in Simulate.
@@ -13,11 +13,13 @@ import type { CityPreset, LoadPreset, RunBundle, SimulationRequest, StrategyInfo
 import { BenchmarksMode } from './modes/BenchmarksMode'
 import { CompareMode } from './modes/CompareMode'
 import { HistoryMode } from './modes/HistoryMode'
+import { NavigateMode } from './navigate/NavigateMode'
 import { SimulateMode } from './modes/SimulateMode'
 
-type Mode = 'simulate' | 'compare' | 'benchmarks' | 'history'
+type Mode = 'navigate' | 'simulate' | 'compare' | 'benchmarks' | 'history'
 
 const MODES: Array<{ id: Mode; label: string }> = [
+  { id: 'navigate', label: 'Navigate' },
   { id: 'simulate', label: 'Simulate' },
   { id: 'compare', label: 'Compare' },
   { id: 'benchmarks', label: 'Benchmarks' },
@@ -51,7 +53,7 @@ const DEFAULT_REQUEST: SimulationRequest = {
 }
 
 export function App(): React.JSX.Element {
-  const [mode, setMode] = useState<Mode>('simulate')
+  const [mode, setMode] = useState<Mode>('navigate')
   const [cities, setCities] = useState<CityPreset[]>([])
   const [loads, setLoads] = useState<LoadPreset[]>([])
   const [strategies, setStrategies] = useState<StrategyInfo[]>([])
@@ -113,7 +115,7 @@ export function App(): React.JSX.Element {
       <header className="topbar">
         <div className="brand">
           <strong>dispatch-lab</strong>
-          <span>dispatch simulation &amp; analysis</span>
+          <span>routing engine &amp; dispatch simulation</span>
         </div>
         <nav className="modes">
           {MODES.map((entry) => (
@@ -127,11 +129,14 @@ export function App(): React.JSX.Element {
             </button>
           ))}
         </nav>
+        {mode !== 'navigate' && (
         <span className="travel-note" title={bundle?.travel_model.note ?? TRAVEL_HINTS[request.travel_model ?? 'haversine']}>
           {TRAVEL_LABELS[bundle?.travel_model.kind ?? request.travel_model ?? 'haversine']}
         </span>
+        )}
       </header>
 
+      {mode === 'navigate' && <NavigateMode />}
       {mode === 'simulate' && (
         <SimulateMode
           cities={cities}
