@@ -106,7 +106,7 @@ export function ScenarioForm({
       )}
       {showStrategy && strategy && <p className="hint">{strategy.description}</p>}
 
-      <label className="field">
+      <label className="field" title={TRAVEL_NOTES[value.travel_model ?? 'haversine']}>
         <span>Travel</span>
         <select
           value={value.travel_model ?? 'haversine'}
@@ -123,13 +123,8 @@ export function ScenarioForm({
           </option>
         </select>
       </label>
-      <p className="hint">
-        {value.travel_model === 'road'
-          ? 'Shortest paths over the OpenStreetMap road network. One-way streets are honoured; routes on the map are the ones driven.'
-          : 'Great-circle distance at a constant speed. Dashers and orders are placed uniformly in the city box.'}
-      </p>
 
-      <label className="field">
+      <label className="field" title={DEMAND_NOTES[value.demand ?? 'uniform']}>
         <span>Demand</span>
         <select
           value={value.demand ?? 'uniform'}
@@ -139,12 +134,9 @@ export function ScenarioForm({
           <option value="clustered">Clustered hotspots</option>
         </select>
       </label>
-      <p className="hint">
-        {value.demand === 'clustered'
-          ? 'Pickups around a few tight hotspots, dropoffs around broader clusters, both seeded. Dashers still spawn uniformly.'
-          : 'Every point in the city equally likely — the baseline every benchmark figure was measured on.'}
-      </p>
-
+      <div className="field">
+        <span>Load</span>
+      </div>
       <div className="preset-row">
         {loads.map((load) => (
           <button
@@ -169,10 +161,9 @@ export function ScenarioForm({
           </span>
         )}
       </div>
-      <p className="hint">
-        {activeLoad
-          ? `${activeLoad.num_dashers} dashers, ${activeLoad.arrival_rate_per_min} orders/min — ${activeLoad.description}`
-          : `${value.num_dashers} dashers, ${value.arrival_rate_per_min} orders/min.`}
+      <p className="hint" title={activeLoad?.description}>
+        {value.num_dashers} dashers · {value.arrival_rate_per_min} orders/min
+        {activeLoad && <em>{activeLoad.description}</em>}
       </p>
 
       <details className="advanced">
@@ -292,4 +283,14 @@ function NumberField({ label, value, limits, onChange }: NumberFieldProps): Reac
       </div>
     </label>
   )
+}
+
+const TRAVEL_NOTES: Record<string, string> = {
+  haversine: 'Great-circle distance at a constant speed. Dashers and orders are placed uniformly in the city box.',
+  road: 'Shortest paths over the OpenStreetMap road network. One-way streets are honoured; routes on the map are the ones driven.',
+}
+
+const DEMAND_NOTES: Record<string, string> = {
+  uniform: 'Every point in the city equally likely: the baseline every benchmark figure was measured on.',
+  clustered: 'Pickups around a few tight hotspots, dropoffs around broader clusters, both seeded. Dashers still spawn uniformly.',
 }

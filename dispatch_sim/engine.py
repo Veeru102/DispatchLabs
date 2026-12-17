@@ -21,10 +21,12 @@ module may consult wall-clock time, hash-ordered containers, or unseeded randomn
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
 
 from dispatch_sim.batching import BatchWindow
 from dispatch_sim.clock import (
@@ -32,6 +34,7 @@ from dispatch_sim.clock import (
     BatchWindowClosed,
     DasherDispatched,
     DasherIdle,
+    DasherRerouted,
     DeliveryCompleted,
     Event,
     EventKind,
@@ -39,14 +42,17 @@ from dispatch_sim.clock import (
     OrderArrived,
     SimulationClock,
     SimulationEnded,
+    TrafficChanged,
 )
 from dispatch_sim.config import ScenarioConfig
 from dispatch_sim.dashers import DasherPool, spawn_dashers
-from dispatch_sim.demand import ClusteredWorld, apply_demand
+from dispatch_sim.demand import ClusteredWorld, LocalDeliveryWorld, apply_demand
 from dispatch_sim.generator import OrderGenerator
 from dispatch_sim.geo import GeoIndex
 from dispatch_sim.geo.h3_index import H3GeoIndex
+from dispatch_sim.geo.nearest import NearestDasherIndex, build_geo_index
 from dispatch_sim.geo.polyline import encode as encode_polyline
+from dispatch_sim.geo.polyline import encode_arrays
 from dispatch_sim.matching import MatchingStrategy, build_strategy
 from dispatch_sim.metrics.collector import MetricsCollector
 from dispatch_sim.models import (
@@ -60,8 +66,17 @@ from dispatch_sim.models import (
     solo_route,
 )
 from dispatch_sim.rng import RandomStreams
-from dispatch_sim.travel import HaversineTravelModel, TravelModel, build_travel_model
+from dispatch_sim.travel import (
+    HaversineTravelModel,
+    TrafficTravelModel,
+    TravelModel,
+    build_travel_model,
+)
 from dispatch_sim.world import World, build_world
+
+if TYPE_CHECKING:
+    from dispatch_sim.geo.road import RoadGraph
+    from dispatch_sim.traffic import TrafficSchedule
 
 EventObserver = Callable[[Event, "SimulationEngine"], None]
 
@@ -156,6 +171,28 @@ class RunResult:
 
 
 @dataclass(slots=True)
+class _Trip:
+    """A trip under traffic, driven one leg at a time (see ``_start_trip``)."""
+
+    stops: tuple[RouteStop, ...]
+    #: The junction the dasher is at, or will be at when its next event fires.
+    node: int
+    pickups_left: int
+    dropoffs_left: int
+    next_stop: int = 0
+    #: Metres driven on finished legs.
+    driven: float = 0.0
+    # The leg in progress.
+    leg_started_at: float = 0.0
+    leg_origin: int = 0
+    predicted: float = 0.0
+    leg_metres: float = 0.0
+    leg_arcs: list[np.ndarray] = field(default_factory=list)
+    #: The road the dasher reached ``node`` along when a closure stopped it mid-leg.
+    arrived_by: int | None = None
+
+
+@dataclass(slots=True)
 class _RunState:
     events_processed: int = 0
     stopped: bool = False
@@ -211,6 +248,12 @@ class SimulationEngine:
         #: realised demand layout; every draw already happened in the pool and generator.
         self.world = world
         self.metrics = MetricsCollector(num_dashers=len(pool))
+        #: The travel model, when travel times change during the run. Its trips are driven
+        #: leg by leg instead of being laid out in full at dispatch.
+        self._traffic = self.travel if isinstance(self.travel, TrafficTravelModel) else None
+        self._trips: dict[str, _Trip] = {}
+        if self._traffic is not None:
+            self.metrics.enable_traffic(self._traffic.schedule.describe(), self._traffic.planning)
         # Captured before anything runs: dashers move, and their records will hold final
         # positions by the time the run ends. Replay needs the starting ones.
         self._initial_dashers: list[dict[str, Any]] = [d.to_record() for d in pool]
@@ -244,6 +287,8 @@ class SimulationEngine:
             EventKind.DASHER_IDLE: self._on_dasher_idle,
             EventKind.BATCH_WINDOW_CLOSED: self._on_batch_window_closed,
             EventKind.SIMULATION_ENDED: self._on_simulation_ended,
+            EventKind.TRAFFIC_CHANGED: self._on_traffic_changed,
+            EventKind.DASHER_REROUTED: self._on_dasher_rerouted,
         }
 
     def _record_leg_geometry(
@@ -292,6 +337,16 @@ class SimulationEngine:
         # world sampling from one graph while the model routes on another would place
         # entities at coordinates the router has never heard of.
         graph_kwargs: dict[str, Any] = {}
+        streams = RandomStreams(config.seed)
+        if config.travel_model == "traffic" and kwargs.get("travel") is None:
+            from dispatch_sim.geo.road import RoadGraph
+
+            assert config.city is not None
+            given = kwargs.get("road_graph")
+            # Traffic changes the graph's weights, so it needs a time-metric graph of its own;
+            # the world shares it (same junctions, so the same placements as a road run).
+            if given is None or given.metric != "time" or not given.customizable:
+                kwargs["road_graph"] = RoadGraph.for_city(config.city, metric="time")
         if "road" in (config.travel_model, config.world) and kwargs.get("road_graph") is None:
             from dispatch_sim.geo.road import RoadGraph
 
@@ -306,17 +361,29 @@ class SimulationEngine:
         if travel is None:
             # An explicit dasher_speed_ms overrides the config, so callers that only want
             # to change the speed do not have to build a model to do it.
+            model_kwargs: dict[str, Any] = {}
+            if config.travel_model == "road":
+                model_kwargs = graph_kwargs
+            elif config.travel_model == "traffic":
+                graph = graph_kwargs["graph"]
+                schedule, profile = _traffic_schedule(config, graph, streams)
+                model_kwargs = {
+                    "graph": graph,
+                    "schedule": schedule,
+                    "profile": profile,
+                    "planning": config.traffic_settings.planning,
+                    "blend_s": config.traffic_settings.blend_minutes * 60.0,
+                }
             travel = build_travel_model(
                 config.travel_model,
                 speed_ms=kwargs.get("dasher_speed_ms", config.dasher_speed_ms),
-                **(graph_kwargs if config.travel_model == "road" else {}),
+                **model_kwargs,
             )
             kwargs["travel"] = travel
         # Left alone when the caller named both: the constructor raises on a conflict
         # rather than quietly picking one.
         kwargs.setdefault("dasher_speed_ms", travel.speed_ms)
         kwargs.setdefault("strategy", build_strategy(config.strategy, travel=travel))
-        streams = RandomStreams(config.seed)
         # One world for the whole scenario: dashers and orders must be placed by the same
         # rules, or a road-backed run would have its fleet in the lake and its orders on
         # the street.
@@ -341,9 +408,7 @@ class SimulationEngine:
         )
         strategy = kwargs.get("strategy")
         if strategy is not None and strategy.requires_geo and kwargs.get("geo") is None:
-            kwargs["geo"] = H3GeoIndex.for_scenario(
-                config.area_bounds, config.num_dashers, travel=travel
-            )
+            kwargs["geo"] = build_geo_index(config, travel)
         if strategy is not None and strategy.batch_mode:
             kwargs.setdefault("batch_window_seconds", config.batch_window_seconds)
         return cls(
@@ -462,6 +527,17 @@ class SimulationEngine:
         # instance across runs still gets identical, comparable output.
         if self.strategy is not None:
             self.strategy.reset_stats()
+        if self._traffic is not None:
+            # Queued first, so a change of traffic at time t is in force before anything
+            # else that happens at t (the queue breaks ties by insertion order).
+            if self._traffic.epoch != 0:
+                self._traffic.apply_epoch(0)
+            schedule = self._traffic.schedule
+            for epoch in range(1, schedule.epochs):
+                at = float(schedule.starts[epoch])
+                if self.horizon is not None and at >= self.horizon:
+                    break
+                self.schedule(TrafficChanged(time=at, epoch=epoch))
         if self.generator is not None:
             self._schedule_next_generated()
 
@@ -523,16 +599,9 @@ class SimulationEngine:
                     # metrics["shared_trips"].
                     batching["pairs_proposed"] = pairs
                 stats["batching"] = batching
-            if isinstance(self.geo, H3GeoIndex):
-                stats["geo"] = {
-                    "kind": "h3",
-                    "resolution": self.geo.resolution,
-                    "max_ring": self.geo.max_ring,
-                    "indexed_at_end": len(self.geo),
-                    "occupied_cells": self.geo.occupied_cells,
-                    "truncated_queries": self.geo.truncated_queries,
-                }
-            if isinstance(self.world, ClusteredWorld):
+            if isinstance(self.geo, NearestDasherIndex):
+                stats["geo"] = self.geo.stats()
+            if isinstance(self.world, ClusteredWorld | LocalDeliveryWorld):
                 # Seed-derived, so deterministic — safe inside the byte-compared output.
                 # Absent for uniform demand, so those runs serialize exactly as before.
                 stats["demand"] = self.world.to_record()
@@ -599,6 +668,8 @@ class SimulationEngine:
         self.pool.arrive_at_pickup(event.dasher_id, final=event.final)
         self.metrics.record_leg(event.leg_distance)
         order.status = OrderStatus.IN_TRANSIT
+        if self._traffic is not None:
+            self._leg_done(event.dasher_id)
 
     def _on_delivery_completed(self, event: DeliveryCompleted) -> None:
         order = self.get_order(event.order_id)
@@ -631,6 +702,8 @@ class SimulationEngine:
                 final=event.final,
             )
         self.metrics.record_leg(event.leg_distance)
+        if self._traffic is not None:
+            self._leg_done(event.dasher_id)
         # Completing a delivery emits DasherIdle for strategies to react to — but only
         # once the dasher has actually finished its whole trip.
         if event.final:
@@ -671,6 +744,127 @@ class SimulationEngine:
 
     def _on_simulation_ended(self, event: SimulationEnded) -> None:
         self._finalize()
+
+    # -- traffic --------------------------------------------------------------------------
+
+    def _on_traffic_changed(self, event: TrafficChanged) -> None:
+        assert self._traffic is not None
+        self.metrics.record_traffic_change(self._traffic.apply_epoch(event.epoch))
+
+    def _on_dasher_rerouted(self, event: DasherRerouted) -> None:
+        """Plan again from the junction where a closed road stopped the dasher, with the
+        traffic in force now. The leg keeps its original prediction, so the detour shows up
+        as prediction error."""
+        from dispatch_sim.geo.road.graph import UnreachableError
+
+        assert self._traffic is not None
+        trip = self._trips[event.dasher_id]
+        target = self._traffic.graph.node_for(trip.stops[trip.next_stop].location)
+        try:
+            # Still moving: the turns allowed from the road it arrived on still apply.
+            _, arcs = self._traffic.plan_leg(trip.node, target, self.now, trip.arrived_by)
+            self.metrics.record_reroute()
+        except UnreachableError:
+            # Every permitted turn from that road is closed: the dasher turns around.
+            _, arcs = self._traffic.plan_leg(trip.node, target, self.now)
+            self.metrics.record_reroute(turned_around=True)
+        self._drive(event.dasher_id, trip, arcs)
+
+    def _start_trip(self, dasher_id: str, origin: Location, stops: Sequence[RouteStop]) -> None:
+        """Begin a trip whose legs are planned as each starts, not all at dispatch.
+
+        Under traffic a leg planned now would be driven in conditions that do not exist yet,
+        so each leg is planned when the dasher sets off on it, with the traffic in force
+        then, and driven in the traffic that actually holds as it goes.
+        """
+        assert self._traffic is not None
+        pickups = sum(1 for s in stops if s.kind is StopKind.PICKUP)
+        trip = _Trip(
+            stops=tuple(stops),
+            node=self._traffic.graph.node_for(origin),
+            pickups_left=pickups,
+            dropoffs_left=len(stops) - pickups,
+        )
+        self._trips[dasher_id] = trip
+        self._begin_leg(dasher_id, trip)
+
+    def _begin_leg(self, dasher_id: str, trip: _Trip) -> None:
+        assert self._traffic is not None
+        trip.leg_started_at = self.now
+        trip.leg_origin = trip.node
+        trip.leg_metres = 0.0
+        trip.leg_arcs = []
+        target = self._traffic.graph.node_for(trip.stops[trip.next_stop].location)
+        trip.predicted, arcs = self._traffic.plan_leg(trip.node, target, self.now)
+        self._drive(dasher_id, trip, arcs)
+
+    def _drive(self, dasher_id: str, trip: _Trip, arcs: np.ndarray) -> None:
+        """Drive ``arcs`` from now: to the stop, or to a closed road and a reroute there."""
+        assert self._traffic is not None
+        drive = self._traffic.drive(arcs, self.now)
+        trip.leg_metres += self._traffic.length_of(drive.arcs)
+        trip.leg_arcs.append(drive.arcs)
+        if len(drive.arcs):
+            trip.node = int(self._traffic.graph.arc_heads()[drive.arcs[-1]])
+        if drive.blocked:
+            if not len(drive.arcs):
+                # The planner never routes through a road closed now, so a block can only
+                # come at a later epoch, after at least one arc. Anything else would loop.
+                raise RuntimeError(f"dasher {dasher_id!r} was routed onto a closed road")
+            trip.arrived_by = int(drive.arcs[-1])
+            self.schedule(DasherRerouted(time=drive.until, dasher_id=dasher_id))
+            return
+        stop = trip.stops[trip.next_stop]
+        leg = trip.leg_metres
+        if self.record_geometry:
+            route = np.concatenate(trip.leg_arcs) if trip.leg_arcs else np.empty(0, np.int64)
+            self._route_legs.append(
+                {
+                    "dasher_id": dasher_id,
+                    "order_id": stop.order_id,
+                    "kind": stop.kind.value,
+                    "start_time": trip.leg_started_at,
+                    "end_time": drive.until,
+                    "distance_m": leg,
+                    "polyline": encode_arrays(
+                        *self._traffic.graph.geometry_arrays(route, trip.leg_origin)
+                    ),
+                }
+            )
+        if stop.kind is StopKind.PICKUP:
+            trip.pickups_left -= 1
+            self.schedule(
+                ArrivedAtPickup(
+                    time=drive.until,
+                    dasher_id=dasher_id,
+                    order_id=stop.order_id,
+                    final=trip.pickups_left == 0,
+                    leg_distance=leg,
+                )
+            )
+        else:
+            trip.dropoffs_left -= 1
+            self.schedule(
+                DeliveryCompleted(
+                    time=drive.until,
+                    dasher_id=dasher_id,
+                    order_id=stop.order_id,
+                    final=trip.dropoffs_left == 0,
+                    leg_distance=leg,
+                    trip_distance_so_far=trip.driven + leg,
+                )
+            )
+
+    def _leg_done(self, dasher_id: str) -> None:
+        """A stop was reached: score the leg's prediction, then set off for the next."""
+        trip = self._trips[dasher_id]
+        self.metrics.record_eta(trip.predicted, self.now - trip.leg_started_at)
+        trip.driven += trip.leg_metres
+        trip.next_stop += 1
+        if trip.next_stop < len(trip.stops):
+            self._begin_leg(dasher_id, trip)
+        else:
+            del self._trips[dasher_id]
 
     # -- matching -----------------------------------------------------------------------
 
@@ -744,6 +938,9 @@ class SimulationEngine:
             assignment=assignment,
             deadhead=self.travel.distance(origin, stops[0].location),
         )
+        if self._traffic is not None:
+            self._start_trip(dasher_id, origin, stops)
+            return
 
         # Travel legs. Only these are genuinely in the future, so only these are queued.
         at = self.now
@@ -782,3 +979,55 @@ class SimulationEngine:
                         trip_distance_so_far=driven,
                     )
                 )
+
+
+def _traffic_schedule(
+    config: ScenarioConfig, graph: RoadGraph, streams: RandomStreams
+) -> tuple[TrafficSchedule, TrafficSchedule | None]:
+    """The schedule a traffic scenario names, built for ``graph``, and the profile a
+    forecasting planner uses (``None`` for the others)."""
+    from dispatch_sim.traffic import TrafficSchedule, synthetic_profile, synthetic_schedule
+
+    settings = config.traffic_settings
+    wants_profile = settings.planning in ("profile", "blend")
+    if settings.source == "free-flow":
+        return TrafficSchedule.free_flow(len(graph.free_flow)), None
+    if settings.source == "recorded":
+        from dispatch_sim.traffic.recorded import load_days, load_recorded
+
+        assert settings.recording is not None
+        if settings.day is None:
+            return load_recorded(settings.recording, graph), None
+        days = load_days(settings.recording, graph)
+        if settings.day not in days.dates:
+            raise ValueError(f"{settings.recording} has no day {settings.day}")
+        i = days.dates.index(settings.day)
+        if wants_profile and i == 0:
+            raise ValueError(f"no recorded day before {settings.day} to build a profile from")
+        return days.day(i), days.profile(list(range(i))) if wants_profile else None
+    # Its own stream: the schedule depends on the seed alone, and drawing it moves no other
+    # stream, so orders and dashers are exactly those of the same seed's road run.
+    seed = streams.fresh("traffic").getrandbits(63)
+    epoch_s = settings.epoch_minutes * 60.0
+    profile = None
+    if wants_profile:
+        assert settings.city_seed is not None
+        profile = synthetic_profile(
+            graph,
+            city_seed=settings.city_seed,
+            day_seeds=list(range(1, settings.profile_days + 1)),  # never the day's own seed
+            duration_s=config.duration_seconds,
+            start_hour=settings.start_hour,
+            epoch_s=epoch_s,
+        )
+    schedule = synthetic_schedule(
+        graph,
+        seed=seed,
+        city_seed=settings.city_seed,
+        duration_s=config.duration_seconds,
+        start_hour=settings.start_hour,
+        epoch_s=epoch_s,
+        incidents_per_hour=settings.incidents_per_hour,
+        closures_per_hour=settings.closures_per_hour,
+    )
+    return schedule, profile

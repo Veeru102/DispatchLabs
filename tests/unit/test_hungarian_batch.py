@@ -229,7 +229,7 @@ def test_wiring() -> None:
     assert strategy.requires_geo is True
     assert strategy.batch_mode is True
     assert strategy.name == "hungarian_batch"
-    with pytest.raises(TypeError, match="needs an H3GeoIndex"):
+    with pytest.raises(TypeError, match="needs a nearest-dasher index"):
         strategy.assign([_order("o", Location(37.75, -122.45))], DasherPool(), None, 0.0)
     with pytest.raises(ValueError, match="candidates_per_order"):
         HungarianBatchStrategy(candidates_per_order=0)

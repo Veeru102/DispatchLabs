@@ -67,11 +67,12 @@ class OrderGenerator:
             self._exhausted = True
             return None
         self._count += 1
+        pickup = self.world.sample_pickup(self._rng)
         order = Order(
             id=f"order-{self._count:0{self._id_width}d}",
             created_at=self._clock,
-            pickup_location=self.world.sample_pickup(self._rng),
-            dropoff_location=self.world.sample_dropoff(self._rng),
+            pickup_location=pickup,
+            dropoff_location=self.world.sample_dropoff_for(self._rng, pickup),
         )
         return order
 

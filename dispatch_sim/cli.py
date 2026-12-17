@@ -7,9 +7,11 @@ import hashlib
 import sys
 import time
 from pathlib import Path
+from typing import get_args
 
 from dispatch_sim.clock import Event
 from dispatch_sim.config import ScenarioConfig
+from dispatch_sim.demand import DemandName
 from dispatch_sim.engine import EventObserver, RunResult, SimulationEngine
 from dispatch_sim.matching import available_strategies
 from dispatch_sim.travel import available_travel_models
@@ -51,7 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--demand",
-        choices=["uniform", "clustered"],
+        choices=list(get_args(DemandName)),
         help="override how orders are distributed over the world",
     )
     p.add_argument(
@@ -149,11 +151,26 @@ def _print_summary(result: RunResult, elapsed: float) -> None:
                     f"  solver       : {batching['solver_calls']:,} calls, {solver * 1000:.1f} ms"
                 )
         geo = s.get("geo")
-        if geo is not None:
+        if geo is not None and geo.get("kind") == "road":
+            print(
+                f"  index        : road network  {geo['indexed_at_end']} idle dashers  "
+                f"({geo['queries']:,} queries)"
+            )
+        elif geo is not None:
             print(
                 f"  index        : h3 res {geo['resolution']}  "
                 f"{geo['indexed_at_end']} idle dashers in {geo['occupied_cells']} cells  "
                 f"(max ring {geo['max_ring']}, {geo['truncated_queries']} truncated)"
+            )
+        traffic = metrics.get("traffic")
+        if traffic is not None:
+            print(
+                f"  traffic      : {traffic['schedule']['label']}, planning {traffic['planning']}"
+            )
+            print(
+                f"  ETA error    : mean abs {traffic['eta_mae_s']:.1f}s  "
+                f"p95 {traffic['eta_p95_abs_error_s']:.1f}s over {traffic['legs']:,} legs  "
+                f"({traffic['reroutes']} reroutes, {traffic['epochs_applied']} epochs applied)"
             )
 
     digest = hashlib.sha256(result.to_json().encode()).hexdigest()

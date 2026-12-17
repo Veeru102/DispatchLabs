@@ -36,6 +36,7 @@ import h3
 
 from dispatch_sim.config import AreaBounds
 from dispatch_sim.geo.distance import haversine
+from dispatch_sim.geo.nearest import NearestDasherIndex
 from dispatch_sim.models import Dasher, Location
 from dispatch_sim.travel import HaversineTravelModel, TravelModel
 
@@ -54,11 +55,16 @@ TARGET_DASHERS_PER_CELL = 2.0
 #: without bound. Traces are a visualisation aid; dropping the tail is preferable to
 #: letting a 10,000-dasher run accumulate a million dictionaries.
 MAX_SEARCH_TRACES = 20_000
+#: How far, in resolution levels (each about 7x in cell area), the cells may drift from the
+#: ideal for the current idle count before an adaptive index rebuilds. A full level means
+#: the idle population must change about sevenfold between rebuilds, so a run hovering near
+#: a boundary cannot make the index thrash.
+ADAPT_AFTER_LEVELS = 1.0
 
 _SQRT3 = math.sqrt(3.0)
 
 
-class H3GeoIndex:
+class H3GeoIndex(NearestDasherIndex):
     """Maps H3 cells to the idle dashers standing in them."""
 
     def __init__(
@@ -75,9 +81,14 @@ class H3GeoIndex:
             raise ValueError("max_ring must be non-negative")
         self.resolution = resolution
         self.max_ring = max_ring
-        #: Ranks candidates by ``travel.distance`` but stops expanding on
-        #: ``travel.lower_bound``, which is what keeps the search exact when the two
-        #: differ. See the Exactness note above.
+        #: Ranks candidates by ``travel.cost(dasher, query)`` but stops expanding on
+        #: ``travel.cost_floor`` of the straight-line bound, which is what keeps the search
+        #: exact when the two differ. See the Exactness note above.
+        #:
+        #: The direction matters. Deadhead is driven *from* the dasher *to* the pickup, and
+        #: a road network with one-way streets is asymmetric, so ranking by the reverse
+        #: direction picks a different dasher than a full scan on about a third of orders
+        #: in Madison. ``tests/unit/test_h3_direction.py`` pins it down.
         self.travel = travel or HaversineTravelModel()
         self.edge_m: float = h3.average_hexagon_edge_length(resolution, unit="m")
         # cell -> insertion-ordered ids. A plain dict, never a set: set iteration order
@@ -96,6 +107,14 @@ class H3GeoIndex:
         #: allocates per query. It only *observes*: no traced query returns a different
         #: dasher than an untraced one would, so determinism and exactness are unaffected.
         self.trace_searches = False
+        #: Set by :meth:`for_scenario`. An adaptive index re-sizes its cells to the number of
+        #: dashers *idle now*; a fixed one keeps the resolution it was built with.
+        self.adaptive = False
+        self._area_km2 = 0.0
+        self._diagonal_m = 0.0
+        self._target_per_cell = TARGET_DASHERS_PER_CELL
+        #: Times an adaptive index changed resolution during the run.
+        self.rebuilds = 0
         self.search_traces: list[dict[str, Any]] = []
 
     # -- construction -------------------------------------------------------------------
@@ -107,6 +126,7 @@ class H3GeoIndex:
         num_dashers: int,
         target_per_cell: float = TARGET_DASHERS_PER_CELL,
         travel: TravelModel | None = None,
+        adaptive: bool = True,
     ) -> H3GeoIndex:
         """Pick a resolution and ring cap that suit this scenario's size and density.
 
@@ -121,18 +141,49 @@ class H3GeoIndex:
         if num_dashers <= 0 or area_km2 <= 0:
             resolution = DEFAULT_RESOLUTION
         else:
-            wanted_km2 = area_km2 / max(1.0, num_dashers / target_per_cell)
-            resolution = min(
-                range(MIN_RESOLUTION, MAX_RESOLUTION + 1),
-                key=lambda r: abs(
-                    math.log(h3.average_hexagon_area(r, unit="km^2")) - math.log(wanted_km2)
-                ),
-            )
+            resolution = _best_resolution(area_km2, num_dashers, target_per_cell)
         index = cls(resolution=resolution, max_ring=1, travel=travel)
         # Allow expansion across the whole area, so the ring cap never silently changes
         # which dasher is chosen relative to a full scan.
-        index.max_ring = max(1, index.rings_for_radius(_bounds_diagonal_m(bounds)))
+        index._diagonal_m = _bounds_diagonal_m(bounds)
+        index.max_ring = max(1, index.rings_for_radius(index._diagonal_m))
+        if adaptive and area_km2 > 0:
+            index.adaptive = True
+            index._area_km2 = area_km2
+            index._target_per_cell = target_per_cell
         return index
+
+    def _adapt(self) -> None:
+        """Re-size the cells to the dashers idle now, if they have drifted a level off.
+
+        The resolution :meth:`for_scenario` picks assumes the whole fleet is idle. Under load
+        most of it is not: with a handful of idle dashers left in a metropolitan area, cells
+        sized for thousands make every query expand ring after ring of empty cells across
+        the whole region (measured: 2.4 ms a query, 99% of a 109 s run). The answer cannot
+        change with the resolution, since the search is exact at any of them and ties go by
+        id; only the work does.
+        """
+        if not self.adaptive or not self._cell_of:
+            return
+        wanted_km2 = self._area_km2 / max(1.0, len(self) / self._target_per_cell)
+        current_km2 = h3.average_hexagon_area(self.resolution, unit="km^2")
+        drift = abs(math.log(current_km2 / wanted_km2)) / math.log(7.0)
+        if drift < ADAPT_AFTER_LEVELS:
+            return
+        resolution = _best_resolution(self._area_km2, len(self), self._target_per_cell)
+        if resolution == self.resolution:
+            return
+        self.resolution = resolution
+        self.edge_m = h3.average_hexagon_edge_length(resolution, unit="m")
+        self.max_ring = max(1, self.rings_for_radius(self._diagonal_m))
+        located = list(self._locations.items())  # insertion order: the rebuild is deterministic
+        self._cells.clear()
+        self._cell_of.clear()
+        for dasher_id, location in located:
+            cell = self.cell_of(location)
+            self._cells.setdefault(cell, {})[dasher_id] = None
+            self._cell_of[dasher_id] = cell
+        self.rebuilds += 1
 
     # -- membership ---------------------------------------------------------------------
 
@@ -192,6 +243,21 @@ class H3GeoIndex:
     @property
     def occupied_cells(self) -> int:
         return len(self._cells)
+
+    def stats(self) -> dict[str, Any]:
+        stats: dict[str, Any] = {
+            "kind": "h3",
+            "resolution": self.resolution,
+            "max_ring": self.max_ring,
+            "indexed_at_end": len(self),
+            "occupied_cells": self.occupied_cells,
+            "truncated_queries": self.truncated_queries,
+        }
+        if self.rebuilds:
+            # Only when it happened, so a run whose idle fleet never thinned serializes
+            # exactly as it did before adaptive resolution existed.
+            stats["resolution_changes"] = self.rebuilds
+        return stats
 
     # -- geometry -----------------------------------------------------------------------
 
@@ -253,7 +319,9 @@ class H3GeoIndex:
         return found
 
     def nearest(self, location: Location, exclude: Set[str] = frozenset()) -> str | None:
-        """The idle dasher nearest ``location``, or ``None`` if the index holds none.
+        """The idle dasher with the shortest trip *to* ``location``, or ``None`` if none.
+
+        Ties go to the lowest dasher id.
 
         Expands ring by ring, and keeps expanding past the first hit until the best distance
         found is provably shorter than anything still unexplored (see the module docstring).
@@ -268,22 +336,29 @@ class H3GeoIndex:
         exclude: Set[str] = frozenset(),
     ) -> tuple[str | None, float, int]:
         """As :meth:`nearest`, also returning the distance and candidates examined."""
+        self._adapt()
         cell = self.cell_of(location)
         best_id: str | None = None
         best_distance = math.inf
         examined = 0
         k = 0
         while k <= self.max_ring:
-            for dasher_id in self.ring_dashers(cell, k):
-                if dasher_id in exclude:
-                    continue
-                examined += 1
-                distance = self.travel.distance(location, self._locations[dasher_id])
-                if distance < best_distance:
+            ring = [d for d in self.ring_dashers(cell, k) if d not in exclude]
+            examined += len(ring)
+            # One call per ring: on a road network, a many-to-one table.
+            for dasher_id, distance in zip(ring, self._distances_to(location, ring), strict=True):
+                # Ties go to the lower id, as in k_nearest. Never to whichever the rings
+                # happened to reach first: that is an accident of the index, and no other
+                # index (or the brute-force scan) could reproduce it.
+                if distance < best_distance or (
+                    distance == best_distance and best_id is not None and dasher_id < best_id
+                ):
                     best_distance, best_id = distance, dasher_id
             # Stop only once everything still unexplored is provably farther than the best
             # candidate so far — never merely because a candidate was found.
-            if best_id is not None and best_distance <= self.min_distance_outside_disk(k):
+            # Strictly closer, so a dasher outside the disk at exactly the same distance, which
+            # might have the lower id, is never ruled out.
+            if best_id is not None and best_distance < self._cost_floor(k):
                 self._trace(location, cell, k, examined, best_id, best_distance, truncated=False)
                 return best_id, best_distance, examined
             k += 1
@@ -326,7 +401,7 @@ class H3GeoIndex:
         k: int,
         exclude: Set[str] = frozenset(),
     ) -> list[tuple[str, float]]:
-        """The ``k`` nearest idle dashers to ``location``, nearest first.
+        """The ``k`` idle dashers with the shortest trips *to* ``location``, nearest first.
 
         Batch solvers need a candidate *set* per order rather than a single winner, so the
         stopping rule generalises: expand until the ``k``-th best distance found is provably
@@ -346,20 +421,19 @@ class H3GeoIndex:
         target = min(k, reachable)
         if target <= 0:
             return []
+        self._adapt()
         cell = self.cell_of(location)
         found: list[tuple[float, str]] = []
         ring = 0
         while ring <= self.max_ring:
-            for dasher_id in self.ring_dashers(cell, ring):
-                if dasher_id not in exclude:
-                    found.append(
-                        (self.travel.distance(location, self._locations[dasher_id]), dasher_id)
-                    )
+            ids = [d for d in self.ring_dashers(cell, ring) if d not in exclude]
+            found.extend(zip(self._distances_to(location, ids), ids, strict=True))
             if len(found) >= reachable:
                 break  # everything the index holds; no further ring can add to it
             if len(found) >= target:
                 found.sort()
-                if found[target - 1][0] <= self.min_distance_outside_disk(ring):
+                # Strict, as in nearest_with_cost: an equal distance outside could win on id.
+                if found[target - 1][0] < self._cost_floor(ring):
                     return [(did, dist) for dist, did in found[:target]]
             ring += 1
         else:
@@ -368,6 +442,21 @@ class H3GeoIndex:
                 self.truncated_queries += 1
         found.sort()
         return [(did, dist) for dist, did in found[:target]]
+
+    def _distances_to(self, location: Location, dasher_ids: list[str]) -> list[float]:
+        if not dasher_ids:
+            return []
+        return self.travel.costs_to(location, [self._locations[d] for d in dasher_ids])
+
+    def _cost_floor(self, k: int) -> float:
+        """A lower bound on the *cost* of reaching anything outside grid-disk ``k``.
+
+        ``min_distance_outside_disk`` bounds the straight-line distance; the travel model
+        turns that into a bound on its own cost (the identity for metres; for travel time,
+        division by the fastest speed any open road allows, re-read after every change of
+        traffic). Comparing costs against a distance would be comparing seconds to metres.
+        """
+        return self.travel.cost_floor(self.min_distance_outside_disk(k))
 
     def location_of(self, dasher_id: str) -> Location:
         """The position recorded when ``dasher_id`` was last indexed."""
@@ -386,6 +475,16 @@ def _bounds_area_km2(bounds: AreaBounds) -> float:
     )
     width = haversine(Location(mid_lat, bounds.min_lon), Location(mid_lat, bounds.max_lon))
     return (height * width) / 1_000_000.0
+
+
+def _best_resolution(area_km2: float, dashers: int, target_per_cell: float) -> int:
+    """The resolution whose cell area is closest, in log terms, to ``target_per_cell``
+    dashers' worth of the area."""
+    wanted_km2 = area_km2 / max(1.0, dashers / target_per_cell)
+    return min(
+        range(MIN_RESOLUTION, MAX_RESOLUTION + 1),
+        key=lambda r: abs(math.log(h3.average_hexagon_area(r, unit="km^2")) - math.log(wanted_km2)),
+    )
 
 
 def _bounds_diagonal_m(bounds: AreaBounds) -> float:

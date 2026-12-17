@@ -33,6 +33,10 @@ web = [
     "fastapi>=0.111",
     "uvicorn[standard]>=0.30",
 ]
+# Only for building road graphs from OpenStreetMap; running road mode needs none of it.
+build = [
+    "osmium>=4.0",
+]
 
 [project.scripts]
 dispatch-sim = "dispatch_sim.cli:main"
@@ -59,6 +63,9 @@ ignore = ["RUF012"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["B011"]
+# Report text uses the multiplication sign on purpose ("12×", "100 × 100").
+"dispatch_sim/benchmark/routing/report_native.py" = ["RUF001"]
+"dispatch_sim/benchmark/routing/report_concurrency.py" = ["RUF001"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -67,5 +74,5 @@ warn_unreachable = true
 packages = ["dispatch_sim"]
 
 [[tool.mypy.overrides]]
-module = ["h3", "h3.*", "scipy", "scipy.*"]
+module = ["h3", "h3.*", "scipy", "scipy.*", "osmium", "osmium.*", "dispatch_native", "dispatch_native.*"]
 ignore_missing_imports = true

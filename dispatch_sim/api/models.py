@@ -71,7 +71,7 @@ class SimulationRequest(BaseModel):
         further and checks the artifact actually exists, since the request is about to
         block on loading it.
         """
-        if "road" in (self.travel_model, self.world):
+        if self.travel_model in ("road", "traffic") or self.world == "road":
             from dispatch_sim.geo.road import RoadGraph
 
             built = RoadGraph.available()
@@ -158,6 +158,12 @@ TRAVEL_MODEL_NOTES: dict[str, str] = {
         "at a constant speed. One-way streets are honoured; there is no traffic model and "
         "no per-road speed limit. Routes drawn on the map are the routes the engine charged "
         "for. Map data (c) OpenStreetMap contributors, ODbL."
+    ),
+    "traffic": (
+        "Travel time over the city's OpenStreetMap road network, at posted (or default) "
+        "speeds slowed by a traffic schedule that changes every few minutes. Unless the run "
+        "says it replayed recorded measurements, the traffic is a seeded simulation, not "
+        "observed conditions. Map data (c) OpenStreetMap contributors, ODbL."
     ),
 }
 

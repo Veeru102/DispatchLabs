@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dispatch_sim.dashers import DasherPool
 from dispatch_sim.geo import GeoIndex
-from dispatch_sim.geo.h3_index import H3GeoIndex
+from dispatch_sim.geo.nearest import NearestDasherIndex
 from dispatch_sim.matching.base import MatchingStrategy
 from dispatch_sim.models import Assignment, Order
 
@@ -38,8 +38,10 @@ class H3GreedyStrategy(MatchingStrategy):
                 f"{self.name} needs a GeoIndex; the engine builds one when "
                 "MatchingStrategy.requires_geo is True"
             )
-        if not isinstance(geo, H3GeoIndex):
-            raise MissingGeoIndexError(f"{self.name} needs an H3GeoIndex, got {type(geo).__name__}")
+        if not isinstance(geo, NearestDasherIndex):
+            raise MissingGeoIndexError(
+                f"{self.name} needs a nearest-dasher index, got {type(geo).__name__}"
+            )
 
         assignments: list[Assignment] = []
         if not geo:

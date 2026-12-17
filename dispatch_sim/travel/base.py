@@ -23,6 +23,12 @@ class TravelModel(ABC):
        an arrival at ``now + duration`` cannot order two stops differently from the order
        their distances imply.
 
+    **Cost versus distance.** Strategies rank by :meth:`cost`; metrics report
+    :meth:`distance`, in metres. For every model whose travel time is distance over a
+    constant speed the two are the same number, and the ``cost*`` methods simply return the
+    ``distance*`` ones, so ranking by either is identical. A traffic model ranks by seconds
+    instead, and only then do they differ.
+
     Symmetry is *not* required. A road network with one-way streets is genuinely asymmetric,
     and ``batching.pairing`` is already written to evaluate both orderings of a pair rather
     than assuming ``d(a, b) == d(b, a)``.
@@ -34,6 +40,11 @@ class TravelModel(ABC):
     #: route *is* its endpoints, which replay already derives from the stops, so storing
     #: it would be payload with no information in it.
     has_routes: bool = False
+    #: The unit of :meth:`cost`: ``"m"`` (metres) or ``"s"`` (seconds).
+    cost_unit: str = "m"
+    #: Whether travel times change as the run goes on. The engine plans such a model's legs
+    #: one at a time, as each begins, rather than the whole trip at dispatch.
+    time_varying: bool = False
 
     def __init__(self, *, speed_ms: float) -> None:
         if speed_ms <= 0:
@@ -43,6 +54,59 @@ class TravelModel(ABC):
     @abstractmethod
     def distance(self, a: Location, b: Location) -> float:
         """Travel distance from ``a`` to ``b``, in metres."""
+
+    def distance_matrix(
+        self, origins: Sequence[Location], destinations: Sequence[Location]
+    ) -> list[list[float]]:
+        """``distance(o, d)`` for every origin (rows) and destination (columns).
+
+        Every cell must equal what :meth:`distance` returns for that pair, exactly: callers
+        switch between the two freely and the simulation's output must not notice. The
+        default simply loops; a model whose distances share work (a road network answering a
+        whole table from one search per row and column) overrides it.
+        """
+        return [[self.distance(o, d) for d in destinations] for o in origins]
+
+    def distances_to(self, destination: Location, origins: Sequence[Location]) -> list[float]:
+        """``distance(o, destination)`` for each origin: one column of a matrix."""
+        if not origins:
+            return []
+        return [row[0] for row in self.distance_matrix(origins, (destination,))]
+
+    # -- cost: what strategies minimise ---------------------------------------------------
+
+    def cost(self, a: Location, b: Location) -> float:
+        """What getting from ``a`` to ``b`` costs, in :attr:`cost_unit`. Defaults to
+        :meth:`distance`."""
+        return self.distance(a, b)
+
+    def cost_matrix(
+        self, origins: Sequence[Location], destinations: Sequence[Location]
+    ) -> list[list[float]]:
+        """:meth:`cost` for every origin and destination; same exactness rule as
+        :meth:`distance_matrix`."""
+        return self.distance_matrix(origins, destinations)
+
+    def costs_to(self, destination: Location, origins: Sequence[Location]) -> list[float]:
+        return self.distances_to(destination, origins)
+
+    def cost_floor(self, metres: float) -> float:
+        """A lower bound on :meth:`cost` between any two points ``metres`` apart in a straight
+        line. ``H3GeoIndex`` stops expanding rings on it.
+
+        The default, ``metres`` itself, is right for any model whose cost is a distance no
+        shorter than the straight line, which both distance models are.
+        """
+        return metres
+
+    def detour_limit(self, metres: float) -> float:
+        """A detour allowance given in metres, in :attr:`cost_unit`."""
+        return metres
+
+    def trip_cost(self, origin: Location, pickup: Location, dropoff: Location) -> float:
+        return self.cost(origin, pickup) + self.cost(pickup, dropoff)
+
+    # -- time -----------------------------------------------------------------------------
 
     def duration_for_distance(self, metres: float) -> float:
         """Seconds to cover ``metres`` of travel.
@@ -108,3 +172,51 @@ class TravelModel(ABC):
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(speed_ms={self.speed_ms})"
+
+
+class DistanceTable(TravelModel):
+    """A travel model answering from a precomputed matrix over a fixed set of points.
+
+    For code that asks many questions about a small set of points it knows in advance (the
+    pairing step compares every order in a window with every other): one
+    :meth:`TravelModel.distance_matrix` call up front, then lookups. A pair outside the set
+    falls through to the underlying model, so it is never wrong, only slower.
+    """
+
+    def __init__(self, model: TravelModel, points: Sequence[Location]) -> None:
+        super().__init__(speed_ms=model.speed_ms)
+        self.model = model
+        self.name = model.name
+        self.has_routes = model.has_routes
+        self.cost_unit = model.cost_unit
+        unique = list(dict.fromkeys(points))
+        self._index = {p: i for i, p in enumerate(unique)}
+        # Costs, which is what callers of a table compare. Where cost is distance (every
+        # model but traffic) the same table answers both.
+        self._matrix = model.cost_matrix(unique, unique)
+
+    def cost(self, a: Location, b: Location) -> float:
+        i, j = self._index.get(a), self._index.get(b)
+        if i is None or j is None:
+            return self.model.cost(a, b)
+        return float(self._matrix[i][j])
+
+    def distance(self, a: Location, b: Location) -> float:
+        if self.cost_unit != "m":
+            return self.model.distance(a, b)
+        return self.cost(a, b)
+
+    def cost_floor(self, metres: float) -> float:
+        return self.model.cost_floor(metres)
+
+    def detour_limit(self, metres: float) -> float:
+        return self.model.detour_limit(metres)
+
+    def lower_bound(self, a: Location, b: Location) -> float:
+        return self.model.lower_bound(a, b)
+
+    def path(self, a: Location, b: Location) -> Sequence[Location]:
+        return self.model.path(a, b)
+
+    def snap(self, location: Location) -> Location:
+        return self.model.snap(location)

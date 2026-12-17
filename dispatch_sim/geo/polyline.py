@@ -11,6 +11,8 @@ stores its shape points in, so the encoding is not the lossy step.
 
 from __future__ import annotations
 
+import numpy as np
+
 from dispatch_sim.models import Location
 
 PRECISION = 5
@@ -19,18 +21,38 @@ _FACTOR = 10**PRECISION
 
 def encode(points: list[Location] | tuple[Location, ...]) -> str:
     """Encode a polyline. Empty input gives an empty string."""
-    out: list[str] = []
-    previous_lat = previous_lon = 0
-    for point in points:
-        lat, lon = round(point.lat * _FACTOR), round(point.lon * _FACTOR)
-        for delta in (lat - previous_lat, lon - previous_lon):
-            value = ~(delta << 1) if delta < 0 else (delta << 1)
-            while value >= 0x20:
-                out.append(chr((0x20 | (value & 0x1F)) + 63))
-                value >>= 5
-            out.append(chr(value + 63))
-        previous_lat, previous_lon = lat, lon
-    return "".join(out)
+    if not points:
+        return ""
+    lat = np.fromiter((p.lat for p in points), dtype=np.float64, count=len(points))
+    lon = np.fromiter((p.lon for p in points), dtype=np.float64, count=len(points))
+    return encode_arrays(lat, lon)
+
+
+def encode_arrays(lat: np.ndarray, lon: np.ndarray) -> str:
+    """:func:`encode` for coordinates already in arrays, all at once.
+
+    The same characters as encoding point by point: ``np.rint`` rounds half to even on the
+    exact double, as Python's ``round`` does, and the rest is integer arithmetic.
+    """
+    if not len(lat):
+        return ""
+    fixed = np.empty((len(lat), 2), dtype=np.int64)
+    fixed[:, 0] = np.rint(np.asarray(lat, dtype=np.float64) * _FACTOR)
+    fixed[:, 1] = np.rint(np.asarray(lon, dtype=np.float64) * _FACTOR)
+    deltas = np.diff(fixed, axis=0, prepend=np.zeros((1, 2), dtype=np.int64)).ravel()
+    values = np.where(deltas < 0, ~(deltas << 1), deltas << 1)
+    # Five bits a character, least significant first; all but the last carry 0x20.
+    chunks = np.ones(len(values), dtype=np.int64)
+    rest = values >> 5
+    while rest.any():
+        chunks += rest > 0
+        rest >>= 5
+    owner = np.repeat(np.arange(len(values)), chunks)
+    position = np.arange(int(chunks.sum())) - np.repeat(np.cumsum(chunks) - chunks, chunks)
+    codes = ((values[owner] >> (5 * position)) & 0x1F) | np.where(
+        position < chunks[owner] - 1, 0x20, 0
+    )
+    return (codes + 63).astype(np.uint8).tobytes().decode("ascii")
 
 
 def decode(encoded: str) -> list[Location]:

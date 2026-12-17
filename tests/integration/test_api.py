@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import h3
 import pytest
 from fastapi.testclient import TestClient
 
@@ -125,13 +126,14 @@ def test_tracing_does_not_change_the_simulation(client: TestClient, isolated_run
 
 def test_traces_describe_real_searches(client: TestClient, isolated_runs: Path) -> None:
     bundle = client.post("/api/simulate", json={**SMALL, "trace_geo": True}).json()
-    resolution = bundle["stats"]["geo"]["resolution"]
     assigned = {o["id"] for o in bundle["orders"] if o["dasher_id"]}
     chosen = {t["chosen"] for t in bundle["geo_traces"] if t["chosen"]}
     assert chosen <= {d["id"] for d in bundle["initial_dashers"]}
     assert assigned  # the scenario actually assigned something
     for trace in bundle["geo_traces"]:
-        assert trace["resolution"] == resolution
+        # The index re-sizes its cells as the idle fleet changes, so each search records
+        # the resolution it ran at; the overlay draws from the trace's own cell.
+        assert trace["resolution"] == h3.get_resolution(trace["cell"])
         assert trace["rings_searched"] >= 0
         assert trace["candidates_examined"] >= 0
         if trace["chosen"] is not None:

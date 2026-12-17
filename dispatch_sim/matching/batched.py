@@ -25,7 +25,7 @@ from dispatch_sim.batching.pairing import (
 )
 from dispatch_sim.dashers import DasherPool
 from dispatch_sim.geo import GeoIndex
-from dispatch_sim.geo.h3_index import H3GeoIndex
+from dispatch_sim.geo.nearest import NearestDasherIndex
 from dispatch_sim.matching.hungarian_batch import (
     _UNREACHABLE,
     DEFAULT_CANDIDATES_PER_ORDER,
@@ -101,8 +101,8 @@ class BatchedStrategy(HungarianBatchStrategy):
         geo: GeoIndex | None,
         now: float,
     ) -> list[Assignment]:
-        if not isinstance(geo, H3GeoIndex):
-            raise TypeError(f"{self.name} needs an H3GeoIndex, got {type(geo).__name__}")
+        if not isinstance(geo, NearestDasherIndex):
+            raise TypeError(f"{self.name} needs a nearest-dasher index, got {type(geo).__name__}")
         if not orders or not geo:
             return []
         # Same cap as the unbatched solver, and it matters more here: pairing compares every
@@ -141,7 +141,7 @@ class BatchedStrategy(HungarianBatchStrategy):
         return trips
 
     def _to_assignment(  # type: ignore[override]
-        self, trip: _Trip, dasher_id: str, geo: H3GeoIndex, now: float
+        self, trip: _Trip, dasher_id: str, geo: NearestDasherIndex, now: float
     ) -> Assignment:
         deadhead = self.travel.distance(geo.location_of(dasher_id), trip.start)
         return Assignment(

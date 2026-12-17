@@ -26,7 +26,7 @@ from scipy.optimize import linear_sum_assignment
 
 from dispatch_sim.dashers import DasherPool
 from dispatch_sim.geo import GeoIndex
-from dispatch_sim.geo.h3_index import H3GeoIndex
+from dispatch_sim.geo.nearest import NearestDasherIndex
 from dispatch_sim.matching.base import MatchingStrategy
 from dispatch_sim.models import Assignment, Location, Order
 from dispatch_sim.travel import TravelModel
@@ -88,8 +88,8 @@ class HungarianBatchStrategy(MatchingStrategy):
         geo: GeoIndex | None,
         now: float,
     ) -> list[Assignment]:
-        if not isinstance(geo, H3GeoIndex):
-            raise TypeError(f"{self.name} needs an H3GeoIndex, got {type(geo).__name__}")
+        if not isinstance(geo, NearestDasherIndex):
+            raise TypeError(f"{self.name} needs a nearest-dasher index, got {type(geo).__name__}")
         if not orders or not geo:
             return []
         # Oldest first: bounds the solver and keeps long-waiting orders from being skipped.
@@ -114,7 +114,9 @@ class HungarianBatchStrategy(MatchingStrategy):
             if cost[r, c] < _UNREACHABLE
         ]
 
-    def _cost_matrix(self, starts: list[Location], geo: H3GeoIndex) -> tuple[list[str], np.ndarray]:
+    def _cost_matrix(
+        self, starts: list[Location], geo: NearestDasherIndex
+    ) -> tuple[list[str], np.ndarray]:
         """Rows are the given start points (one per order or trip); columns are the union
         of their nearest candidates. Cost is deadhead from dasher to start."""
         per_row: list[dict[str, float]] = []
@@ -135,7 +137,7 @@ class HungarianBatchStrategy(MatchingStrategy):
         return column_ids, cost
 
     def _to_assignment(
-        self, order: Order, dasher_id: str, geo: H3GeoIndex, now: float
+        self, order: Order, dasher_id: str, geo: NearestDasherIndex, now: float
     ) -> Assignment:
         return Assignment(
             order_id=order.id,

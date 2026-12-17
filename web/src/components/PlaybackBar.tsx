@@ -3,6 +3,7 @@
 import type { Playback } from '../replay/usePlayback'
 import { SPEED_OPTIONS } from '../replay/usePlayback'
 import { clock } from './format'
+import { PauseIcon, PlayIcon, RestartIcon } from './Icons'
 
 interface Props {
   playback: Playback
@@ -17,16 +18,11 @@ export function PlaybackBar({ playback, horizon, children }: Props): React.JSX.E
 
   return (
     <div className="playback">
-      <button
-        type="button"
-        className="transport"
-        onClick={toggle}
-        aria-label={playing ? 'Pause' : 'Play'}
-      >
-        {playing ? '❚❚' : '▶'}
+      <button type="button" className="transport transport-primary" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
+        {playing ? <PauseIcon /> : <PlayIcon />}
       </button>
       <button type="button" className="transport" onClick={restart} aria-label="Restart">
-        ↺
+        <RestartIcon size={15} />
       </button>
 
       <span className="clock" aria-label="Simulated time">

@@ -1,0 +1,163 @@
+/* -- compare: the verdict above the two maps ---------------------------------------------- */
+
+.cv {
+  flex: none;
+  padding: 14px 18px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.cv-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 10px;
+}
+
+.cv-verdict {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #ffffff;
+}
+
+.cv-who {
+  display: flex;
+  flex: none;
+  gap: 14px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.cv-who i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+.cv-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.cv-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.cv-row {
+  display: grid;
+  grid-template-columns: 150px minmax(60px, 1fr) 150px 72px;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.cv-row.focus {
+  background: rgba(74, 141, 240, 0.12);
+  color: #ffffff;
+}
+
+.cv-row.focus .cv-label {
+  font-weight: 650;
+}
+
+.cv-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cv-bar {
+  display: block;
+  height: 4px;
+  min-width: 2px;
+  border-radius: 0 3px 3px 0;
+}
+
+.cv-vals {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cv-vals strong {
+  color: #ffffff;
+}
+
+.cv-change {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.cv-change.good {
+  color: var(--good);
+}
+
+.cv-change.bad {
+  color: var(--bad);
+}
+
+.cv-same {
+  grid-column: 2 / -1;
+  color: var(--good);
+}
+
+.cv-race-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.cv-race-now {
+  font-variant-numeric: tabular-nums;
+}
+
+.cv-race-now strong {
+  color: var(--primary-text);
+}
+
+.cv-race svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: pointer;
+}
+
+.cv-race text {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.cv-race .axis {
+  stroke: var(--border);
+}
+
+.cv-race .playhead {
+  stroke: #ffffff;
+  stroke-opacity: 0.6;
+  stroke-dasharray: 2 3;
+}
+
+.compute-note {
+  margin: 0 12px;
+}
+
+@media (max-width: 1100px) {
+  .cv-body {
+    grid-template-columns: 1fr;
+  }
+}

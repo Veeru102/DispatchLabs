@@ -1,0 +1,22 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "nanobind>=2.0"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "dispatch-native"
+version = "0.1.0"
+description = "Native routing core for dispatch-sim: contraction hierarchies and baselines."
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = ["numpy>=1.26"]
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+build-dir = "build/{wheel_tag}"
+wheel.packages = ["python/dispatch_native"]
+cmake.build-type = "Release"
+
+[tool.scikit-build.cmake.define]
+# Point at a RoutingKit checkout (scripts/fetch_routingkit.sh) to also build the
+# RoutingKit baseline used by the routing benchmark. Empty: not built.
+DISPATCH_ROUTINGKIT_DIR = { env = "DISPATCH_ROUTINGKIT_DIR", default = "" }

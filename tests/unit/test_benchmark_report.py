@@ -222,6 +222,27 @@ def test_no_placeholder_text_survives_into_the_document(results: BenchmarkResult
 # -- the road section --------------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("ratios", "expected"),
+    [
+        ({"100": 1.1, "300": 1.3, "1000": 1.5}, "It grows with the fleet"),
+        ({"100": 1.5, "300": 1.3, "1000": 1.1}, "It shrinks as the fleet grows"),
+        ({"100": 1.2, "300": 1.7, "1000": 1.4}, "peaks at 300 dashers"),
+    ],
+)
+def test_the_trend_sentence_describes_the_data_not_a_template(
+    ratios: dict[str, float], expected: str
+) -> None:
+    """The road write-up once asserted "the ratio grows with the fleet" as fixed prose; when
+    a graph fix made the data peak instead, the text silently contradicted its own table."""
+    from dispatch_sim.benchmark.report import _trend_sentence
+
+    sentence = _trend_sentence(ratios, list(ratios))
+    assert expected in sentence
+    for group, value in ratios.items():
+        assert f"{value:.2f}x at {int(group):,}" in sentence
+
+
 def test_road_section_is_empty_without_road_runs() -> None:
     text, facts = road_section([])
     assert text == "" and facts == {}

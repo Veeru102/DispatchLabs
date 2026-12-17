@@ -73,7 +73,9 @@ export function HistoryMode({ onOpen }: Props): React.JSX.Element {
   return (
     <div className="history">
       <div className="history-header">
-        <h2>{runs.length} run{runs.length === 1 ? '' : 's'} on disk</h2>
+        <h2>
+          Runs <small>{runs.length} on disk, newest first</small>
+        </h2>
         <button type="button" className="chip" onClick={refresh}>
           Refresh
         </button>
@@ -86,14 +88,14 @@ export function HistoryMode({ onOpen }: Props): React.JSX.Element {
               <th>Run</th>
               <th>Strategy</th>
               <th>City</th>
-              <th>Dashers</th>
-              <th>Rate</th>
-              <th>Duration</th>
-              <th>Seed</th>
-              <th>Assigned</th>
-              <th>Utilization</th>
-              <th>p95 wait</th>
-              <th>Compute</th>
+              <th className="num">Dashers</th>
+              <th className="num">Rate</th>
+              <th className="num">Duration</th>
+              <th className="num">Seed</th>
+              <th className="num">Assigned</th>
+              <th className="num">Utilization</th>
+              <th className="num">p95 wait</th>
+              <th className="num">Compute</th>
               <th />
             </tr>
           </thead>
@@ -104,19 +106,21 @@ export function HistoryMode({ onOpen }: Props): React.JSX.Element {
                   <code>{run.scenario_id}</code>
                 </td>
                 <td>{STRATEGY_LABELS[run.strategy ?? ''] ?? run.strategy ?? '—'}</td>
-                <td>{run.city ?? '—'}</td>
-                <td>{count(run.config?.num_dashers)}</td>
-                <td>{decimal(run.config?.arrival_rate_per_min, 0)}/min</td>
-                <td>{decimal(run.config?.duration_minutes, 0)} min</td>
-                <td>{run.config?.seed ?? '—'}</td>
-                <td>
+                <td>{cityName(run.city)}</td>
+                <td className="num">{count(run.config?.num_dashers)}</td>
+                <td className="num">{decimal(run.config?.arrival_rate_per_min, 0)}/min</td>
+                <td className="num">{decimal(run.config?.duration_minutes, 0)} min</td>
+                <td className="num">{run.config?.seed ?? '—'}</td>
+                <td className="num">
                   {run.summary
                     ? `${count(run.summary.total_assigned)} / ${count(run.summary.total_orders)}`
                     : '—'}
                 </td>
-                <td>{percent(run.summary?.avg_dasher_utilization)}</td>
-                <td>{duration(run.summary?.p95_assignment_latency)}</td>
-                <td title="Wall-clock time the engine took">{millis(run.wall_seconds)}</td>
+                <td className="num">{percent(run.summary?.avg_dasher_utilization)}</td>
+                <td className="num">{duration(run.summary?.p95_assignment_latency)}</td>
+                <td className="num" title="Wall-clock time the engine took">
+                  {millis(run.wall_seconds)}
+                </td>
                 <td>
                   <button
                     type="button"
@@ -135,4 +139,13 @@ export function HistoryMode({ onOpen }: Props): React.JSX.Element {
       </div>
     </div>
   )
+}
+
+/** `san_francisco` as San Francisco. */
+function cityName(id: string | null | undefined): string {
+  if (!id) return '—'
+  return id
+    .split('_')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ')
 }

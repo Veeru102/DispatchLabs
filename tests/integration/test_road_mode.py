@@ -61,12 +61,12 @@ def test_lower_bound_stays_straight_line(graph: RoadGraph) -> None:
         a = graph.location_of(rng.randrange(len(graph)))
         b = graph.location_of(rng.randrange(len(graph)))
         assert model.lower_bound(a, b) == haversine(a, b)
-        assert model.lower_bound(a, b) <= model.distance(a, b) + 1e-3
+        assert model.lower_bound(a, b) <= model.distance(a, b)
 
 
 def test_road_travel_is_slower_than_straight_line_travel(graph: RoadGraph) -> None:
     model = RoadNetworkTravelModel(graph=graph, speed_ms=10.0)
-    a, b = graph.location_of(100), graph.location_of(9000)
+    a, b = graph.location_of(100), graph.location_of(len(graph) - 100)
     assert model.duration(a, b) == pytest.approx(model.distance(a, b) / 10.0)
     assert model.duration(a, b) > haversine(a, b) / 10.0
 
@@ -74,7 +74,7 @@ def test_road_travel_is_slower_than_straight_line_travel(graph: RoadGraph) -> No
 def test_path_is_a_polyline_not_two_endpoints(graph: RoadGraph) -> None:
     """Replay draws whatever this returns, so it has to be the road, not the crow's line."""
     model = RoadNetworkTravelModel(graph=graph)
-    a, b = graph.location_of(100), graph.location_of(9000)
+    a, b = graph.location_of(100), graph.location_of(len(graph) - 100)
     path = list(model.path(a, b))
     assert len(path) > 2
     assert path[0] == a and path[-1] == b
@@ -100,7 +100,7 @@ def test_registry_builds_the_road_model(graph: RoadGraph) -> None:
 
 def test_every_sampled_position_is_on_the_graph(graph: RoadGraph) -> None:
     """The reason this world exists. Uniform points in Madison's box snap with a p95 offset
-    of 1,577 m because the box contains two lakes; sampling the network makes it zero."""
+    of 1,513 m because the box contains two lakes; sampling the network makes it zero."""
     world = RoadNetworkWorld(MADISON, graph=graph)
     rng = random.Random(1)
     for _ in range(500):
@@ -194,6 +194,44 @@ def test_clustered_road_and_straight_line_runs_share_their_geography() -> None:
         o["dropoff_location"] for o in straight.orders
     ]
     assert road.stats["demand"] == straight.stats["demand"]
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_the_two_greedy_strategies_stay_byte_identical_on_a_directed_graph(seed: int) -> None:
+    """The index is a lookup optimisation under road costs too, not a different policy.
+
+    Straight-line travel is symmetric, so the straight-line version of this test cannot
+    catch an index that measures pickup -> dasher instead of dasher -> pickup. Madison's
+    one-way streets can: before the fix, a third of orders went to a different dasher.
+    """
+    config = _config(seed=seed, num_dashers=150, arrival_rate_per_min=15.0)
+    naive = SimulationEngine.from_config(config.model_copy(update={"strategy": "naive"})).run()
+    indexed = SimulationEngine.from_config(config).run()
+    assert naive.orders == indexed.orders
+    assert naive.dashers == indexed.dashers
+    assert naive.events == indexed.events
+
+
+def test_k_nearest_ranks_by_the_distance_the_engine_charges(graph: RoadGraph) -> None:
+    """The batch solvers cost a pair with whatever ``k_nearest`` reports, so it must be the
+    deadhead the engine will actually charge: road distance from the dasher to the pickup."""
+    from dispatch_sim.geo.h3_index import H3GeoIndex
+    from dispatch_sim.models import Dasher
+
+    model = RoadNetworkTravelModel(graph=graph)
+    rng = random.Random(17)
+    for _ in range(15):
+        dashers = [
+            Dasher(id=f"d{i}", current_location=graph.location_of(rng.randrange(len(graph))))
+            for i in range(rng.randint(5, 120))
+        ]
+        index = H3GeoIndex.for_scenario(MADISON, len(dashers), travel=model)
+        for dasher in dashers:
+            index.index_dasher(dasher)
+        query = graph.location_of(rng.randrange(len(graph)))
+        scan = sorted(model.distance(d.current_location, query) for d in dashers)
+        got = [distance for _, distance in index.k_nearest(query, 12)]
+        assert got == scan[:12]
 
 
 def test_every_trip_the_engine_schedules_is_routable() -> None:

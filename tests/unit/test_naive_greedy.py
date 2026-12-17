@@ -93,19 +93,19 @@ def test_matches_brute_force_over_many_random_layouts() -> None:
         assert chosen == pytest.approx(best)
 
 
-def test_distance_ties_break_on_idle_order() -> None:
-    """Equidistant candidates resolve to whichever became idle first — deterministically."""
+def test_distance_ties_go_to_the_lower_id() -> None:
+    """Equidistant candidates resolve to the lower id, whatever order they became idle in.
+
+    The rule every index follows too, so an index and the brute-force scan agree on ties.
+    """
     # Mirror-image points north and south of the pickup are exactly equidistant.
     pool = DasherPool([_dasher("south", 37.74), _dasher("north", 37.76)])
-    assert haversine(pool.get("south").current_location, PICKUP) == pytest.approx(
-        haversine(pool.get("north").current_location, PICKUP)
+    assert haversine(pool.get("south").current_location, PICKUP) == haversine(
+        pool.get("north").current_location, PICKUP
     )
-
     (first,) = NaiveGreedyStrategy().assign([_order("o1")], pool, None, now=0.0)
-    assert first.dasher_id == "south"
+    assert first.dasher_id == "north"
 
-    # Reversing registration order reverses the winner, confirming it is idle order and not
-    # something incidental like id sorting.
     reversed_pool = DasherPool([_dasher("north", 37.76), _dasher("south", 37.74)])
     (second,) = NaiveGreedyStrategy().assign([_order("o1")], reversed_pool, None, now=0.0)
     assert second.dasher_id == "north"

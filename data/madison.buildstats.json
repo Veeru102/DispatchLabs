@@ -1,0 +1,15 @@
+{
+  "ways": 15344,
+  "raw_nodes": 53221,
+  "raw_edges": 94639,
+  "components": 728,
+  "scc_nodes": 52389,
+  "junctions": 6491,
+  "edges": 16293,
+  "dropped_loop_metres": 14118.70023535069,
+  "total_metres": 2148256.2234012615,
+  "parse_seconds": 6.965962499998568,
+  "build_seconds": 0.16387825000128942,
+  "total_seconds": 7.146432791007101,
+  "peak_rss_mb": 261.521408
+}

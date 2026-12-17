@@ -111,3 +111,27 @@ def test_quiet_suppresses_output(tmp_path: Path, capsys: pytest.CaptureFixture[s
     assert main([*ARGS, "--quiet", "--out", str(tmp_path)]) == 0
     assert capsys.readouterr().out == ""
     assert list(tmp_path.iterdir())  # artifacts still written
+
+
+@pytest.mark.parametrize(
+    ("config", "lines"),
+    [
+        ("configs/madison_road.yaml", ["index        : road network"]),
+        (
+            "configs/madison_traffic.yaml",
+            ["index        : road network", "(simulated, seed", "ETA error    : mean abs"],
+        ),
+    ],
+)
+def test_road_and_traffic_configs_run_from_the_command_line(
+    config: str, lines: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    pytest.importorskip("dispatch_native")
+    assert main(["--config", config, "--duration-minutes", "15", "--no-write"]) == 0
+    out = capsys.readouterr().out
+    for line in lines:
+        assert line in out
+
+
+def test_every_demand_profile_is_accepted(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main([*ARGS, "--no-write", "--quiet", "--demand", "local"]) == 0
