@@ -50,7 +50,8 @@ def main(argv: list[str] | None = None) -> int:
     expanded = turns.expand(graph.arc_offsets(), graph.arc_heads(), restrictions)
     print(json.dumps(restrictions.info, indent=1, sort_keys=True))
     print(
-        f"wrote {out}: {len(restrictions):,} forbidden turns; routing graph "
+        f"wrote {out}: {len(restrictions.from_arc):,} forbidden turns and "
+        f"{len(restrictions.sequences):,} forbidden sequences; routing graph "
         f"{expanded.nodes:,} nodes for {len(graph):,} junctions "
         f"({time.perf_counter() - started:.1f}s)"
     )

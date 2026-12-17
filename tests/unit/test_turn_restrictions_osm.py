@@ -10,8 +10,10 @@ between any two arms::
             |       |       |
             8 ----- 4 ----- 7
 
-One relation per rule: a no-left-turn and an only-straight-on that apply, and five that must
-not (lorries only, cars exempted, time-conditional, via a way, via a point off the graph).
+One relation per rule: a no-left-turn and an only-straight-on that apply, one via a way that
+applies (from the south arm along the east arm, no left onto the ring towards 6), and five
+that must not (lorries only, cars exempted, time-conditional, a via way that does not meet
+its to-way, via a point off the graph).
 """
 
 from __future__ import annotations
@@ -59,6 +61,7 @@ RELATIONS = [
     (304, {"restriction:conditional": "no_left_turn @ (Mo-Fr 07:00-09:00)"}, 202, ("node", 1), 203),
     (305, {"restriction": "no_u_turn"}, 200, ("way", 201), 200),
     (306, {"restriction": "no_left_turn"}, 210, ("node", 6), 210),
+    (307, {"restriction": "no_left_turn"}, 202, ("way", 201), 210),
 ]
 
 
@@ -117,13 +120,21 @@ def test_only_the_restrictions_that_bind_a_car_are_matched(crossroads: tuple[Pat
     r = turns.match_osm(graph, [extract])
     # North->east is the left turn; from the west, everything but straight on (U-turn too).
     assert _turns(graph, r) == {(2, 1, 3), (5, 1, 2), (5, 1, 4), (5, 1, 5)}
+    tails, heads = graph.arc_tails(), graph.arc_heads()
+    walks = {
+        (_osm(graph, int(tails[q[0]])), *(_osm(graph, int(heads[a])) for a in q))
+        for q in r.sequences
+    }
+    # 6 is a bend, not a junction: the ring's arc out of 3 runs through it to 2.
+    assert walks == {(4, 1, 3, 2)}
     assert r.info["osm"] == {
-        "relations": 7,
+        "relations": 8,
         "matched": 2,
+        "matched via a way": 1,
         "skipped: other vehicles only": 1,
         "skipped: car exempted": 1,
         "skipped: conditional": 1,
-        "skipped: via a way, or several members": 1,
+        "via way: does not join from and to at its ends": 1,
         "not on the graph": 1,
     }
     assert r.info["dropped_for_connectivity"] == 0
@@ -154,6 +165,6 @@ def test_routes_obey_them_and_ignore_them_only_when_asked(crossroads: tuple[Path
         assert graph.distance(Location(*NODES[5]), Location(*NODES[1])) == free.distance(
             Location(*NODES[5]), Location(*NODES[1])
         )
-        assert graph.stats()["turn_restrictions"] == 4
+        assert graph.stats()["turn_restrictions"] == 5  # four turns, one sequence
     finally:
         turns.turns_path(path).unlink()

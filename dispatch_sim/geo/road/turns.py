@@ -2,10 +2,13 @@
 
 OpenStreetMap records a turn restriction as a relation: arrive on the ``from`` way, at the
 ``via`` node, and you may not (``no_*``), or may only (``only_*``), continue onto the ``to``
-way. A graph whose nodes are junctions cannot say that: every route through a junction can
-take every road out of it. Ignoring restrictions made 3.1% of dispatch-length routes on the
-Chicago metro graph include a forbidden turn by distance, and 6.0% by travel time
-(``docs/corrections.md``, C9).
+way. The ``via`` may also be a way: from the ``from`` way, along the ``via`` way (often the
+short link across a divided road's median), you may not continue onto the ``to`` way. A via
+node gives forbidden *pairs* of arcs; a via way, forbidden *sequences* (the arc in, the arcs
+along the via way, the arc out). A graph whose nodes are junctions cannot say that: every
+route through a junction can take every road out of it. Ignoring restrictions made 3.1% of
+dispatch-length routes on the Chicago metro graph include a forbidden turn by distance, and
+6.0% by travel time (``docs/corrections.md``, C9).
 
 **How the router honours them without changing.** Only junctions that have a restriction
 are expanded, and every routing algorithm keeps seeing an ordinary graph:
@@ -17,7 +20,9 @@ are expanded, and every routing algorithm keeps seeing an ordinary graph:
 
 A route *from* a junction starts at the junction itself and may leave by any road: a dasher
 who has stopped there can turn around. Roads into the junction with no forbidden turn still
-arrive at the junction itself. On the metro graph this adds a few thousand nodes to 209k.
+arrive at the junction itself. A via-way sequence extends the same idea: a copy of each
+junction along the via way remembers that the route came in by the restricted road
+(:func:`expand` gives the general rule). On the metro graph all this adds 8k nodes to 209k.
 
 The graph's public view does not change: junction ids, arc ids, weights, lengths and
 geometry all stay in the original numbering, and :class:`RoutingGraph` maps between the two.
@@ -28,7 +33,8 @@ to the via node is the second-last shape point of an arc into that junction (the
 the second shape point of an arc out of it). Both sides hold float32 coordinates converted
 the same way, so a match is exact or absent. Restrictions for other vehicles
 (``restriction:hgv``), with the car exempted (``except=motorcar``), conditional on time
-(``restriction:conditional``) or with a via *way* are counted and not applied.
+(``restriction:conditional``) or with several via members are counted and not applied. A via
+way is matched node by node along its length, and only if every step lands on one arc.
 
 A restriction set is applied only if every junction can still reach every other: a
 restriction whose junction would strand a route is dropped, and counted.
@@ -37,6 +43,7 @@ restriction whose junction would strand a route is dropped, and counted.
 from __future__ import annotations
 
 import hashlib
+import itertools
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -57,27 +64,47 @@ _CAR_EXEMPTIONS = {"motorcar", "motor_vehicle", "vehicle"}
 @dataclass(frozen=True)
 class TurnRestrictions:
     """Forbidden turns as ``(from_arc, to_arc)`` pairs in the original arc numbering,
-    sorted and unique, and how they were obtained."""
+    sorted and unique; forbidden *sequences* of three or more arcs (a via-way restriction:
+    the road in, the roads along the via way, the road out), sorted and unique; and how they
+    were obtained."""
 
     from_arc: np.ndarray
     to_arc: np.ndarray
     info: dict[str, Any] = field(default_factory=dict)
+    sequences: tuple[tuple[int, ...], ...] = ()
 
     def __post_init__(self) -> None:
         if self.from_arc.shape != self.to_arc.shape:
             raise ValueError("one to-arc per from-arc")
+        if any(len(q) < 3 for q in self.sequences):
+            raise ValueError("a forbidden sequence has at least three arcs (two are a pair)")
 
     def __len__(self) -> int:
-        return len(self.from_arc)
+        return len(self.from_arc) + len(self.sequences)
 
     @classmethod
-    def from_pairs(cls, pairs: Any, info: dict[str, Any] | None = None) -> TurnRestrictions:
+    def from_pairs(
+        cls, pairs: Any, info: dict[str, Any] | None = None, sequences: Any = ()
+    ) -> TurnRestrictions:
         array = np.unique(np.asarray(list(pairs), dtype=np.int64).reshape(-1, 2), axis=0)
-        return cls(array[:, 0].copy(), array[:, 1].copy(), dict(info or {}))
+        unique = tuple(sorted({tuple(int(a) for a in q) for q in sequences}))
+        return cls(array[:, 0].copy(), array[:, 1].copy(), dict(info or {}), unique)
 
-    def without_junctions(self, heads: np.ndarray, junctions: np.ndarray) -> TurnRestrictions:
-        keep = ~np.isin(heads[self.from_arc], junctions)
-        return TurnRestrictions(self.from_arc[keep], self.to_arc[keep], dict(self.info))
+    def without_junctions(
+        self, heads: np.ndarray, junctions: np.ndarray, pairs: bool = True
+    ) -> TurnRestrictions:
+        """These restrictions without any that turn at one of ``junctions`` (sequences only,
+        unless ``pairs``)."""
+        keep = (
+            ~np.isin(heads[self.from_arc], junctions)
+            if pairs
+            else np.ones(len(self.from_arc), bool)
+        )
+        banned = set(np.asarray(junctions).tolist())
+        sequences = tuple(
+            q for q in self.sequences if not any(int(heads[a]) in banned for a in q[:-1])
+        )
+        return TurnRestrictions(self.from_arc[keep], self.to_arc[keep], dict(self.info), sequences)
 
 
 @dataclass(frozen=True)
@@ -140,7 +167,15 @@ def identity(indptr: np.ndarray, heads: np.ndarray) -> RoutingGraph:
 
 
 def expand(indptr: np.ndarray, heads: np.ndarray, restrictions: TurnRestrictions) -> RoutingGraph:
-    """The routing graph for ``restrictions`` over the graph ``(indptr, heads)``."""
+    """The routing graph for ``restrictions`` over the graph ``(indptr, heads)``.
+
+    A routing node is a junction plus what the route has just driven, as far as any
+    restriction cares: the longest run of recent arcs that begins some forbidden sequence
+    (a pair or a via-way sequence). The junction itself stands for "nothing that matters".
+    A road is left out of a node when taking it would complete a forbidden sequence. With
+    pairs only, the remembered run is the one arc arrived by, which gives the construction
+    in the module docstring; via-way sequences add nodes along their via ways.
+    """
     indptr = np.asarray(indptr, dtype=np.int64)
     heads = np.asarray(heads, dtype=np.int64)
     if not len(restrictions):
@@ -149,46 +184,71 @@ def expand(indptr: np.ndarray, heads: np.ndarray, restrictions: TurnRestrictions
     tails = np.repeat(np.arange(n, dtype=np.int64), np.diff(indptr))
     if (heads[restrictions.from_arc] != tails[restrictions.to_arc]).any():
         raise ValueError("a restriction's arcs do not meet at a junction")
+    for q in restrictions.sequences:
+        if any(int(heads[a]) != int(tails[b]) for a, b in itertools.pairwise(q)):
+            raise ValueError(f"forbidden sequence {q} is not a path")
 
-    restricted_in = np.unique(restrictions.from_arc)  # arcs that arrive at a copy
-    restricted = np.unique(heads[restricted_in])  # junctions with an arrival node
-    copy_of = np.full(len(heads), -1, dtype=np.int64)
-    copy_of[restricted_in] = n + np.arange(len(restricted_in))
+    forbidden: set[tuple[int, ...]] = set(
+        zip(restrictions.from_arc.tolist(), restrictions.to_arc.tolist(), strict=True)
+    )
+    forbidden.update(restrictions.sequences)
+    longest = max(len(q) for q in forbidden)
+    prefixes = {q[:k] for q in forbidden for k in range(1, len(q))}
+    # Single arcs first, in arc order: with pairs only, the numbering is as it always was.
+    singles = sorted(p for p in prefixes if len(p) == 1)
+    runs = singles + sorted(p for p in prefixes if len(p) > 1)
+    node_of = {p: n + i for i, p in enumerate(runs)}
+    restricted = np.unique([int(heads[p[-1]]) for p in runs])  # junctions with an arrival node
     arrival = np.full(n, -1, dtype=np.int64)
-    arrival[restricted] = n + len(restricted_in) + np.arange(len(restricted))
-    forbidden = set(zip(restrictions.from_arc.tolist(), restrictions.to_arc.tolist(), strict=True))
+    arrival[restricted] = n + len(runs) + np.arange(len(restricted))
 
-    def head_of(arc: int) -> int:
-        return int(copy_of[arc]) if copy_of[arc] >= 0 else int(heads[arc])
+    def after(run: tuple[int, ...], b: int) -> int:
+        """The node reached by taking arc ``b`` after ``run``; -1 if that is forbidden."""
+        driven = (*run, b)
+        for k in range(2, min(len(driven), longest) + 1):
+            if driven[-k:] in forbidden:
+                return -1
+        for k in range(min(len(driven), longest - 1), 0, -1):
+            node = node_of.get(driven[-k:])
+            if node is not None:
+                return node
+        return int(heads[b])
 
     out_heads: list[int] = []
     out_origin: list[int] = []
     counts: list[int] = []
 
-    def node(arcs: list[int], arrive_at: int) -> None:
-        for b in arcs:
-            out_heads.append(head_of(b))
-            out_origin.append(b)
-        if arrive_at >= 0:
-            out_heads.append(arrive_at)
+    def node(run: tuple[int, ...], v: int) -> None:
+        count = 0
+        for b in range(int(indptr[v]), int(indptr[v + 1])):
+            w = after(run, b)
+            if w >= 0:
+                out_heads.append(w)
+                out_origin.append(b)
+                count += 1
+        if arrival[v] >= 0:
+            out_heads.append(int(arrival[v]))
             out_origin.append(-1)
-        counts.append(len(arcs) + (arrive_at >= 0))
+            count += 1
+        counts.append(count)
 
     for v in range(n):  # the junction itself: every road out, and its arrival node
-        node(list(range(indptr[v], indptr[v + 1])), int(arrival[v]))
-    for a in restricted_in.tolist():  # a copy: the roads permitted after arriving by `a`
-        v = int(heads[a])
-        node(
-            [b for b in range(indptr[v], indptr[v + 1]) if (a, b) not in forbidden],
-            int(arrival[v]),
-        )
-    for _ in restricted:  # an arrival node: no roads out
-        node([], -1)
+        node((), v)
+    for run in runs:  # the roads permitted after driving `run`
+        node(run, int(heads[run[-1]]))
+    counts.extend(0 for _ in restricted)  # an arrival node: no roads out
 
+    copy_of = np.full(len(heads), -1, dtype=np.int64)
+    for i, (a,) in enumerate(singles):
+        copy_of[a] = n + i
     target = np.arange(n, dtype=np.int64)
     target[restricted] = arrival[restricted]
     junction_of = np.concatenate(
-        [np.arange(n, dtype=np.int64), heads[restricted_in], restricted.astype(np.int64)]
+        [
+            np.arange(n, dtype=np.int64),
+            np.array([int(heads[p[-1]]) for p in runs], dtype=np.int64),
+            restricted.astype(np.int64),
+        ]
     )
     return RoutingGraph(
         indptr=np.concatenate(([0], np.cumsum(counts))).astype(np.int64),
@@ -244,7 +304,11 @@ def connected(
             np.concatenate([bad, heads[np.isin(tails, bad)], tails[np.isin(heads, bad)]])
         )
         before = len(restrictions)
-        restrictions = restrictions.without_junctions(heads, near)
+        # Lift via-way sequences there first: a node restriction goes only if they were not
+        # the cause.
+        restrictions = restrictions.without_junctions(heads, near, pairs=False)
+        if len(restrictions) == before:
+            restrictions = restrictions.without_junctions(heads, near)
         if len(restrictions) == before:
             raise ValueError("the graph is not strongly connected even without restrictions")
         dropped += before - len(restrictions)
@@ -271,10 +335,13 @@ def fingerprint(indptr: np.ndarray, heads: np.ndarray) -> str:
 def save(path: Path, restrictions: TurnRestrictions, indptr: np.ndarray, heads: np.ndarray) -> None:
     import json
 
+    lengths = [len(q) for q in restrictions.sequences]
     np.savez_compressed(
         path,
         from_arc=restrictions.from_arc.astype(np.int64),
         to_arc=restrictions.to_arc.astype(np.int64),
+        sequence_offsets=np.concatenate(([0], np.cumsum(lengths))).astype(np.int64),
+        sequence_arcs=np.array([a for q in restrictions.sequences for a in q], dtype=np.int64),
         fingerprint=np.array(fingerprint(indptr, heads)),
         info=np.array(json.dumps(restrictions.info, sort_keys=True)),
     )
@@ -289,10 +356,15 @@ def load(path: Path, indptr: np.ndarray, heads: np.ndarray) -> TurnRestrictions:
                 f"{path} was built for a different graph. Rebuild it with "
                 "python scripts/build_turn_restrictions.py"
             )
+        sequences: tuple[tuple[int, ...], ...] = ()
+        if "sequence_offsets" in blob:  # files from before via-way restrictions have none
+            offsets, arcs = blob["sequence_offsets"], blob["sequence_arcs"].tolist()
+            sequences = tuple(tuple(arcs[int(i) : int(j)]) for i, j in itertools.pairwise(offsets))
         return TurnRestrictions(
             blob["from_arc"].astype(np.int64),
             blob["to_arc"].astype(np.int64),
             json.loads(str(blob["info"])),
+            sequences,
         )
 
 
@@ -330,10 +402,13 @@ def _objects(path: Path, kind: Any) -> Iterator[Any]:
 
 
 def match_osm(graph: RoadGraph, extracts: list[Path]) -> TurnRestrictions:
-    """Every turn restriction in ``extracts`` that binds a car and falls on ``graph``."""
+    """Every turn restriction in ``extracts`` that binds a car and falls on ``graph``: via a
+    node (a forbidden pair) or via one way (a forbidden sequence along it)."""
     import osmium
 
-    relations: list[tuple[str, int, int, int]] = []  # kind, from way, via node, to way
+    Coord = tuple[float, float]
+    # kind, from way, via node or None, via way or None, to way
+    relations: list[tuple[str, int, int | None, int | None, int]] = []
     counts: Counter[str] = Counter()
     for path in extracts:
         for r in _objects(path, osmium.osm.RELATION):
@@ -347,19 +422,23 @@ def match_osm(graph: RoadGraph, extracts: list[Path]) -> TurnRestrictions:
             frm = [m.ref for m in r.members if m.role == "from" and m.type == "w"]
             via = [m for m in r.members if m.role == "via"]
             to = [m.ref for m in r.members if m.role == "to" and m.type == "w"]
-            if len(frm) != 1 or len(to) != 1 or len(via) != 1 or via[0].type != "n":
-                counts["skipped: via a way, or several members"] += 1
-                continue
-            relations.append((kind, frm[0], via[0].ref, to[0]))
+            if len(frm) != 1 or len(to) != 1 or not via:
+                counts["skipped: several from or to members"] += 1
+            elif len(via) == 1 and via[0].type == "n":
+                relations.append((kind, frm[0], via[0].ref, None, to[0]))
+            elif len(via) == 1 and via[0].type == "w":
+                relations.append((kind, frm[0], None, via[0].ref, to[0]))
+            else:
+                counts["skipped: several via members"] += 1
 
-    ways = {w for _, f, _, t in relations for w in (f, t)}
+    ways = {w for _, f, _, vw, t in relations for w in (f, t, vw) if w is not None}
     way_nodes: dict[int, list[int]] = {}
     for path in extracts:
         for w in _objects(path, osmium.osm.WAY):
             if w.id in ways:
                 way_nodes[w.id] = [n.ref for n in w.nodes]
     wanted = {n for ns in way_nodes.values() for n in ns}
-    where: dict[int, tuple[float, float]] = {}
+    where: dict[int, Coord] = {}
     for path in extracts:
         for n in _objects(path, osmium.osm.NODE):
             if n.id in wanted and n.location.valid():
@@ -376,7 +455,13 @@ def match_osm(graph: RoadGraph, extracts: list[Path]) -> TurnRestrictions:
     order = np.argsort(heads, kind="stable")
     in_offsets = np.searchsorted(heads[order], np.arange(len(graph) + 1))
 
-    def neighbours(way: int, node: int) -> set[tuple[float, float]]:
+    def into(v: int) -> list[int]:
+        return [int(a) for a in order[in_offsets[v] : in_offsets[v + 1]]]
+
+    def out_of(v: int) -> list[int]:
+        return list(range(int(offsets[v]), int(offsets[v + 1])))
+
+    def neighbours(way: int, node: int) -> set[Coord]:
         ns = way_nodes.get(way, [])
         return {
             where[ns[j]]
@@ -386,38 +471,86 @@ def match_osm(graph: RoadGraph, extracts: list[Path]) -> TurnRestrictions:
             if 0 <= j < len(ns) and ns[j] in where
         }
 
+    def along(node_ids: list[int]) -> list[int] | None:
+        """The arcs along a run of OSM nodes, junction to junction; None if the run leaves
+        the graph or an arc is ambiguous."""
+        coords = [where.get(n) for n in node_ids]
+        if any(c is None for c in coords):
+            return None
+        found = [c for c in coords if c is not None]
+        stops = [i for i, c in enumerate(found) if c in junction]
+        if not stops or stops[0] != 0 or stops[-1] != len(found) - 1:
+            return None
+        arcs: list[int] = []
+        for a, b in itertools.pairwise(stops):
+            u, v, step = junction[found[a]], junction[found[b]], found[a + 1]
+            match = [e for e in out_of(u) if int(heads[e]) == v and first[e] == step]
+            if len(match) != 1:
+                return None
+            arcs.append(match[0])
+        return arcs
+
     pairs: set[tuple[int, int]] = set()
-    for kind, from_way, via_node, to_way in relations:
-        v = junction.get(where.get(via_node, (np.nan, np.nan)))
-        if v is None:
-            counts["not on the graph"] += 1
-            continue
-        into = order[in_offsets[v] : in_offsets[v + 1]]
-        out_of = np.arange(offsets[v], offsets[v + 1])
-        before, after = neighbours(from_way, via_node), neighbours(to_way, via_node)
-        entering = [int(a) for a in into if last[a] in before]
-        leaving = [int(b) for b in out_of if first[b] in after]
+    sequences: set[tuple[int, ...]] = set()
+    for kind, from_way, via_node, via_way, to_way in relations:
+        if via_node is not None:
+            v = junction.get(where.get(via_node, (np.nan, np.nan)))
+            if v is None:
+                counts["not on the graph"] += 1
+                continue
+            middle: list[int] = []
+            start = end = v
+            ends = (via_node, via_node)
+        else:
+            assert via_way is not None
+            nodes = way_nodes.get(via_way)
+            if not nodes:
+                counts["via way: not in the extract"] += 1
+                continue
+            # The via way runs from where the from way meets it to where the to way does.
+            f_nodes, t_nodes = set(way_nodes.get(from_way, [])), set(way_nodes.get(to_way, []))
+            if nodes[0] in f_nodes and nodes[-1] in t_nodes:
+                run = nodes
+            elif nodes[-1] in f_nodes and nodes[0] in t_nodes:
+                run = nodes[::-1]
+            else:
+                counts["via way: does not join from and to at its ends"] += 1
+                continue
+            via_arcs = along(run)
+            if via_arcs is None:
+                counts["via way: not on the graph"] += 1
+                continue
+            middle = via_arcs
+            start, end = junction[where[run[0]]], junction[where[run[-1]]]
+            ends = (run[0], run[-1])
+        before, after = neighbours(from_way, ends[0]), neighbours(to_way, ends[1])
+        entering = [a for a in into(start) if last[a] in before]
+        leaving = [b for b in out_of(end) if first[b] in after]
         if not entering or not leaving:
             counts["no matching arcs"] += 1
             continue
-        counts["matched"] += 1
+        counts["matched" if via_node is not None else "matched via a way"] += 1
         for a in entering:
-            if from_way == to_way:
+            if via_node is not None and from_way == to_way:
                 # The same road in and out: only turning back the way you came counts.
                 back = [b for b in leaving if int(heads[b]) == int(tails[a])]
                 banned = (
-                    back
-                    if kind.startswith("no_")
-                    else [b for b in out_of.tolist() if b not in back]
+                    back if kind.startswith("no_") else [b for b in out_of(end) if b not in back]
                 )
             elif kind.startswith("no_"):
                 banned = leaving
             else:
-                banned = [b for b in out_of.tolist() if b not in leaving]
-            pairs.update((a, int(b)) for b in banned)
+                banned = [b for b in out_of(end) if b not in leaving]
+            if middle:
+                sequences.update((a, *middle, b) for b in banned)
+            else:
+                pairs.update((a, b) for b in banned)
 
-    restrictions = TurnRestrictions.from_pairs(sorted(pairs), {"osm": dict(sorted(counts.items()))})
+    restrictions = TurnRestrictions.from_pairs(
+        sorted(pairs), {"osm": dict(sorted(counts.items()))}, sorted(sequences)
+    )
     restrictions, dropped = connected(offsets, heads, restrictions)
     restrictions.info["dropped_for_connectivity"] = dropped
-    restrictions.info["forbidden_turns"] = len(restrictions)
+    restrictions.info["forbidden_turns"] = len(restrictions.from_arc)
+    restrictions.info["forbidden_sequences"] = len(restrictions.sequences)
     return restrictions

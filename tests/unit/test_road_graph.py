@@ -174,6 +174,7 @@ def test_unreachable_raises_rather_than_returning_infinity(graph: RoadGraph) -> 
     """An infinity would propagate into a travel time and schedule an event at the end of
     the universe; a raise stops the run where the problem is."""
     marooned = RoadGraph.for_city("madison")
-    marooned._backward[0] = np.full(len(marooned), np.inf)
+    # Junction 0's route target: its arrival node if a restriction runs through it.
+    marooned._backward[marooned.target_node(0)] = np.full(len(marooned), np.inf)
     with pytest.raises(UnreachableError):
         marooned.distance(marooned.location_of(5), marooned.location_of(0))

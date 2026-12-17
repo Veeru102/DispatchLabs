@@ -5,10 +5,16 @@ are the turns allowed between them, by plain Dijkstra. The router searches the e
 junction graph of :mod:`dispatch_sim.geo.road.turns`. The two must agree on every distance,
 with every router and both metrics, before and after closures; and no route either produces
 may make a forbidden turn.
+
+Via-way restrictions (forbidden sequences of three or more roads) get a second oracle,
+exhaustive and slow: Dijkstra over the last few roads driven, wide enough to see any
+forbidden sequence, on small random graphs.
 """
 
 from __future__ import annotations
 
+import heapq
+import itertools
 import math
 from pathlib import Path
 
@@ -26,7 +32,7 @@ from dispatch_sim.traffic.schedule import strongly_connected_without
 ROUTERS = ["scipy"] + (["ch", "ch-fields", "ch-adaptive"] if native.available() else [])
 
 
-def _random_graph(directory: Path, seed: int, side: int = 7) -> Path:
+def _random_graph(directory: Path, seed: int, side: int = 7, via: bool = False) -> Path:
     """A jittered grid: mostly two-way streets, some one-way, a few parallel arcs, weights
     drawn from a handful of values so ties are common. Strongly connected."""
     rng = np.random.default_rng(seed)
@@ -77,8 +83,20 @@ def _random_graph(directory: Path, seed: int, side: int = 7) -> Path:
             pairs.update((a, b) for b in choices if b != keep)
         else:
             pairs.add((a, int(rng.choice(choices))))
+    sequences: set[tuple[int, ...]] = set()
+    if via:  # random walks of three or four roads, some as "only" restrictions
+        for a in rng.choice(len(arcs), len(arcs) // 6, replace=False).tolist():
+            walk = [a]
+            for _ in range(int(rng.integers(1, 3))):
+                walk.append(int(rng.choice(list(out_of[int(heads[walk[-1]])]))))
+            choices = list(out_of[int(heads[walk[-1]])])
+            if rng.random() < 0.3:
+                keep = int(rng.choice(choices))
+                sequences.update((*walk, b) for b in choices if b != keep)
+            else:
+                sequences.add((*walk, int(rng.choice(choices))))
     restrictions, _ = turns.connected(
-        indptr, heads, turns.TurnRestrictions.from_pairs(sorted(pairs))
+        indptr, heads, turns.TurnRestrictions.from_pairs(sorted(pairs), sequences=sequences)
     )
     turns.save(turns.turns_path(path), restrictions, indptr, heads)
     return path
@@ -122,20 +140,62 @@ def _oracle(graph: RoadGraph, weights: np.ndarray, sources: list[int]) -> np.nda
     return out
 
 
+def _forbidden(graph: RoadGraph) -> set[tuple[int, ...]]:
+    """Every forbidden pair and sequence."""
+    r = graph.turn_restrictions
+    assert r is not None
+    out: set[tuple[int, ...]] = set(zip(r.from_arc.tolist(), r.to_arc.tolist(), strict=True))
+    out.update(r.sequences)
+    return out
+
+
 def _assert_legal(graph: RoadGraph, arcs: np.ndarray, source: int, target: int) -> None:
-    assert graph.turn_restrictions is not None
     tails, heads = graph.arc_tails(), graph.arc_heads()
-    forbidden = set(
-        zip(
-            graph.turn_restrictions.from_arc.tolist(),
-            graph.turn_restrictions.to_arc.tolist(),
-            strict=True,
-        )
-    )
-    assert int(tails[arcs[0]]) == source and int(heads[arcs[-1]]) == target
-    for a, b in zip(arcs[:-1].tolist(), arcs[1:].tolist(), strict=True):
+    forbidden = _forbidden(graph)
+    longest = max(map(len, forbidden))
+    route = arcs.tolist()
+    assert int(tails[route[0]]) == source and int(heads[route[-1]]) == target
+    for i, (a, b) in enumerate(itertools.pairwise(route)):
         assert heads[a] == tails[b], "the route is not connected"
-        assert (a, b) not in forbidden, f"forbidden turn {a} -> {b}"
+        for k in range(2, min(i + 2, longest) + 1):
+            window = tuple(route[i + 2 - k : i + 2])
+            assert window not in forbidden, f"forbidden sequence {window}"
+
+
+def _window_oracle(graph: RoadGraph, weights: np.ndarray, sources: list[int]) -> np.ndarray:
+    """Like :func:`_oracle`, for forbidden sequences too: Dijkstra over the last ``k - 1``
+    roads driven (``k`` the longest forbidden sequence), so every sequence a route could
+    complete is in view. Exhaustive; small graphs only."""
+    heads, offsets = graph.arc_heads(), graph.arc_offsets()
+    forbidden = _forbidden(graph)
+    keep = max(map(len, forbidden)) - 1
+    out = np.full((len(sources), len(graph)), np.inf)
+    for i, s in enumerate(sources):
+        best: dict[tuple[int, ...], float] = {}
+        heap: list[tuple[float, tuple[int, ...]]] = [
+            (float(weights[a]), (a,))
+            for a in range(int(offsets[s]), int(offsets[s + 1]))
+            if weights[a] != CLOSED
+        ]
+        heapq.heapify(heap)
+        out[i, s] = 0.0
+        while heap:
+            d, window = heapq.heappop(heap)
+            if window in best:
+                continue
+            best[window] = d
+            v = int(heads[window[-1]])
+            out[i, v] = min(out[i, v], d)
+            for b in range(int(offsets[v]), int(offsets[v + 1])):
+                driven = (*window, b)
+                if weights[b] == CLOSED or any(
+                    driven[-k:] in forbidden for k in range(2, len(driven) + 1)
+                ):
+                    continue
+                nxt = driven[-keep:]
+                if nxt not in best:
+                    heapq.heappush(heap, (d + float(weights[b]), nxt))
+    return out
 
 
 @pytest.mark.parametrize("seed", range(6))
@@ -247,6 +307,74 @@ def test_a_dasher_passing_through_obeys_the_road_it_arrived_on(tmp_path: Path, s
             assert cost >= graph.route_edges(v, t)[0]  # never better than a free start
 
 
+@pytest.mark.parametrize("seed", range(6))
+@pytest.mark.parametrize("router", ROUTERS)
+def test_via_way_restrictions_agree_with_the_exhaustive_oracle(
+    tmp_path: Path, seed: int, router: str
+) -> None:
+    graph = RoadGraph(_random_graph(tmp_path, seed, via=True), router=router)
+    assert graph.turn_restrictions is not None and graph.turn_restrictions.sequences
+    rng = np.random.default_rng(seed)
+    sources = rng.integers(0, len(graph), 8).tolist()
+    weights = np.asarray(graph.weights)
+    truth = _window_oracle(graph, weights, sources)
+    # The sequences must matter: pairs alone would give shorter routes somewhere.
+    assert (truth > _oracle(graph, weights, sources)).any()
+    places = [graph.location_of(v) for v in range(len(graph))]
+    for i, s in enumerate(sources):
+        targets = rng.integers(0, len(graph), 12).tolist()
+        got = graph.distance_matrix([places[s]], [places[t] for t in targets])[0]
+        assert got.tolist() == (truth[i, targets] / 100).tolist()
+        for t in targets:
+            cost, arcs = graph.route_edges(s, t)
+            assert cost == truth[i, t] / 100
+            if s != t:
+                _assert_legal(graph, arcs, s, t)
+                assert int(weights[arcs].astype(np.int64).sum()) == truth[i, t]
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_via_way_restrictions_survive_closures(tmp_path: Path, seed: int) -> None:
+    graph = RoadGraph(_random_graph(tmp_path, seed, via=True), router="ch", customizable=True)
+    rng = np.random.default_rng(100 + seed)
+    weights = np.array(graph.weights)
+    for _ in range(3):
+        changed = rng.choice(len(weights), 6, replace=False)
+        trial = weights.copy()
+        trial[changed[:2]] = CLOSED
+        trial[changed[2:]] *= 3
+        if not strongly_connected_without(graph, np.flatnonzero(trial == CLOSED)):
+            continue
+        weights = trial
+        graph.set_weights(weights)
+        sources = rng.integers(0, len(graph), 5).tolist()
+        truth = _window_oracle(graph, weights, sources)
+        for i, s in enumerate(sources):
+            for t in rng.integers(0, len(graph), 10).tolist():
+                assert graph.route_edges(s, t)[0] == truth[i, t] / 100
+
+
+def test_a_sequence_that_is_not_a_path_is_refused() -> None:
+    indptr = np.array([0, 1, 2, 3])
+    heads = np.array([1, 2, 0])  # a triangle 0 -> 1 -> 2 -> 0
+    with pytest.raises(ValueError, match="not a path"):
+        turns.expand(indptr, heads, turns.TurnRestrictions.from_pairs([], sequences=[(0, 2, 1)]))
+    ok = turns.expand(indptr, heads, turns.TurnRestrictions.from_pairs([], sequences=[(0, 1, 2)]))
+    assert ok.expanded
+
+
+def test_sequences_round_trip_through_the_file(tmp_path: Path) -> None:
+    path = _random_graph(tmp_path, 3, via=True)
+    plain = RoadGraph(path, turn_restrictions=False)
+    saved = turns.load(turns.turns_path(path), plain.arc_offsets(), plain.arc_heads())
+    assert saved.sequences
+    copy = tmp_path / "copy.turns.npz"
+    turns.save(copy, saved, plain.arc_offsets(), plain.arc_heads())
+    again = turns.load(copy, plain.arc_offsets(), plain.arc_heads())
+    assert again.sequences == saved.sequences
+    assert np.array_equal(again.from_arc, saved.from_arc)
+
+
 def test_restrictions_that_would_strand_a_junction_are_dropped() -> None:
     """A dead end reached by one road: forbidding the U-turn there would trap every route."""
     # 0 <-> 1 <-> 2, 1 <-> 3 (3 is a dead end)
@@ -278,11 +406,19 @@ def test_madison_routes_obey_every_restriction() -> None:
         pytest.skip("no turn restrictions built for madison")
     rng = np.random.default_rng(5)
     sources = rng.integers(0, len(graph), 6).tolist()
-    truth = _oracle(graph, np.asarray(graph.weights), sources)
+    # Pairs only: exact without via-way sequences, a lower bound with them.
+    pairs_only = _oracle(graph, np.asarray(graph.weights), sources)
+    equal = total = 0
     for i, s in enumerate(sources):
         for t in rng.integers(0, len(graph), 40).tolist():
             cost, arcs = graph.route_edges(s, t)
-            assert cost == truth[i, t] / 100
+            assert cost >= pairs_only[i, t] / 100
+            equal += cost == pairs_only[i, t] / 100
+            total += 1
             if s != t:
                 _assert_legal(graph, arcs, s, t)
+    if not graph.turn_restrictions.sequences:
+        assert equal == total
+    else:
+        assert equal >= 0.9 * total
     assert math.isfinite(graph.distance(Location(43.07, -89.40), Location(43.08, -89.38)))
