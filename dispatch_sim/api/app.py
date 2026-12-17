@@ -24,6 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from dispatch_sim.api.models import ComparisonRequest, SimulationRequest
+from dispatch_sim.api.playground import router as playground_router
 from dispatch_sim.api.presets import presets_payload
 from dispatch_sim.api.routing import router as routing_router
 from dispatch_sim.api.service import (
@@ -86,6 +87,7 @@ def validation_error(_request: Request, exc: RequestValidationError) -> JSONResp
 
 
 app.include_router(routing_router)
+app.include_router(playground_router)
 
 
 @app.get("/api/health")

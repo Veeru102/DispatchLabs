@@ -737,6 +737,20 @@ class RoadGraph:
         lat, lon = self.geometry_arrays(edges, start)
         return [Location(a, b) for a, b in zip(lat.tolist(), lon.tolist(), strict=True)]
 
+    @property
+    def geometry_offsets(self) -> np.ndarray:
+        """Arc ``a``'s shape points are ``geometry_lat/lon[offsets[a]:offsets[a + 1]]``, tail
+        first."""
+        return np.asarray(self._geom_offsets)
+
+    @property
+    def geometry_lat(self) -> np.ndarray:
+        return np.asarray(self._geom_lat)
+
+    @property
+    def geometry_lon(self) -> np.ndarray:
+        return np.asarray(self._geom_lon)
+
     def geometry_arrays(
         self, edges: Sequence[int] | np.ndarray, start: int
     ) -> tuple[np.ndarray, np.ndarray]:
