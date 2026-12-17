@@ -26,11 +26,12 @@ planner over it.
 ![route planner](docs/media/route-planner.jpg)
 
 Pick two places on the map and a time on a simulated weekday evening (15:00-20:00: rush hour
-and incidents), and three planners route the trip on the real engine:
+and incidents). Three planners route the trip on the real engine, and the panel leads with
+the recommended one and what it gains:
 
-- **Time-aware**: time-dependent A* over the traffic each road will have when the car
-  reaches it, leaving at a time or arriving by one (the latest departure that makes it).
-- **Live traffic**: the customizable hierarchy holding the traffic in force when the trip
+- **Time-aware** (recommended): time-dependent A* over the traffic each road will have when
+  the car reaches it, leaving at a time or arriving by one (the latest departure that makes it).
+- **Current traffic**: the customizable hierarchy holding the traffic in force when the trip
   sets off, as if it would never change. This is what a router without a forecast does.
 - **No traffic**: free-flow speeds.
 
@@ -39,18 +40,32 @@ really arrives with what it promised. On the Chicago metro graph's evening-peak 
 planning on live traffic arrives 17.8 minutes later and its ETA is 4.8 minutes optimistic.
 The forecast here is the simulated day itself, which is perfect foresight and so an upper
 bound; [`docs/routing_td.md`](docs/routing_td.md) measures realistic forecasts. A chart of
-trip time against departure time comes from 31 time-dependent searches spread across four
-threads. Clicking a road closes it both ways in all three services: a partial update for the
-static hierarchies and a new forecast for the time-dependent one. A closure that would cut a
-junction off is refused. The routes then re-plan around it.
+trip time against departure time, which doubles as the time control, comes from 31
+time-dependent searches spread across four threads.
 
-An engineering panel shows which published version each answer came from, the server-side
-time of each search, and how long each write took to become visible. It also runs the
-lock-against-snapshot experiment of
-[`docs/routing_concurrency.md`](docs/routing_concurrency.md) live for one second, with every
-answer checked against a single-threaded replay of the writes. On the metro graph the lock
-stalls queries for about 30 ms per write, and snapshots keep them under a millisecond.
-The traffic is simulated throughout. The endpoints are in
+**Drive it** plays the trip out on the map: two cars set off together, one on the time-aware
+route and one that asks the live router again from where it is at every traffic update, as
+a navigation app does. Each re-plan, and the search time it took, appears as it happens.
+Closing a road ahead of a car mid-drive, from the panel or by clicking the map, reroutes it
+from the road it is on, turn restrictions included. Clicking a road outside a drive closes it
+both ways in all three services: a partial update for the static hierarchies and a new
+forecast for the time-dependent one. A closure takes in the rest of the road it would
+otherwise strand (a highway back to the last exit, the ramps that only feed it), so every
+junction still open can reach every other.
+
+Three demos open reproducible scenarios: the rush-hour trip above, an arrive-by deadline, and a
+closure that lands mid-drive (on the metro graph, 1.8 km of highway 32 minutes in). A fourth,
+**Under load**, runs the lock-against-snapshot experiment of
+[`docs/routing_concurrency.md`](docs/routing_concurrency.md) live for one second while every
+road is re-timed ten times a second, with every answer checked against a single-threaded replay
+of the writes. On the metro graph the lock stalls queries for about 30 ms per write, and
+snapshots keep them under a millisecond. The engine panel beside the map shows which published
+version each answer came from, each write's cost, and labels every figure as measured live on
+the server, published in a committed report, or simulated.
+
+The Benchmarks tab charts the committed routing reports: query latency against Dijkstra and
+RoutingKit, traffic updates against rebuilding, the lock and snapshots under writes, and
+forecast accuracy on simulated and recorded Chicago traffic. The endpoints are in
 [`dispatch_sim/api/playground.py`](dispatch_sim/api/playground.py), built on the same
 concurrent route service as `/api/routing`. Madison ships with the repository; the metro
 graph is built with `scripts/build_road_graph.py` and appears in the city list once present.
