@@ -193,3 +193,74 @@ def test_perfect_foresight_arrives_exactly_when_predicted() -> None:
             if metric.label == "oracle":
                 assert realized["oracle"] == predicted
         assert realized["oracle"] == min(realized.values())
+
+
+def _latest_entry(
+    metric: td.TimeDependentMetric, times: np.ndarray, arc: int, deadline: int
+) -> int:
+    """The latest entry into ``arc`` that leaves by ``deadline``, by bisection on the Python
+    exit time (independent of the native inverse)."""
+
+    def exit_of(t: int) -> int:
+        return td.exit_time(
+            t, td.epoch_of(t, metric.starts), metric.starts, lambda e: int(times[e, arc])
+        )
+
+    if int(times[:, arc].max()) == 0:
+        return deadline
+    lo, hi = deadline - 10**7, deadline
+    while lo < hi:
+        mid = lo + (hi - lo + 1) // 2
+        lo, hi = (mid, hi) if exit_of(mid) <= deadline else (lo, mid - 1)
+    return lo
+
+
+def _brute_force_latest(
+    graph: RoadGraph, metric: td.TimeDependentMetric, source: int, target: int, deadline: int
+) -> int | None:
+    """Every simple path, each arc's inverse applied from the deadline backwards."""
+    routing = graph.routing
+    start, goal = source, graph.target_node(target)
+    times = td.routing_times(graph, metric)
+    closed = np.zeros(len(routing.origin), dtype=bool)
+    real = routing.origin >= 0
+    closed[real] = metric.closed[routing.origin[real]]
+    best: int | None = None
+
+    def walk(v: int, path: list[int], seen: frozenset[int]) -> None:
+        nonlocal best
+        if v == goal:
+            t = deadline
+            for a in reversed(path):
+                t = _latest_entry(metric, times, a, t)
+            best = t if best is None else max(best, t)
+            return
+        for a in range(int(routing.indptr[v]), int(routing.indptr[v + 1])):
+            w = int(routing.heads[a])
+            if not closed[a] and w not in seen:
+                walk(w, [*path, a], seen | {w})
+
+    walk(start, [], frozenset({start}))
+    return best
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_arrive_by_matches_brute_force_on_tiny_graphs(tmp_path: Path, seed: int) -> None:
+    graph = RoadGraph(_random_graph(tmp_path, seed, side=3), router="scipy", metric="time")
+    rng = np.random.default_rng(100 + seed)
+    router = td.Router(graph)
+    metric = _random_metric(graph, rng, closed=2)
+    router.use(metric)
+    for s, t in itertools.product(range(len(graph)), repeat=2):
+        if s == t:
+            continue
+        deadline = int(rng.integers(500, int(metric.starts[-1]) + 3000))
+        want = _brute_force_latest(graph, metric, s, t, deadline)
+        if want is None:
+            with pytest.raises(UnreachableError):
+                router.latest_departure(s, t, deadline)
+            continue
+        for algorithm in ("astar", "dijkstra"):
+            leave, arcs = router.latest_departure(s, t, deadline, algorithm=algorithm)
+            assert leave == want, (s, t, deadline, algorithm)
+            assert metric.arrival(arcs, leave) <= deadline

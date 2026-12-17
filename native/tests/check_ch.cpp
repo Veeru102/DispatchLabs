@@ -389,6 +389,70 @@ void check_td(const Graph& g, std::uint32_t seed) {
       }
     }
   }
+
+  // latest_entry inverts exit exactly: the latest entry leaves by the deadline, one
+  // centisecond later does not.
+  const TDMetric& metric = router.metric();
+  for (std::uint32_t a = 0; a < m; ++a) {
+    for (int k = 0; k < 4; ++k) {
+      const Time deadline = static_cast<Time>(rng() % (starts.back() + 2000));
+      const Time le = metric.latest_entry(deadline, a);
+      CHECK(metric.exit(le, a) <= deadline, "seed %u: latest_entry leaves too late", seed);
+      if (metric.exit(le, a) != le) {  // a zero-time arc has no "one centisecond later"
+        CHECK(metric.exit(le + 1, a) > deadline, "seed %u: latest_entry is not the latest",
+              seed);
+      }
+    }
+  }
+
+  // Arrive-by against the leave-at router just checked: the latest departure is the largest
+  // t whose earliest arrival meets the deadline, found by bisection (FIFO makes earliest
+  // arrival non-decreasing in t). The epochs move 10^7 cs later so that every departure the
+  // bisection tries is >= 0, where leave-at's "no arrival" (-1) cannot be a real arrival.
+  constexpr Time kShift = 10'000'000;
+  std::vector<Time> shifted(starts);
+  for (Time& x : shifted) x += kShift;
+  TDRouter forward(g), backward(g);
+  forward.set_metric(shifted, times, closed);
+  backward.set_metric(shifted, times, closed);
+  const std::uint32_t pairs = n <= 30 ? n * n : 300;
+  for (std::uint32_t k = 0; k < pairs; ++k) {
+    const NodeId s = n <= 30 ? k / n : rng() % n, t = n <= 30 ? k % n : rng() % n;
+    const Time deadline = kShift + static_cast<Time>(rng() % (starts.back() + 2000));
+    Time lo = deadline - kShift;  // far before any epoch: every path's time is fixed there
+    Time want = kNoDeparture;
+    const Time early = forward.dijkstra(s, t, lo);
+    if (early != kNever && early <= deadline) {
+      Time hi = deadline;  // earliest arrival >= departure, so the answer is <= deadline
+      while (lo < hi) {
+        const Time mid = lo + (hi - lo + 1) / 2;
+        const Time arrive = forward.dijkstra(s, t, mid);
+        if (arrive != kNever && arrive <= deadline) {
+          lo = mid;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      want = lo;
+    }
+    for (int astar = 0; astar < 2; ++astar) {
+      const Time got = backward.latest_departure(s, t, deadline,
+                                                 astar ? &bounds.hierarchy() : nullptr);
+      CHECK(got == want, "seed %u: arrive-by %s %u -> %u by %lld: %lld, want %lld", seed,
+            astar ? "A*" : "Dijkstra", s, t, static_cast<long long>(deadline),
+            static_cast<long long>(got), static_cast<long long>(want));
+      if (got == kNoDeparture) continue;
+      Time at = got;
+      NodeId v = s;
+      for (std::uint32_t a : backward.path_arcs(s, t)) {
+        CHECK(!closed[a] && a >= g.first_out[v] && a < g.first_out[v + 1],
+              "seed %u: arrive-by path is not an open walk", seed);
+        at = backward.exit(at, a);
+        v = g.head[a];
+      }
+      CHECK(v == t && at <= deadline, "seed %u: arrive-by path misses the deadline", seed);
+    }
+  }
 }
 
 void check_graph(const Graph& g, std::uint32_t witness_limit, std::uint32_t seed) {
@@ -443,7 +507,7 @@ int main(int argc, char** argv) {
     if (failures) return 1;
   }
   std::printf("ok: %u random graphs, all pairs, 3 witness limits, kNN streams, CCH under 3 orders"
-              " and changing metrics, time-dependent Dijkstra and A*\n",
+              " and changing metrics, time-dependent Dijkstra and A*, leave at and arrive by\n",
               graphs);
   return 0;
 }

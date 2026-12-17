@@ -264,6 +264,17 @@ def earliest_arrival(
 # -- earliest arrival, native -------------------------------------------------------------------
 
 
+def routing_metric(graph: RoadGraph, metric: TimeDependentMetric) -> tuple[Any, Any, Any]:
+    """``metric`` on the routing graph's arcs, as the native core takes it: epoch starts,
+    epoch-major arc times (flattened) and a closed flag per routing arc."""
+    routing = graph.routing
+    times = routing_times(graph, metric)
+    closed = np.zeros(len(routing.origin), dtype=np.uint8)
+    real = routing.origin >= 0
+    closed[real] = metric.closed[routing.origin[real]]
+    return metric.starts, np.ascontiguousarray(times).ravel(), closed
+
+
 class Router:
     """The native time-dependent router over one graph, for one metric at a time.
 
@@ -286,13 +297,8 @@ class Router:
         if metric is self.metric:
             return
         started = time.perf_counter()
-        routing = self.graph.routing
-        times = routing_times(self.graph, metric)
-        closed = np.zeros(len(routing.origin), dtype=np.uint8)
-        real = routing.origin >= 0
-        closed[real] = metric.closed[routing.origin[real]]
-        self._router.set_metric(metric.starts, np.ascontiguousarray(times).ravel(), closed)
-        lower = routing.weights(metric.lower_bounds())
+        self._router.set_metric(*routing_metric(self.graph, metric))
+        lower = self.graph.routing.weights(metric.lower_bounds())
         if self._lower is None:
             self._lower = self.graph.customizable_hierarchy(lower)
         else:
@@ -326,6 +332,28 @@ class Router:
         arcs = np.asarray(self._router.path_arcs(start, goal), dtype=np.int64)
         origin = routing.origin[arcs]
         return int(arrive), origin[origin >= 0]
+
+    def latest_departure(
+        self, source: int, target: int, deadline: int, algorithm: str = "astar"
+    ) -> tuple[int, np.ndarray]:
+        """Latest departure (cs) that still arrives by ``deadline``, and the original arcs of
+        the route to drive: leaving then along them arrives by the deadline (FIFO makes this
+        exact; tests/check_ch.cpp checks it against bisection over :meth:`route`)."""
+        routing = self.graph.routing
+        start, goal = routing.start_node(source), self.graph.target_node(target)
+        if start == goal:
+            return deadline, np.empty(0, dtype=np.int64)
+        if algorithm not in ("astar", "dijkstra"):
+            raise ValueError(f"unknown algorithm {algorithm!r}")
+        lower = self._lower.hierarchy if algorithm == "astar" else None
+        leave = self._router.latest_departure(start, goal, deadline, lower)
+        if leave is None:
+            from dispatch_sim.geo.road.graph import UnreachableError
+
+            raise UnreachableError(f"no route from junction {source} to {target}")
+        arcs = np.asarray(self._router.path_arcs(start, goal), dtype=np.int64)
+        origin = routing.origin[arcs]
+        return int(leave), origin[origin >= 0]
 
     def arrivals(self, source: int, depart: int, targets: np.ndarray) -> np.ndarray:
         """Earliest arrival (cs, -1 if none) at each junction of ``targets``."""

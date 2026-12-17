@@ -558,10 +558,30 @@ NB_MODULE(_core, m) {
           },
           "sources"_a, "targets"_a, "departs"_a, "lower"_a = nb::none(),
           "Arrivals, nanoseconds and settled nodes per query (A* if `lower` is given).")
+      .def(
+          "latest_entry",
+          [](const TDRouter& r, Time deadline, std::uint32_t arc) {
+            if (arc >= r.arc_count()) throw nb::index_error("arc out of range");
+            return r.metric().latest_entry(deadline, arc);
+          },
+          "deadline"_a, "arc"_a, "The latest entry into `arc` that leaves it by `deadline`.")
+      .def(
+          "latest_departure",
+          [](TDRouter& r, NodeId s, NodeId t, Time deadline, const ContractionHierarchy* lower) {
+            check_node(s, r.node_count());
+            check_node(t, r.node_count());
+            Time out;
+            {
+              nb::gil_scoped_release release;
+              out = r.latest_departure(s, t, deadline, lower);
+            }
+            return out == kNoDeparture ? nb::object(nb::none()) : nb::object(nb::int_(out));
+          },
+          "source"_a, "target"_a, "deadline"_a, "lower"_a = nb::none(),
+          "The latest departure (cs) that arrives by `deadline`, or None; A* if `lower`.")
       .def_prop_ro("settled", &TDRouter::settled)
       .def_prop_ro("epochs", &TDRouter::epochs)
       .def_prop_ro("memory_bytes", &TDRouter::memory_bytes);
-
   nb::class_<BucketKNN> buckets(m, "BucketKNN");
   buckets.def(nb::init<const ContractionHierarchy&>(), "hierarchy"_a, nb::keep_alive<1, 2>())
       .def_prop_ro("scanned", &BucketKNN::scanned)
