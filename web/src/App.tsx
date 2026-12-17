@@ -136,7 +136,7 @@ export function App(): React.JSX.Element {
         )}
       </header>
 
-      {mode === 'navigate' && <NavigateMode />}
+      {mode === 'navigate' && <NavigateMode onOpenBenchmarks={() => setMode('benchmarks')} />}
       {mode === 'simulate' && (
         <SimulateMode
           cities={cities}

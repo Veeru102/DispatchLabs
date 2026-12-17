@@ -55,7 +55,7 @@ export const PLANNERS: Array<{ id: Planner; name: string; blurb: string }> = [
   },
   {
     id: 'live',
-    name: 'Live traffic',
+    name: 'Current traffic',
     blurb: 'Plans on the traffic in force when the trip starts, as if it would never change.',
   },
   { id: 'free', name: 'No traffic', blurb: 'Plans on free-flow speeds.' },
@@ -100,27 +100,60 @@ export function compareTrip(trip: Trip, deadline_s: number | null): PlannerRow[]
   })
 }
 
-/** The one sentence the comparison comes down to. */
-export function headline(rows: PlannerRow[], kind: Trip['kind']): string {
+/** What the recommended route buys, in a title and one sentence. */
+export interface Benefit {
+  title: string
+  detail: string
+  /** Whether the recommendation beats the alternatives by enough to show. */
+  wins: boolean
+}
+
+/** The comparison in one title and one sentence: what trusting current traffic costs. */
+export function benefit(rows: PlannerRow[], kind: Trip['kind'], startHour: number): Benefit {
   const live = rows.find((r) => r.id === 'live')
-  if (!live) return ''
+  const time = (s: number) => clockLabel(s, startHour)
+  if (!live) return { title: '', detail: '', wins: false }
   if (kind === 'arrive_by' && live.late_s !== null) {
     if (live.late_s > 30) {
-      return `Leaving when live traffic says makes you ${tripLength(live.late_s)} late.`
+      return {
+        title: `Current traffic makes you ${tripLength(live.late_s)} late`,
+        detail: `It says leave at ${time(live.depart_s)}; the traffic ahead gets worse, so you arrive at ${time(live.arrive_s)}.`,
+        wins: true,
+      }
     }
     if (live.late_s < -30) {
-      return `Live traffic has you leave ${tripLength(-live.late_s)} earlier than needed.`
+      return {
+        title: `${tripLength(-live.late_s)} more at home`,
+        detail: `Current traffic has you leave at ${time(live.depart_s)}, earlier than you need to.`,
+        wins: true,
+      }
     }
-    return 'Live traffic gets the departure about right for this trip.'
+    return { title: 'Current traffic gets this one right', detail: 'Both leave at about the same time.', wins: false }
   }
   if (live.vsForecast_s >= 30) {
-    return `Planning on the traffic ahead saves ${tripLength(live.vsForecast_s)} over live traffic.`
+    const promise =
+      live.etaError_s >= 60
+        ? ` and promises ${time(live.predicted_arrive_s)}, ${tripLength(live.etaError_s)} too early`
+        : ''
+    return {
+      title: `${tripLength(live.vsForecast_s)} faster than routing on current traffic`,
+      detail: `Routing on the traffic as it is at ${time(live.depart_s)} arrives at ${time(live.arrive_s)}${promise}.`,
+      wins: true,
+    }
   }
   if (Math.abs(live.etaError_s) >= 60) {
-    const way = live.etaError_s > 0 ? 'optimistic' : 'pessimistic'
-    return `Same trip time, but the live-traffic ETA is ${tripLength(Math.abs(live.etaError_s))} ${way}.`
+    const way = live.etaError_s > 0 ? 'early' : 'late'
+    return {
+      title: 'Same route, honest arrival time',
+      detail: `Current traffic promises ${time(live.predicted_arrive_s)}, ${tripLength(Math.abs(live.etaError_s))} too ${way}.`,
+      wins: true,
+    }
   }
-  return 'Traffic barely changes this trip: every planner agrees within a minute.'
+  return {
+    title: 'Traffic barely changes this trip',
+    detail: 'Every planner agrees within a minute.',
+    wins: false,
+  }
 }
 
 /** Best and worst departures in a profile. */
@@ -169,23 +202,24 @@ export function slowColorExpression(epoch: number): unknown[] {
 }
 
 /**
- * MapLibre `line-opacity`: major roads always (green means "moving"), minor ones only when
- * slowed, so a city of green side streets does not drown the map.
+ * MapLibre `line-opacity`: slowed roads strongly; major roads moving freely faintly (green
+ * still means "moving"); minor ones not at all, so a city of green side streets does not drown
+ * the map.
  */
 export function slowOpacityExpression(epoch: number): unknown[] {
   return [
     'case',
-    ['>=', ['get', 'band'], 2],
-    0.85,
     ['>=', ['get', slowProperty(epoch)], SLOW_LEVELS[1]!.from],
-    0.75,
+    0.9,
+    ['>=', ['get', 'band'], 2],
+    0.45,
     0,
   ]
 }
 
 // -- GeoJSON ------------------------------------------------------------------------------
 
-type Position = [number, number]
+export type Position = [number, number]
 
 export interface LineFeature<P> {
   type: 'Feature'
@@ -290,4 +324,66 @@ export function middleArc(route: RouteGeometry): number | null {
   const half = (route.ends[route.ends.length - 1] ?? 0) / 2
   const k = route.ends.findIndex((end) => end >= half)
   return route.arcs[k === -1 ? 0 : k] ?? null
+}
+
+// -- labels ---------------------------------------------------------------------------------
+
+/**
+ * Where to pin a route's time label: a point of `route` as far as possible from every route
+ * in `others`, so labels sit where the routes part; the middle when nothing else is drawn.
+ */
+export function labelPoint(route: RouteGeometry, others: RouteGeometry[]): Position {
+  const points = pairs(route.line)
+  const sample = (line: Position[], k: number) =>
+    line.filter((_, i) => i % Math.max(1, Math.floor(line.length / k)) === 0)
+  const middle = points[Math.floor(points.length / 2)] ?? [0, 0]
+  const rest = others.flatMap((o) => sample(pairs(o.line), 300))
+  if (!rest.length || points.length < 3) return middle
+  const cos = Math.cos((middle[1] * Math.PI) / 180)
+  let best = middle
+  let farthest = -1
+  // Not at either end: the pins are there.
+  const inner = points.slice(Math.floor(points.length * 0.15), Math.ceil(points.length * 0.85))
+  for (const p of sample(inner, 300)) {
+    let near = Infinity
+    for (const q of rest) near = Math.min(near, Math.hypot((p[0] - q[0]) * cos, p[1] - q[1]))
+    if (near > farthest) {
+      farthest = near
+      best = p
+    }
+  }
+  return best
+}
+
+export interface PlaceCandidate {
+  name: string
+  kind: 'road' | 'place'
+  /** OpenMapTiles class: `primary`, `motorway`, ..., or `suburb`, `neighbourhood`, ... */
+  cls: string
+  metres: number
+}
+
+const PLACE_REACH: Record<string, number> = {
+  neighbourhood: 1500,
+  quarter: 1500,
+  hamlet: 2000,
+  suburb: 3000,
+  village: 3000,
+  town: 6000,
+  city: 12000,
+}
+
+/**
+ * A name for a point from the map's own labels: the nearest named road within 250 m, and the
+ * neighbourhood or town it is in (the nearest within reach, finer places reaching less far).
+ */
+export function placeLabel(candidates: PlaceCandidate[]): string | null {
+  const road = candidates
+    .filter((c) => c.kind === 'road' && c.metres <= 250)
+    .sort((a, b) => a.metres - b.metres)[0]
+  const place = candidates
+    .filter((c) => c.kind === 'place' && c.metres <= (PLACE_REACH[c.cls] ?? 0))
+    .sort((a, b) => a.metres / (PLACE_REACH[a.cls] ?? 1) - b.metres / (PLACE_REACH[b.cls] ?? 1))[0]
+  if (road && place && road.name !== place.name) return `${road.name} · ${place.name}`
+  return road?.name ?? place?.name ?? null
 }

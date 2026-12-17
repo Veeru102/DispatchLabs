@@ -1,50 +1,88 @@
 /**
- * Under the hood: the services that answered, the versions they answered from, what each
- * search and write cost, and a live lock-against-snapshot run. Every number is measured by
- * the server (or, for the round trip, the browser) on the request it describes.
+ * How it works: what the last answer cost, the traffic versions behind it, the lock-against-
+ * snapshot experiment run live, and the published figures for context. Every number says
+ * where it comes from: measured live on this server, published in a committed report, or
+ * part of the simulated traffic.
  */
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { ApiError } from '../api/client'
-import type { Contention, Publication, Status, Trip, Versions } from './api'
+import type { Contention, HistoryEntry, Profile, ServiceState, Status, Trip } from './api'
 import { playgroundApi } from './api'
 import { ContentionChart } from './ContentionChart'
-import { clockLabel, micros, millis } from './model'
+import { micros, millis } from './model'
+import { GRAPH_NAMES, type PublishedRouting, saturated } from './published'
 
 interface Props {
   status: Status
-  versions: Versions
-  last: Status['last']
+  service: ServiceState
   trip: Trip | null
+  profile: Profile | null
   roundTripMs: number | null
+  published: PublishedRouting | null
+  /** Bumped to start the lock-against-snapshot run from outside (the "Under load" demo). */
+  runSignal: number
+  onOpenBenchmarks: () => void
 }
 
-function Write({ label, p }: { label: string; p: Publication | undefined }): React.JSX.Element | null {
-  if (!p) return null
+export function Live(): React.JSX.Element {
+  return <span className="tag tag-live">Live</span>
+}
+
+export function Published(): React.JSX.Element {
+  return <span className="tag tag-pub">Published</span>
+}
+
+function Bar({ label, us, max, note }: { label: string; us: number; max: number; note?: string }): React.JSX.Element {
+  const width = Math.max(1.5, Math.sqrt(us / max) * 100)
   return (
-    <div className="kv">
-      <span>{label}</span>
-      <span title={`${p.what} · apply ${millis(p.apply_ms)} · publish ${millis(p.publish_ms)} · waited ${millis(p.wait_ms)}`}>
-        v{p.version} · {p.full ? 're-customized' : 'partial update'} in {millis(p.apply_ms)} · live in{' '}
-        <strong>{millis(p.visible_ms)}</strong>
+    <div className="eng-bar">
+      <span className="eng-bar-label">{label}</span>
+      <span className="eng-bar-track">
+        <i style={{ width: `${width}%` }} />
       </span>
+      <span className="eng-bar-value">{micros(us)}</span>
+      {note && <span className="eng-bar-note">{note}</span>}
     </div>
   )
 }
 
-export function EnginePanel({ status, versions, last, trip, roundTripMs }: Props): React.JSX.Element {
+const SERVICE_NAMES: Record<HistoryEntry['service'], string> = {
+  live: 'live',
+  forecast: 'forecast',
+  free: 'free flow',
+}
+
+function Write({ entry }: { entry: HistoryEntry }): React.JSX.Element {
+  const how = entry.service === 'forecast' ? 'installed' : entry.full ? 'every road re-timed' : 'partial update'
+  return (
+    <li className={`eng-write eng-write-${entry.service}`}>
+      <span className="eng-version">v{entry.version}</span>
+      <span className="eng-write-what">
+        <strong>{SERVICE_NAMES[entry.service]}</strong> {entry.what}
+        <em>{how}</em>
+      </span>
+      <span className="eng-write-time" title={`applied in ${millis(entry.apply_ms)}, waited ${millis(entry.wait_ms)}`}>
+        {millis(entry.visible_ms)}
+      </span>
+    </li>
+  )
+}
+
+export function EnginePanel(p: Props): React.JSX.Element {
   const [open, setOpen] = useState(true)
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState<Contention | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const start = status.window.start_hour
+  const section = useRef<HTMLElement | null>(null)
+  const trip = p.trip
 
   const run = async (): Promise<void> => {
     setRunning(true)
     setError(null)
     try {
-      setResult(await playgroundApi.contention(status.city))
+      setResult(await playgroundApi.contention(p.status.city))
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : String(caught))
     } finally {
@@ -52,155 +90,199 @@ export function EnginePanel({ status, versions, last, trip, roundTripMs }: Props
     }
   }
 
+  const runRef = useRef(run)
+  runRef.current = run
+  useEffect(() => {
+    if (!p.runSignal) return
+    setOpen(true)
+    requestAnimationFrame(() => section.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    void runRef.current()
+  }, [p.runSignal])
+
+  const published = p.published
+  const queryGraph =
+    published?.queries.graphs.find((g) => g.graph === p.status.city) ??
+    published?.queries.graphs.find((g) => g.graph === 'chicago_metro')
+  const ours = queryGraph?.engines.find((e) => e.role === 'ours')
+  const updates = published?.updates.graphs[0]
+  const closeRoad = updates?.changes[0]
+  const epoch = updates?.changes.at(-1)
+  const sat = published ? saturated(published) : null
+  const history = [...p.service.history].reverse().slice(0, 5)
+  const timings = trip ? [trip.forecast.query_us, trip.live.query_us, trip.free.query_us, (p.profile?.wall_ms ?? 0) * 1000] : []
+  const max = Math.max(1, ...timings)
+
   return (
-    <aside className={`nav-panel nav-engine ${open ? '' : 'nav-engine-closed'}`}>
-      <button type="button" className="engine-toggle" onClick={() => setOpen(!open)}>
-        <span>Under the hood</span>
-        <span className="muted">{open ? '–' : '+'}</span>
+    <aside className={`eng ${open ? '' : 'eng-closed'}`}>
+      <button type="button" className="eng-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span>How it works</span>
+        {!open && trip && (
+          <span className="eng-peek">
+            A* {micros(trip.forecast.query_us)} · live v{p.service.versions.live}
+          </span>
+        )}
+        <span className="eng-chevron">{open ? '–' : '+'}</span>
       </button>
       {open && (
-        <div className="engine-body">
-          <section>
-            <h2>Routing core</h2>
-            <div className="kv">
-              <span>Graph</span>
-              <span>
-                {status.junctions.toLocaleString()} junctions, {status.routing_arcs.toLocaleString()} arcs
-              </span>
-            </div>
-            <div className="kv">
-              <span>Turn restrictions</span>
-              <span>{status.turn_restrictions.toLocaleString()} from OpenStreetMap</span>
-            </div>
-            <div className="kv">
-              <span>Publication</span>
-              <span>
-                {status.mode === 'snapshot' ? 'snapshots' : 'reader-writer lock'} · {Math.round(status.memory_mb)} MB
-              </span>
-            </div>
-          </section>
-
-          <section>
-            <h2>Versions in force</h2>
-            <div className="versions">
-              <div>
-                <strong>v{versions.forecast}</strong>
-                <span>forecast</span>
-              </div>
-              <div>
-                <strong>v{versions.live}</strong>
-                <span>
-                  live
-                  {trip?.live.traffic_at_s != null && ` · ${clockLabel(trip.live.traffic_at_s, start)}`}
-                </span>
-              </div>
-              <div>
-                <strong>v{versions.free}</strong>
-                <span>free flow</span>
-              </div>
-            </div>
-            <p className="caption">
-              Every answer is computed from one published version and says which. Readers never
-              see a half-applied update.
-            </p>
-          </section>
+        <div className="eng-body">
+          <p className="eng-key">
+            <Live /> measured on this server <Published /> committed reports <span className="tag tag-sim">Simulated</span>{' '}
+            traffic
+          </p>
 
           {trip && (
             <section>
-              <h2>This trip</h2>
-              <div className="kv">
-                <span>Time-dependent A*</span>
-                <span>
-                  <strong>{micros(trip.forecast.query_us)}</strong> · {trip.forecast.settled?.toLocaleString()} nodes ·
-                  v{trip.forecast.version}
-                </span>
-              </div>
-              <div className="kv">
-                <span>CCH, live traffic</span>
-                <span>
-                  <strong>{micros(trip.live.query_us)}</strong> · v{trip.live.version}
-                </span>
-              </div>
-              <div className="kv">
-                <span>CCH, no traffic</span>
-                <span>
-                  <strong>{micros(trip.free.query_us)}</strong> · v{trip.free.version}
-                </span>
-              </div>
-              {roundTripMs !== null && (
-                <div className="kv">
-                  <span>Browser round trip</span>
-                  <span>{millis(roundTripMs)}</span>
-                </div>
+              <h2>
+                This answer <Live />
+              </h2>
+              <Bar
+                label="Time-aware A*"
+                us={trip.forecast.query_us}
+                max={max}
+                note={`${trip.forecast.settled?.toLocaleString()} junctions searched`}
+              />
+              <Bar label="Current traffic, CCH" us={trip.live.query_us} max={max} />
+              <Bar label="No traffic, CCH" us={trip.free.query_us} max={max} />
+              {p.profile && (
+                <Bar
+                  label="Trip time by departure"
+                  us={p.profile.wall_ms * 1000}
+                  max={max}
+                  note={`${p.profile.queries} time-dependent searches on ${p.profile.threads} threads`}
+                />
+              )}
+              {p.roundTripMs !== null && (
+                <p className="eng-caption">{millis(p.roundTripMs)} from request to answer in this browser, network and JSON included.</p>
               )}
             </section>
           )}
 
           <section>
-            <h2>Latest writes</h2>
-            <Write label="Traffic feed" p={last.live} />
-            <Write label="Closure" p={last.closure} />
-            {last.forecast && (
-              <div className="kv">
-                <span>Forecast</span>
-                <span>
-                  v{last.forecast.version} · installed in {millis(last.forecast.apply_ms)} · live in{' '}
-                  <strong>{millis(last.forecast.visible_ms)}</strong>
-                </span>
-              </div>
-            )}
+            <h2>
+              Traffic versions <Live />
+            </h2>
+            <div className="eng-inforce">
+              <span>
+                <b>v{p.service.versions.forecast}</b> forecast
+              </span>
+              <span>
+                <b>v{p.service.versions.live}</b> live
+                {p.service.last.live && <> · {p.service.last.live.what.replace('traffic at ', '')}</>}
+              </span>
+              <span>
+                <b>v{p.service.versions.free}</b> free flow
+              </span>
+            </div>
+            <ol className="eng-writes">
+              {history.map((h) => (
+                <Write key={`${h.service}-${h.version}`} entry={h} />
+              ))}
+            </ol>
+            <p className="eng-caption">
+              Recent writes, newest first, and how long until queries could see each. Every answer names
+              the version it used;{' '}
+              {p.status.mode === 'snapshot'
+                ? 'a write builds the next version beside the current one, so queries never wait for it.'
+                : 'this server uses a reader-writer lock, so queries wait out each write.'}
+            </p>
           </section>
 
-          <section>
+          <section ref={section}>
             <h2>
-              Lock vs snapshot
-              <button type="button" className="chip" onClick={run} disabled={running}>
-                {running ? 'Running…' : result ? 'Run again' : 'Run live'}
+              Lock vs snapshot {result && <Live />}
+              <button type="button" className="eng-run" onClick={() => void run()} disabled={running}>
+                {running ? 'Running…' : result ? 'Run again' : 'Run it live'}
               </button>
             </h2>
-            <p className="caption">
-              {status.readers} threads query fresh services for one second while the whole
-              traffic metric is re-customized every 100 ms. A reader-writer lock makes queries
-              wait out each write; snapshots let them carry on with the previous version.
-            </p>
-            {error && <div className="nav-notice bad">{error}</div>}
+            {!result && !running && (
+              <>
+                <p className="eng-caption">
+                  {p.status.readers} threads answer queries for a second while every road is re-timed each
+                  100 ms. A reader-writer lock makes queries wait out each update; snapshots let them carry
+                  on with the previous version.
+                </p>
+                {sat?.lock && sat.snapshot && (
+                  <div className="eng-versus">
+                    <div>
+                      <span>Lock</span>
+                      <strong className="bad">{micros(sat.lock.max_us)}</strong>
+                      <em>slowest query</em>
+                    </div>
+                    <div>
+                      <span>Snapshot</span>
+                      <strong className="good">{micros(sat.snapshot.max_us)}</strong>
+                      <em>slowest query</em>
+                    </div>
+                    <p>
+                      <Published /> {published!.concurrency.graph}, updates back to back, 4 readers
+                    </p>
+                  </div>
+                )}
+              </>
+            )}
+            {running && <p className="eng-caption eng-running">Querying both kinds of service while the traffic changes…</p>}
+            {error && <div className="np-notice bad">{error}</div>}
             {result && (
               <>
+                <div className="eng-versus">
+                  <div>
+                    <span>Lock</span>
+                    <strong className={result.modes.lock.max_us > 1000 ? 'bad' : ''}>{micros(result.modes.lock.max_us)}</strong>
+                    <em>
+                      slowest · {result.modes.lock.stalled.toLocaleString()} over 1 ms ·{' '}
+                      {Math.round(result.modes.lock.qps / 1000)}k/s
+                    </em>
+                  </div>
+                  <div>
+                    <span>Snapshot</span>
+                    <strong className="good">{micros(result.modes.snapshot.max_us)}</strong>
+                    <em>
+                      slowest · {result.modes.snapshot.stalled.toLocaleString()} over 1 ms ·{' '}
+                      {Math.round(result.modes.snapshot.qps / 1000)}k/s
+                    </em>
+                  </div>
+                </div>
                 <ContentionChart result={result} />
-                <table className="contention-table">
-                  <thead>
-                    <tr>
-                      <th />
-                      <th>queries/s</th>
-                      <th>p99.9</th>
-                      <th>worst</th>
-                      <th>&gt; 1 ms</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(['lock', 'snapshot'] as const).map((mode) => {
-                      const r = result.modes[mode]
-                      return (
-                        <tr key={mode}>
-                          <td>{mode}</td>
-                          <td>{Math.round(r.qps / 1000)}k</td>
-                          <td>{micros(r.p999_us)}</td>
-                          <td className={r.max_us > 1000 ? 'bad' : ''}>{micros(r.max_us)}</td>
-                          <td>{r.stalled.toLocaleString()}</td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-                <p className="caption">
-                  {(result.modes.lock.checked + result.modes.snapshot.checked).toLocaleString()} answers,
-                  each checked against a single-threaded replay of the writes. Snapshots hold a
-                  second hierarchy: {Math.round(result.modes.snapshot.memory_mb)} MB against{' '}
+                <p className="eng-caption">
+                  {(result.modes.lock.checked + result.modes.snapshot.checked).toLocaleString()} answers, every one
+                  checked against a single-threaded replay of the updates. Snapshots hold a second copy of the
+                  hierarchy: {Math.round(result.modes.snapshot.memory_mb)} MB against{' '}
                   {Math.round(result.modes.lock.memory_mb)} MB.
                 </p>
               </>
             )}
           </section>
+
+          {published && ours && queryGraph && closeRoad && epoch && updates && (
+            <section>
+              <h2>
+                Benchmarks <Published />
+              </h2>
+              <dl className="eng-figures">
+                <div>
+                  <dt>{micros(ours.p50_us)}</dt>
+                  <dd>
+                    median shortest path, {GRAPH_NAMES[queryGraph.graph] ?? queryGraph.graph}:{' '}
+                    {Math.round(queryGraph.speedup).toLocaleString()}× SciPy&apos;s Dijkstra
+                  </dd>
+                </div>
+                <div>
+                  <dt>{micros(epoch.ours_us)}</dt>
+                  <dd>
+                    re-time all {epoch.arcs.toLocaleString()} roads of {updates.graph}, {Math.round(epoch.speedup)}×
+                    faster than rebuilding
+                  </dd>
+                </div>
+                <div>
+                  <dt>{micros(closeRoad.ours_us)}</dt>
+                  <dd>close a road: a partial update of the hierarchy</dd>
+                </div>
+              </dl>
+              <button type="button" className="eng-link" onClick={p.onOpenBenchmarks}>
+                All routing benchmarks →
+              </button>
+            </section>
+          )}
         </div>
       )}
     </aside>

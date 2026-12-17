@@ -42,6 +42,7 @@ export interface ClosedRoad {
 }
 
 export interface Example {
+  id: 'rush' | 'deadline' | 'closure'
   label: string
   detail: string
   source: number
@@ -51,6 +52,17 @@ export interface Example {
   /** `[lat, lon]` of each end. */
   source_at: [number, number]
   target_at: [number, number]
+  /** The closure scenario: a stretch of road ahead that closes `at_s` into the window. */
+  closure?: { at_s: number; arcs: number[] }
+}
+
+/** A write in the playground's recent history, with the service it went to. */
+export type HistoryEntry = Publication & { service: 'live' | 'forecast' | 'free' }
+
+export interface ServiceState {
+  versions: Versions
+  last: Partial<Record<'live' | 'forecast' | 'closure', Publication>>
+  history: HistoryEntry[]
 }
 
 export interface Status {
@@ -67,7 +79,8 @@ export interface Status {
   traffic_at_s: number
   versions: Versions
   closures: ClosedRoad[]
-  last: Partial<Record<'live' | 'forecast' | 'closure', Publication>>
+  last: ServiceState['last']
+  history: HistoryEntry[]
   examples: Example[]
   readers: number
 }
@@ -92,6 +105,8 @@ export interface RouteGeometry {
   ends: number[]
   line: number[]
   km: number
+  /** `times[i]`: when `arcs[i]` is left, driving the simulated day (s from the window's start). */
+  times: number[]
 }
 
 export interface PlannedRoute {
@@ -119,7 +134,14 @@ export interface Trip {
   forecast: PlannedRoute
   live: PlannedRoute
   free: PlannedRoute
-  service: { versions: Versions; last: Status['last'] }
+  service: ServiceState
+}
+
+/** A route planned again from a car part way along: from the head of arc `via`. */
+export interface Reroute extends PlannedRoute {
+  planner: 'forecast' | 'live'
+  via: number
+  service: ServiceState
 }
 
 export interface Profile {
@@ -163,10 +185,8 @@ export interface Contention {
   modes: { lock: ContentionRun; snapshot: ContentionRun }
 }
 
-export interface ClosureReply {
-  versions: Versions
+export interface ClosureReply extends ServiceState {
   closures: ClosedRoad[]
-  last: Status['last']
 }
 
 const base = (city: string): string => `/api/playground/${encodeURIComponent(city)}`
@@ -196,6 +216,10 @@ export const playgroundApi = {
       method: 'POST',
       body: JSON.stringify({ close: change.close ?? [], reopen: change.reopen ?? [] }),
     }),
+  reroute: (city: string, planner: 'forecast' | 'live', via: number, atS: number, target: number) =>
+    request<Reroute>(
+      `${base(city)}/reroute?planner=${planner}&via=${via}&at_s=${atS}&target=${target}`,
+    ),
   reopenAll: (city: string) =>
     request<ClosureReply>(`${base(city)}/closures`, { method: 'DELETE' }),
   contention: (city: string, seconds = 1, intervalMs = 100) =>

@@ -6,7 +6,9 @@ import {
   closuresGeoJSON,
   compareTrip,
   epochAt,
-  headline,
+  benefit,
+  labelPoint,
+  placeLabel,
   layerGeoJSON,
   micros,
   middleArc,
@@ -56,7 +58,7 @@ function planned(depart: number, predicted: number, arrive: number, arcs: number
     depart_s: depart,
     predicted_arrive_s: predicted,
     arrive_s: arrive,
-    route: { arcs, ends: arcs.map((_, i) => i + 1), line: [], km: arcs.length },
+    route: { arcs, ends: arcs.map((_, i) => i + 1), line: [], km: arcs.length, times: [] },
     version: 1,
     closures: 0,
     query_us: 10,
@@ -72,7 +74,7 @@ function trip(kind: Trip['kind'], f: PlannedRoute, l: PlannedRoute, n: PlannedRo
     forecast: f,
     live: l,
     free: n,
-    service: { versions, last: {} },
+    service: { versions, last: {}, history: [] },
   }
 }
 
@@ -94,9 +96,10 @@ describe('comparing the planners', () => {
     expect(l!.sameRouteAsForecast).toBe(false)
     expect(n!.sameRouteAsForecast).toBe(true)
     expect(n!.late_s).toBeNull()
-    expect(headline(rows, 'leave_at')).toBe(
-      'Planning on the traffic ahead saves 18 min over live traffic.',
-    )
+    const b = benefit(rows, 'leave_at', 15)
+    expect(b.title).toBe('18 min faster than routing on current traffic')
+    expect(b.detail).toBe('Routing on the traffic as it is at 17:30 arrives at 19:07 and promises 19:02, 5 min too early.')
+    expect(b.wins).toBe(true)
   })
 
   it('reports lateness against an arrive-by deadline', () => {
@@ -110,15 +113,19 @@ describe('comparing the planners', () => {
     const rows = compareTrip(t, deadline)
     expect(rows[1]!.late_s).toBe(174)
     expect(rows[2]!.late_s).toBe(1920)
-    expect(headline(rows, 'arrive_by')).toBe(
-      'Leaving when live traffic says makes you 3 min late.',
-    )
+    const b = benefit(rows, 'arrive_by', 15)
+    expect(b.title).toBe('Current traffic makes you 3 min late')
+    expect(b.detail).toMatch(/leave at 17:22.*arrive at 18:33/)
   })
 
   it('says so when traffic changes nothing', () => {
     const same = planned(0, 600, 600, [1])
     const rows = compareTrip(trip('leave_at', same, same, same), null)
-    expect(headline(rows, 'leave_at')).toMatch(/barely changes/)
+    expect(benefit(rows, 'leave_at', 15)).toEqual({
+      title: 'Traffic barely changes this trip',
+      detail: 'Every planner agrees within a minute.',
+      wins: false,
+    })
   })
 
   it('finds the best and worst departures', () => {
@@ -210,6 +217,7 @@ describe('picking an arc of a route', () => {
     ends: [2, 3, 5],
     line: [0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0],
     km: 1,
+    times: [1, 2, 3],
   }
 
   it('finds the arc whose stretch passes closest to the click', () => {
@@ -224,5 +232,32 @@ describe('picking an arc of a route', () => {
   it('finds the middle arc', () => {
     expect(middleArc(route)).toBe(11)
     expect(middleArc({ ...route, arcs: [], ends: [] })).toBeNull()
+  })
+})
+
+describe('labels', () => {
+  const route = (line: number[]): RouteGeometry => ({ arcs: [1], ends: [line.length / 2 - 1], line, km: 1, times: [1] })
+
+  it('pins a time label where the routes part', () => {
+    // Both run 0..10 along the equator; the other bulges north around x = 7.
+    const straight = route(Array.from({ length: 11 }, (_, i) => [i, 0]).flat())
+    const bulge = route(Array.from({ length: 11 }, (_, i) => [i, i === 7 ? 2 : 0]).flat())
+    expect(labelPoint(bulge, [straight])).toEqual([7, 2])
+    expect(labelPoint(straight, [])).toEqual([5, 0])
+  })
+
+  it('names a place by the nearest road and the neighbourhood it is in', () => {
+    const roads = [
+      { name: 'W Belmont Ave', kind: 'road' as const, cls: 'primary', metres: 80 },
+      { name: 'N Harlem Ave', kind: 'road' as const, cls: 'primary', metres: 200 },
+      { name: 'Far Rd', kind: 'road' as const, cls: 'primary', metres: 400 },
+    ]
+    const places = [
+      { name: 'Chicago', kind: 'place' as const, cls: 'city', metres: 9000 },
+      { name: 'Elmwood Park', kind: 'place' as const, cls: 'town', metres: 1200 },
+    ]
+    expect(placeLabel([...roads, ...places])).toBe('W Belmont Ave · Elmwood Park')
+    expect(placeLabel(places)).toBe('Elmwood Park')
+    expect(placeLabel([roads[2]!])).toBeNull()
   })
 })
