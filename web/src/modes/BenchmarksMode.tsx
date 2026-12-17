@@ -108,8 +108,8 @@ function Report({ markdown, command }: { markdown: string; command: string }): R
       <header className="benchmark-head">
         <h3>Dispatch strategies on the simulated city</h3>
         <p className="hint">
-          {parts.generated} Every figure is a mean over shared seeds with its spread — produced by{' '}
-          <code>{command}</code>, never a single run.
+          {inline(parts.generated)} Every figure is a mean over shared seeds, with its spread, produced by{' '}
+          <code>{command}</code>; none is a single run.
         </p>
       </header>
 

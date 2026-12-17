@@ -180,8 +180,8 @@ export function CompareMode({ cities, loads, strategies, request, onRequestChang
                 flashSeconds={playback.speed * 1.2}
               />
             </div>
-            <PlaybackBar playback={playback} horizon={horizon} />
             <Legend className="legend-compare" isRoad={comparison.a.travel_model.kind === 'road'} />
+            <PlaybackBar playback={playback} horizon={horizon} />
           </>
         ) : (
           <div className="empty-stage">
@@ -205,31 +205,29 @@ const SUGGESTED: Array<{ a: StrategyName; b: StrategyName; load: string; focus: 
     b: 'h3_greedy',
     load: 'loaded',
     focus: 'candidates',
-    lookFor:
-      'Identical assignments — the index changes how the nearest dasher is found, never which one. Look for "Assignments: identical" and the candidates-scanned row.',
+    lookFor: 'Same assignments, found by scanning far fewer dashers.',
   },
   {
     a: 'h3_greedy',
     b: 'hungarian_batch',
     load: 'loaded',
     focus: 'deadhead',
-    lookFor:
-      'Optimal assignment cuts deadhead per order at capacity. Switch to the Light preset to see the benefit vanish.',
+    lookFor: 'Optimal matching cuts empty driving at capacity; at Light load the gain vanishes.',
   },
   {
     a: 'hungarian_batch',
     b: 'batched',
     load: 'loaded',
     focus: 'trips',
-    lookFor: 'Batching lowers trips per order and p95 assignment wait, for a little more distance per trip.',
+    lookFor: 'Batching needs fewer trips and shorter waits, for a little more distance per trip.',
   },
 ]
 
 const SHORT: Record<StrategyName, string> = {
-  naive: 'naive',
-  h3_greedy: 'h3',
-  hungarian_batch: 'optimal',
-  batched: 'batched',
+  naive: 'Naive',
+  h3_greedy: 'H3',
+  hungarian_batch: 'Optimal',
+  batched: 'Batched',
 }
 
 function StrategyPicker({

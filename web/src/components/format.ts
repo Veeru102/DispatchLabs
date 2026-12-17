@@ -18,7 +18,9 @@ export function duration(seconds: number | null | undefined): string {
 export function km(metres: number | null | undefined): string {
   if (metres === null || metres === undefined) return '—'
   if (metres < 1000) return `${Math.round(metres)} m`
-  return `${(metres / 1000).toFixed(2)} km`
+  const k = metres / 1000
+  // Two decimals for short distances, fewer as they grow: digits past the useful ones are noise.
+  return `${k.toFixed(k < 10 ? 2 : k < 1000 ? 1 : 0)} km`
 }
 
 export function percent(fraction: number | null | undefined, places = 1): string {

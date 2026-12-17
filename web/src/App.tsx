@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { api, ApiError } from './api/client'
 import type { CityPreset, LoadPreset, RunBundle, SimulationRequest, StrategyInfo } from './api/types'
+import { Logo } from './components/Icons'
 import { BenchmarksMode } from './modes/BenchmarksMode'
 import { CompareMode } from './modes/CompareMode'
 import { HistoryMode } from './modes/HistoryMode'
@@ -28,8 +29,8 @@ const MODES: Array<{ id: Mode; label: string }> = [
 
 /** Shown in the top bar. Kept short; the full note from the API is the tooltip. */
 const TRAVEL_LABELS: Record<string, string> = {
-  haversine: 'straight-line travel — no road routing',
-  road: 'road-network travel — OpenStreetMap',
+  haversine: 'Straight-line travel',
+  road: 'Road-network travel',
 }
 const TRAVEL_HINTS: Record<string, string> = {
   haversine:
@@ -99,7 +100,7 @@ export function App(): React.JSX.Element {
   if (bootError) {
     return (
       <div className="boot-error">
-        <h1>dispatch-lab</h1>
+        <h1>DispatchLab</h1>
         <p>{bootError}</p>
         <pre>
           source .venv/bin/activate{'\n'}
@@ -114,8 +115,9 @@ export function App(): React.JSX.Element {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <strong>dispatch-lab</strong>
-          <span>routing engine &amp; dispatch simulation</span>
+          <Logo />
+          <strong>DispatchLab</strong>
+          <span>Routing engine · dispatch simulation</span>
         </div>
         <nav className="modes">
           {MODES.map((entry) => (
@@ -129,10 +131,13 @@ export function App(): React.JSX.Element {
             </button>
           ))}
         </nav>
-        {mode !== 'navigate' && (
-        <span className="travel-note" title={bundle?.travel_model.note ?? TRAVEL_HINTS[request.travel_model ?? 'haversine']}>
-          {TRAVEL_LABELS[bundle?.travel_model.kind ?? request.travel_model ?? 'haversine']}
-        </span>
+        {(mode === 'simulate' || mode === 'compare') && (
+          <span
+            className="travel-note"
+            title={bundle?.travel_model.note ?? TRAVEL_HINTS[request.travel_model ?? 'haversine']}
+          >
+            {TRAVEL_LABELS[bundle?.travel_model.kind ?? request.travel_model ?? 'haversine']}
+          </span>
         )}
       </header>
 

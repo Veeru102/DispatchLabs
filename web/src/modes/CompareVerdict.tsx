@@ -114,10 +114,14 @@ export function CompareVerdict(p: {
                 <span className="cv-vals" role="cell">
                   {r.text(r.a)} → <strong>{r.text(r.b)}</strong>
                 </span>
-                <span className={`cv-change ${t}`} role="cell">
+                <span
+                  className={`cv-change ${t}`}
+                  role="cell"
+                  title={t === 'good' ? 'Better for B' : t === 'bad' ? 'Worse for B' : undefined}
+                >
                   {c === null
                     ? '—'
-                    : `${t === 'good' ? '▲ ' : t === 'bad' ? '▼ ' : ''}${c > 0 ? '+' : ''}${c.toFixed(1)}%`}
+                    : `${Math.abs(c) < 0.05 ? '' : c < 0 ? '↓ ' : '↑ '}${c > 0 ? '+' : ''}${c.toFixed(1)}%`}
                 </span>
               </div>
             )
