@@ -26,6 +26,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from dispatch_sim.api.models import ComparisonRequest, SimulationRequest
 from dispatch_sim.api.playground import router as playground_router
 from dispatch_sim.api.presets import presets_payload
+from dispatch_sim.api.published import router as published_router
 from dispatch_sim.api.routing import router as routing_router
 from dispatch_sim.api.service import (
     DEFAULT_RUNS_DIR,
@@ -88,6 +89,7 @@ def validation_error(_request: Request, exc: RequestValidationError) -> JSONResp
 
 app.include_router(routing_router)
 app.include_router(playground_router)
+app.include_router(published_router)
 
 
 @app.get("/api/health")
