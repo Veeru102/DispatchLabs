@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import threading
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -77,8 +78,10 @@ class RouteService:
         self._static: Any = dn.RoutingService(topology, order, weights, mode)
         self._td: Any = dn.TDService(topology, order, mode) if time_dependent else None
         # The routing weights of recent versions, to pick among parallel arcs exactly as the
-        # version that answered would: a route's arcs then cost what it reported.
+        # version that answered would: a route's arcs then cost what it reported. Readers
+        # only ever look one up by key or read `_latest`, both single atomic steps.
         self._weights: OrderedDict[int, np.ndarray] = OrderedDict({1: weights})
+        self._latest = weights
         self._history = history
         self._write = threading.Lock()
 
@@ -95,18 +98,21 @@ class RouteService:
         by_arc = dict(zip(arcs.tolist(), weights.tolist(), strict=True))
         values = np.array([by_arc[int(a)] for a in routing.origin[routed]], dtype=np.uint32)
         with self._write:
-            report: dict[str, Any] = self._static.update(routed.astype(np.uint32), values)
-            current = self._weights[next(reversed(self._weights))].copy()
+            current = self._latest.copy()
             current[routed] = values
-            self._remember(int(report["version"]), current)
+            # Known before the write is visible, so no reader ever gets ahead of it.
+            report: dict[str, Any] = self._publish(
+                current, lambda: self._static.update(routed.astype(np.uint32), values)
+            )
         return report
 
     def set_all_weights(self, routing_weights: np.ndarray) -> dict[str, Any]:
         """Replace every routing arc's weight (a new traffic epoch)."""
         weights = np.ascontiguousarray(routing_weights, dtype=np.uint32)
         with self._write:
-            report: dict[str, Any] = self._static.customize(weights)
-            self._remember(int(report["version"]), weights.copy())
+            report: dict[str, Any] = self._publish(
+                weights.copy(), lambda: self._static.customize(weights)
+            )
         return report
 
     def install_forecast(self, metric: TimeDependentMetric) -> dict[str, Any]:
@@ -118,8 +124,19 @@ class RouteService:
         report: dict[str, Any] = self._td.install(*routing_metric(self.graph, metric))
         return report
 
+    def _publish(self, weights: np.ndarray, write: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+        """Record the weights of the version ``write`` will publish, then write. Called with
+        ``_write`` held, so the version is known in advance and no reader can see it first."""
+        expected = self.version + 1
+        self._remember(expected, weights)
+        report = write()
+        if int(report["version"]) != expected:
+            raise RuntimeError("the native service was written to from outside RouteService")
+        return report
+
     def _remember(self, version: int, weights: np.ndarray) -> None:
         self._weights[version] = weights
+        self._latest = weights
         while len(self._weights) > self._history:
             self._weights.popitem(last=False)
 
@@ -136,7 +153,7 @@ class RouteService:
             raise UnreachableError(f"no route from junction {source} to {target}")
         weights = self._weights.get(int(version))
         if weights is None:  # superseded more than `history` writes ago, mid-query
-            weights = self._weights[next(reversed(self._weights))]
+            weights = self._latest
         arcs = _cheapest_arcs(routing.indptr, routing.heads, weights, np.asarray(nodes))
         origin = routing.origin[arcs]
         return Route(float(cm) / WEIGHT_SCALE, origin[origin >= 0], int(version))

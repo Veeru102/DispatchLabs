@@ -25,6 +25,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from dispatch_sim.api.models import ComparisonRequest, SimulationRequest
 from dispatch_sim.api.presets import presets_payload
+from dispatch_sim.api.routing import router as routing_router
 from dispatch_sim.api.service import (
     DEFAULT_RUNS_DIR,
     STRATEGIES,
@@ -82,6 +83,9 @@ def _json_safe(value: Any) -> Any:
 @app.exception_handler(RequestValidationError)
 def validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
     return JSONResponse(status_code=422, content={"detail": _json_safe(exc.errors())})
+
+
+app.include_router(routing_router)
 
 
 @app.get("/api/health")
