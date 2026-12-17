@@ -108,7 +108,7 @@ export function EnginePanel(p: Props): React.JSX.Element {
   const closeRoad = updates?.changes[0]
   const epoch = updates?.changes.at(-1)
   const sat = published ? saturated(published) : null
-  const history = [...p.service.history].reverse().slice(0, 5)
+  const history = [...p.service.history].reverse().slice(0, 4)
   const timings = trip ? [trip.forecast.query_us, trip.live.query_us, trip.free.query_us, (p.profile?.wall_ms ?? 0) * 1000] : []
   const max = Math.max(1, ...timings)
 
@@ -157,37 +157,7 @@ export function EnginePanel(p: Props): React.JSX.Element {
             </section>
           )}
 
-          <section>
-            <h2>
-              Traffic versions <Live />
-            </h2>
-            <div className="eng-inforce">
-              <span>
-                <b>v{p.service.versions.forecast}</b> forecast
-              </span>
-              <span>
-                <b>v{p.service.versions.live}</b> live
-                {p.service.last.live && <> · {p.service.last.live.what.replace('traffic at ', '')}</>}
-              </span>
-              <span>
-                <b>v{p.service.versions.free}</b> free flow
-              </span>
-            </div>
-            <ol className="eng-writes">
-              {history.map((h) => (
-                <Write key={`${h.service}-${h.version}`} entry={h} />
-              ))}
-            </ol>
-            <p className="eng-caption">
-              Recent writes, newest first, and how long until queries could see each. Every answer names
-              the version it used;{' '}
-              {p.status.mode === 'snapshot'
-                ? 'a write builds the next version beside the current one, so queries never wait for it.'
-                : 'this server uses a reader-writer lock, so queries wait out each write.'}
-            </p>
-          </section>
-
-          <section ref={section}>
+          <section ref={section} className="eng-lock">
             <h2>
               Lock vs snapshot {result && <Live />}
               <button type="button" className="eng-run" onClick={() => void run()} disabled={running}>
@@ -251,6 +221,36 @@ export function EnginePanel(p: Props): React.JSX.Element {
                 </p>
               </>
             )}
+          </section>
+
+          <section>
+            <h2>
+              Traffic versions <Live />
+            </h2>
+            <div className="eng-inforce">
+              <span>
+                <b>v{p.service.versions.forecast}</b> forecast
+              </span>
+              <span>
+                <b>v{p.service.versions.live}</b> live
+                {p.service.last.live && <> · {p.service.last.live.what.replace('traffic at ', '')}</>}
+              </span>
+              <span>
+                <b>v{p.service.versions.free}</b> free flow
+              </span>
+            </div>
+            <ol className="eng-writes">
+              {history.map((h) => (
+                <Write key={`${h.service}-${h.version}`} entry={h} />
+              ))}
+            </ol>
+            <p className="eng-caption">
+              Recent writes, newest first, and how long until queries could see each. Every answer names
+              the version it used;{' '}
+              {p.status.mode === 'snapshot'
+                ? 'a write builds the next version beside the current one, so queries never wait for it.'
+                : 'this server uses a reader-writer lock, so queries wait out each write.'}
+            </p>
           </section>
 
           {published && ours && queryGraph && closeRoad && epoch && updates && (

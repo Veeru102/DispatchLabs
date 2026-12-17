@@ -202,7 +202,7 @@ export function slowColorExpression(epoch: number): unknown[] {
 }
 
 /**
- * MapLibre `line-opacity`: slowed roads strongly; major roads moving freely faintly (green
+ * MapLibre `line-opacity`: slowed roads clearly, though under the routes; major roads moving freely faintly (green
  * still means "moving"); minor ones not at all, so a city of green side streets does not drown
  * the map.
  */
@@ -210,9 +210,9 @@ export function slowOpacityExpression(epoch: number): unknown[] {
   return [
     'case',
     ['>=', ['get', slowProperty(epoch)], SLOW_LEVELS[1]!.from],
-    0.9,
+    0.72,
     ['>=', ['get', 'band'], 2],
-    0.45,
+    0.32,
     0,
   ]
 }

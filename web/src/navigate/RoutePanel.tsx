@@ -1,5 +1,6 @@
 /** The planning view: where, when, the recommended route and what it beats. */
 
+import { PlayIcon, SwapIcon } from '../components/Icons'
 import type { Example, Planner, PlaygroundCity, Profile, Snap, Trip } from './api'
 import { DepartureChart } from './DepartureChart'
 import { benefit, clockLabel, compareTrip, type PlannerRow, signedMinutes, tripLength } from './model'
@@ -160,7 +161,7 @@ export function RoutePanel(p: Props): React.JSX.Element {
         <Place end="A" snap={p.source} name={p.places.source} />
         <Place end="B" snap={p.target} name={p.places.target} />
         <button type="button" className="np-swap" onClick={p.onSwap} disabled={!p.source || !p.target} title="Swap start and destination" aria-label="Swap start and destination">
-          ⇅
+          <SwapIcon />
         </button>
       </section>
 
@@ -194,7 +195,9 @@ export function RoutePanel(p: Props): React.JSX.Element {
           onMouseEnter={() => p.onHighlight('forecast')}
           onMouseLeave={() => p.onHighlight(null)}
         >
-          <div className="np-best-tag">Recommended · plans on the traffic ahead</div>
+          <div className="np-best-tag">
+            <span>Recommended</span> Plans on the traffic ahead
+          </div>
           <div className="np-best-main">
             <div>
               <div className="np-best-time">
@@ -205,7 +208,7 @@ export function RoutePanel(p: Props): React.JSX.Element {
               </div>
             </div>
             <button type="button" className="np-drive" onClick={p.onDrive}>
-              <span aria-hidden>▶</span> Drive it
+              <PlayIcon size={14} /> Drive it
             </button>
           </div>
           <div className={`np-benefit ${why.wins ? 'wins' : ''}`}>
@@ -242,9 +245,8 @@ export function RoutePanel(p: Props): React.JSX.Element {
       )}
 
       <footer className="np-foot">
-        Click the map for directions from or to a point, or to close a road. Traffic is simulated
-        (an evening rush hour); the time-aware planner is given it in advance, so its times are
-        exact. Routes obey one-way streets and turn restrictions.
+        Click the map to set a start or destination, or to close a road. Traffic is a simulated
+        evening rush hour, known in advance to the time-aware planner.
       </footer>
     </aside>
   )

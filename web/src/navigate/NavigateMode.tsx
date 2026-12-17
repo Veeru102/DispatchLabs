@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import type { ClosedRoad, Example, Layer, Overview, Planner, Profile, ServiceState, Snap, Status, Trip } from './api'
 import { playgroundApi } from './api'
-import { ahead, arcAt, positionAt, trail } from './drive'
+import { ahead, arcAt, headingAt, positionAt, trail } from './drive'
 import { DrivePanel } from './DrivePanel'
 import { EnginePanel } from './EnginePanel'
 import { type DriveView, type MapMenu, NavigateMap, type Pin, type RoadHover, type RouteLabel } from './NavigateMap'
@@ -433,7 +433,7 @@ export function NavigateMode({ onOpenBenchmarks }: { onOpenBenchmarks: () => voi
   const driveView = useMemo((): DriveView | null => {
     if (t === undefined || !cars || !arrived) return null
     return {
-      cars: cars.map((c) => ({ planner: c.planner, at: positionAt(c.leg, t).at })),
+      cars: cars.map((c) => ({ planner: c.planner, at: positionAt(c.leg, t).at, heading: headingAt(c.leg, t) })),
       trails: cars.map((c) => ({ planner: c.planner, line: trail(c, t) })),
       ahead: cars.filter((c) => arrived[c.planner] === undefined).map((c) => ({ planner: c.planner, line: ahead(c, t) })),
       ghost: ghost ?? null,

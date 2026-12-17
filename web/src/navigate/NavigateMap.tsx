@@ -79,7 +79,7 @@ export interface RouteLabel {
 }
 
 export interface DriveView {
-  cars: Array<{ planner: 'forecast' | 'live'; at: Position }>
+  cars: Array<{ planner: 'forecast' | 'live'; at: Position; heading: number | null }>
   trails: Array<{ planner: 'forecast' | 'live'; line: Position[] }>
   ahead: Array<{ planner: 'forecast' | 'live'; line: Position[] }>
   /** A plan just abandoned, shown fading. */
@@ -126,6 +126,12 @@ function pinElement(label: string, className: string): HTMLDivElement {
   el.append(shape)
   return el
 }
+
+/** A navigation arrow pointing north, rotated with the car's heading. */
+const CAR_ARROW =
+  '<svg viewBox="0 0 24 24" width="26" height="26"><circle cx="12" cy="12" r="11" fill="#ffffff"/>' +
+  '<circle class="nav-car-disc" cx="12" cy="12" r="9"/>' +
+  '<path d="M12 5.5 16.6 17a.5.5 0 0 1-.72.6L12 15.3l-3.88 2.3a.5.5 0 0 1-.72-.6Z" fill="#ffffff"/></svg>'
 
 function lines(coords: Position[][], planner: string): unknown {
   return {
@@ -290,7 +296,7 @@ export function NavigateMap(props: Props): React.JSX.Element {
         source: 'routes',
         filter: byPlanner('forecast'),
         layout: round,
-        paint: { 'line-color': '#0b57d0', 'line-width': 10 },
+        paint: { 'line-color': '#0b57d0', 'line-width': 11 },
       })
       instance.addLayer({
         id: 'route-forecast',
@@ -298,7 +304,7 @@ export function NavigateMap(props: Props): React.JSX.Element {
         source: 'routes',
         filter: byPlanner('forecast'),
         layout: round,
-        paint: { 'line-color': ROUTE_COLORS.forecast, 'line-width': 6.5 },
+        paint: { 'line-color': ROUTE_COLORS.forecast, 'line-width': 7 },
       })
       // Driving: what is behind each car in grey, what is ahead in its planner's colour.
       instance.addLayer({
@@ -520,11 +526,13 @@ export function NavigateMap(props: Props): React.JSX.Element {
       if (!marker) {
         const el = document.createElement('div')
         el.className = `nav-car nav-car-${car.planner}`
-        marker = new Marker({ element: el }).setLngLat(car.at).addTo(m)
+        el.innerHTML = CAR_ARROW
+        marker = new Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(car.at).addTo(m)
         cars.current.set(car.planner, marker)
       } else {
         marker.setLngLat(car.at)
       }
+      if (car.heading !== null) marker.setRotation(car.heading)
     }
   }, [props.drive?.cars])
 

@@ -208,6 +208,7 @@ export function useDrive({ city, startHour, epochSeconds, onService, onClosures 
         leg: { route: trip[planner].route, depart_s: trip[planner].depart_s },
         driven: [],
         predicted_arrive_s: trip[planner].predicted_arrive_s,
+        promised_s: trip[planner].predicted_arrive_s,
         reroutes: 0,
       }))
       const depart = Math.min(...cars.map((c) => c.leg.depart_s))

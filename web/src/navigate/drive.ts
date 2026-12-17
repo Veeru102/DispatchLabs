@@ -26,6 +26,8 @@ export interface Car {
   driven: Position[]
   /** When the current plan says it will arrive. */
   predicted_arrive_s: number
+  /** When the plan it set off on said it would arrive. */
+  promised_s: number
   reroutes: number
 }
 
@@ -182,6 +184,19 @@ export function updatesBetween(from: number, to: number, epochSeconds: number): 
 }
 
 /** A playback speed (simulated seconds per real second) that drives `seconds` in about 30 s. */
+/** Compass bearing from `a` to `b` in degrees (0 north, 90 east), or null if they coincide. */
+export function bearing(a: Position, b: Position): number | null {
+  const dx = (b[0] - a[0]) * Math.cos((((a[1] + b[1]) / 2) * Math.PI) / 180)
+  const dy = b[1] - a[1]
+  if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) return null
+  return ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360
+}
+
+/** Which way the car faces at `t`: along its road a few seconds either side. */
+export function headingAt(leg: Leg, t: number): number | null {
+  return bearing(positionAt(leg, t - 8).at, positionAt(leg, t + 8).at)
+}
+
 export function niceSpeed(seconds: number): number {
   const options = [30, 60, 120, 240, 480]
   const wanted = seconds / 30

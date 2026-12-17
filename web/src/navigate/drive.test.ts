@@ -6,6 +6,7 @@ import {
   arcAt,
   arcsAhead,
   arrival,
+  bearing,
   type Car,
   kmLeft,
   niceSpeed,
@@ -24,7 +25,7 @@ const route: RouteGeometry = {
   km: 4,
   times: [100, 300, 400],
 }
-const car = (): Car => ({ planner: 'forecast', leg: { route, depart_s: 0 }, driven: [], predicted_arrive_s: 400, reroutes: 0 })
+const car = (): Car => ({ planner: 'forecast', leg: { route, depart_s: 0 }, driven: [], predicted_arrive_s: 400, promised_s: 0, reroutes: 0 })
 
 describe('drive', () => {
   it('finds the arc in progress', () => {
@@ -73,5 +74,12 @@ describe('drive', () => {
     expect(niceSpeed(3900)).toBe(120)
     expect(niceSpeed(600)).toBe(30)
   })
-})
 
+  it('points the car along its road', () => {
+    expect(bearing([0, 0], [0, 1])).toBeCloseTo(0)
+    expect(bearing([0, 0], [1, 0])).toBeCloseTo(90)
+    expect(bearing([0, 0], [0, -1])).toBeCloseTo(180)
+    expect(bearing([0, 0], [-1, 0])).toBeCloseTo(270)
+    expect(bearing([1, 1], [1, 1])).toBeNull()
+  })
+})
