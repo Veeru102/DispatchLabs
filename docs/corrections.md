@@ -212,6 +212,35 @@ fractions, closures included; mutation-tested (the old rule, rounding down, carr
 leftover at the old speed, a closure freezing cars already on the road, setting off early).
 Runs without traffic are byte-identical to before.
 
+## C11. A query could read the hierarchy while traffic rewrote it
+
+Found in Phase 5, before building concurrent serving. `CustomizableCH.customize` rewrites
+the hierarchy's weights in place, and a `CHQuery` over it reads them; both release the GIL,
+and nothing stopped them running at once (two Python threads, or a server's thread pool). A
+query that raced a customization read a mixture of two metrics and returned a distance that
+belonged to no version of the traffic, with no error. The simulation was never affected: it
+is one thread and customizes only between queries.
+
+Measured with `python scripts/reproduce_cch_race.py` (4 reader threads, 10 s, while a writer
+switches every weight between w and exactly 2w, so every right answer is d or 2d): on
+Madison 84.0% of 41.7 million answers were neither, on the metro graph 86.6% of 5.7 million.
+With no writer (`--no-writer`), none.
+
+**Fix.** Concurrent use goes through routing services (`native/src/service.h`, and
+`dispatch_sim/geo/road/service.py` for Python): every query pins one published version of
+the metric, answers entirely from it and reports its number; batches pin once for all their
+entries. Versions are published under a reader-writer lock or as snapshots, measured in
+[`routing_concurrency.md`](routing_concurrency.md). `CHQuery` and `CustomizableCH` keep
+their unsynchronized single-threaded interface, which the simulation uses, and say so.
+
+**Guards.** `native/tests/check_concurrency.cpp` races readers against partial updates, full
+customizations and new forecasts under ThreadSanitizer, checks every answer against Dijkstra
+for the version it reports and requires the readers to have seen the versions change; five
+deliberately broken publication variants each fail it. Through the bindings, Python threads
+racing a writer on Madison get only whole-version answers
+(`tests/integration/test_route_service.py`), and so do concurrent requests to the routing
+endpoints (`tests/integration/test_routing_api.py`).
+
 ## Not fixed: known limitations
 
 - **Turn costs** (a left turn taking longer than going straight) are not modelled, nor are

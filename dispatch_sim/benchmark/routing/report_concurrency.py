@@ -28,6 +28,8 @@ def _us(value: float) -> str:
 
 
 def _ms(value: float) -> str:
+    if value < 0.1:
+        return f"{1e3 * value:.0f} µs"
     return f"{value:.2f} ms" if value < 10 else f"{value:,.0f} ms"
 
 
@@ -63,13 +65,28 @@ def _scaling(results: dict[str, Any]) -> list[str]:
         f"{_cores(results)}.",
         "",
     ]
-    worst = 0.0
+    worst, where, ahead, pairs, repeat = 0.0, "", 0, 0, 0.0
     for g in results["native"]["static"]:
         lock, snap = g["scaling"]["lock"], g["scaling"]["snapshot"]
         one = snap[0]["qps"]
         rows = []
         for a, b in zip(lock, snap, strict=True):
-            worst = max(worst, abs(a["qps"] / b["qps"] - 1))
+            gap = abs(a["qps"] / b["qps"] - 1)
+            if gap > worst:
+                worst, where = gap, f"{a['readers']} readers on {_graph_name(g['graph'])}"
+            ahead += a["qps"] > b["qps"]
+            pairs += 1
+            # The same setting is measured again, with no writes, in §2.
+            for mode, row in (("lock", a), ("snapshot", b)):
+                again = [
+                    r
+                    for r in g["writes"]
+                    if r["scenario"] == "none"
+                    and r["mode"] == mode
+                    and r["readers"] == row["readers"]
+                ]
+                if again:
+                    repeat = max(repeat, abs(again[0]["qps"] / row["qps"] - 1))
             rows.append(
                 [
                     str(a["readers"]),
@@ -97,9 +114,12 @@ def _scaling(results: dict[str, Any]) -> list[str]:
             "",
         ]
     lines += [
-        "With no writer the two modes differ by at most "
-        f"{100 * worst:.0f}% in throughput at any thread count: taking a shared lock and "
-        "copying a shared pointer under a short mutex cost about the same next to a query.",
+        f"With no writer neither mode is consistently faster: the lock is ahead in {ahead} of "
+        f"{pairs} comparisons. The largest gap, {100 * worst:.0f}% at {where}, is "
+        + ("within" if worst <= repeat else "larger than")
+        + " run-to-run noise: the same setting measured again in §2 (no writes) moved by "
+        f"up to {100 * repeat:.0f}%. Taking a shared lock and copying a shared pointer under a "
+        "short mutex cost about the same next to a query.",
         "",
     ]
     return lines
@@ -366,7 +386,7 @@ def _serving(results: dict[str, Any]) -> list[str]:
     native_graph = next((g for g in results["native"]["static"] if g["graph"] == s["graph"]), None)
     one = _by(s["runs"], mode="snapshot", writes=False, clients=s["floor"][0]["clients"])
     floor_one = s["floor"][0]
-    best = max(r["rps"] for r in s["runs"] if r["mode"] == "snapshot")
+    best = max(r["rps"] for r in s["runs"])
     floor_best = max(f["rps"] for f in s["floor"])
     lines = [
         "## 5. End to end, over HTTP",
