@@ -172,10 +172,28 @@ arrival node, a reroute ignoring its road, a closure check ignoring restrictions
 change skipping copies, a wrong only-turn) are each caught. Without a restrictions file the
 routing graph is the original one, and 16 configurations were byte-identical to before.
 
-**Not applied** (counted by the build): restrictions through a `via` way, or with several
-`from` or `to` members (1,788 of Illinois's 24,421 relations; of the 1,321 through a via way,
-79% are U-turns across a divided road's median), restrictions conditional on time (656), and
-those for other vehicles or with cars exempted. The routing benchmarks published before this
+**Via-way restrictions, added in Phase 5.** Phase 4 left out restrictions through a `via`
+way (1,321 of Illinois's relations, 79% of them U-turns across a divided road's median).
+Measured before applying them (`python scripts/measure_via_way_restrictions.py` at commit
+`3ffae81`), routes broke one on 1.8% / 1.7% of trips on Madison by distance, 0.45% / 1.3% on
+the metro graph by distance and 0.65% / 2.3% by travel time, and 0.20% / 0.33% on Illinois +
+Indiana + Wisconsin (dispatch-length / long), above the 0.5% set in advance as worth fixing.
+Each is now matched node by node along its via way to the arc sequences it forbids (the road
+in, the roads along the via way, the road out), and the expansion generalizes from forbidden
+pairs to forbidden sequences: a routing node remembers the longest run of recent roads that
+begins a forbidden sequence. With pairs only it produces exactly the routing graph it did
+before (checked on all three graphs, node numbering included). On the metro graph: 544
+sequences, 217,195 routing nodes (from 215,459). Routes break none of them now: 0 of the
+same 2,300 trips in each of the four configurations above. Sequences that would strand a
+junction are dropped first, before any node restriction near it (3 on the metro graph). Restrictions with several via ways, or ambiguous on the graph, are still counted
+and skipped. Guards: every router agrees with an exhaustive oracle that searches over the
+last few roads driven, on random graphs with via-way and only-style sequences, before and
+after closures; three planted bugs in the expansion (checking pairs only, remembering one
+road, remembering the shortest run) are each caught.
+
+**Not applied** (counted by the build): restrictions with several `via`, `from` or `to`
+members, restrictions conditional on time (656 in Illinois), and those for other vehicles
+or with cars exempted. The routing benchmarks published before this
 fix (`routing_baseline.md`, `routing_native.md`, `routing_dispatch.md`, `routing_traffic.md`)
 were measured without restrictions and have since been regenerated with them. Doing so found
 one more bug, in the benchmark rather than the router: its preprocessing step built and saved
@@ -244,7 +262,7 @@ endpoints (`tests/integration/test_routing_api.py`).
 ## Not fixed: known limitations
 
 - **Turn costs** (a left turn taking longer than going straight) are not modelled, nor are
-  turn restrictions through a via way or conditional on time (C9).
+  turn restrictions with several via ways or conditional on time (C9).
 - **Service roads are excluded as a class**, including the occasional public access road
   that is tagged `service`. That matches osmnx's `drive` network; osmnx's `drive_service`
   would keep them.

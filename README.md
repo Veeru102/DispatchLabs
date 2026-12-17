@@ -186,6 +186,32 @@ on the snapshot and only each leg's route and ETA use the forecast. On real data
 smaller still, because the recorded speeds cover only City arterials. A time-dependent query
 costs over 100× a static one on long trips.
 
+**Concurrent routing.** Phase 5 made the router safe to query from many threads while traffic
+changes it. Before, a query that raced a re-customization could return a distance belonging
+to no version of the traffic: 84-87% of answers in a stress test
+([`docs/corrections.md`](docs/corrections.md), C11). Now every query pins one published
+version of the metric, answers from it alone and reports which version it was. Versions are
+published either under a reader-writer lock or as snapshots, and both were measured
+natively and end to end through FastAPI over HTTP, with every answer checked against its
+version ([`docs/routing_concurrency.md`](docs/routing_concurrency.md)):
+
+| Chicago metro, a traffic epoch every 500 ms | lock | snapshot |
+|---|---:|---:|
+| 10 reader threads: queries per second | 225 k | 199 k |
+| p99.9, corrected for coordinated omission / worst query | 31.1 ms / 32.7 ms | 1.7 ms / 4.2 ms |
+| new traffic visible after (median) | 31 ms | 37 ms |
+| hierarchy memory | 62 MB | 93 MB |
+| over HTTP, 4 clients: p99.9 | 32 ms | 1.82 ms |
+
+Under the lock, a query that arrives during a customization waits for all of it; snapshots
+trade 1.5× memory and a few milliseconds of freshness for a tail that writes do not touch,
+and are the default. Throughput is set by HTTP, not routing: one serving process delivers
+4.3 k routes per second against the core's 244 k queries per second, so the measurements
+argue against optimizing the core further. Phase 5 also added arrive-by queries (the latest
+departure that makes a deadline, by a backward search over each road's inverse travel time),
+`/api/routing` endpoints that serve all of this, and turn restrictions through a via way,
+which 0.2-2.3% of routes had broken (C9).
+
 ## Running it
 
 Requires Python 3.12+.
@@ -235,8 +261,8 @@ routes on it. Dashers and orders are sampled on the graph rather than snapped to
 uniform box over Madison puts a lot of points in the lakes. Map data ©
 [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
 
-Routes obey OpenStreetMap's turn restrictions (no left turn here, straight on only there)
-when the graph has a `data/<city>.turns.npz`, committed for Madison and built for the others
+Routes obey OpenStreetMap's turn restrictions (no left turn here, straight on only there, no
+U-turn through this median crossing) when the graph has a `data/<city>.turns.npz`, committed for Madison and built for the others
 with `python scripts/build_turn_restrictions.py --city <graph>`. Ignoring them had made 3-6%
 of dispatch-length routes on the metro graph include a forbidden turn
 ([`docs/corrections.md`](docs/corrections.md), C9).
@@ -325,7 +351,7 @@ npm --prefix web test               # replay-reconstruction tests (vitest)
 ## Tests
 
 ```bash
-pytest                              # ~850 tests, unit / integration / e2e
+pytest                              # ~930 tests, unit / integration / e2e
 ruff check . && ruff format --check . && mypy
 ```
 
@@ -348,7 +374,7 @@ dispatch_sim/
   engine.py       the event loop; applies assignments, schedules travel
   dashers.py      dasher pool and state machine
   generator.py    Poisson order arrivals
-  geo/            haversine, H3 index, road graph (OSM build + router)
+  geo/            haversine, H3 index, road graph (OSM build + router), concurrent route service
   travel/         TravelModel: haversine, road, traffic
   traffic/        traffic schedules (synthetic, recorded), forecasts, FIFO time-dependent routing
   world.py        where entities are placed: uniform box or road graph
@@ -358,8 +384,9 @@ dispatch_sim/
   metrics/        collector and summary statistics
   benchmark/      harness, suites, report and plot generation
     routing/      routing benchmark: backends, workloads and traces, tables, reports
-  api/            FastAPI server (run, replay, compare, serve the report)
-native/           C++ contraction hierarchies (static and customizable), time-dependent A*, bindings
+  api/            FastAPI server (run, replay, compare, serve the report, routes under live traffic)
+native/           C++ contraction hierarchies (static and customizable), time-dependent A*,
+                  versioned services for concurrent queries, bindings
 web/              React + MapLibre replay UI
 scripts/          entry points
 configs/          example scenarios

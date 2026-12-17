@@ -8,6 +8,7 @@ must fail the benchmark rather than be reported.
 from __future__ import annotations
 
 import importlib.util
+import re
 from pathlib import Path
 from typing import Any
 
@@ -129,3 +130,58 @@ def test_the_http_reference_catches_a_wrong_route() -> None:
     assert reference.cost[1][i] != reference.cost[0][i]
     with pytest.raises(AssertionError):
         reference.check([(i, status, 2, seconds, ns)], {1: 0, 2: 1})
+
+
+# -- the README quotes the current write-up -----------------------------------------------------
+
+DOC = Path("docs/routing_concurrency.md")
+
+
+def _rows(heading: str, prefix: str) -> list[list[str]]:
+    """Rows starting with ``prefix`` in the table under the paragraph starting ``heading``."""
+    lines = DOC.read_text().splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith(heading))
+    out = []
+    for line in lines[start + 1 :]:
+        if line.startswith("**"):
+            break
+        if line.startswith(prefix):
+            out.append([c.strip() for c in line.strip("|").split("|")])
+    return out
+
+
+@pytest.mark.skipif(not DOC.exists(), reason="concurrency report not generated")
+def test_readme_quotes_the_current_concurrency_results() -> None:
+    readme = Path("README.md").read_text()
+    flat = " ".join(readme.split())
+    epoch = "| a traffic epoch every 500 ms | 10 |"
+    readers = {r[2]: r for r in _rows("**Chicago metro: readers.**", epoch)}
+    lock, snap = readers["lock"], readers["snapshot"]
+    assert f"| 10 reader threads: queries per second | {lock[3]} | {snap[3]} |" in readme
+    assert (
+        f"| p99.9, corrected for coordinated omission / worst query | {lock[9]} / {lock[7]} "
+        f"| {snap[9]} / {snap[7]} |" in readme
+    )
+    writer = {r[2]: r for r in _rows("**Chicago metro: the writer.**", epoch)}
+    fresh = {mode: row[6].split(" / ")[0] for mode, row in writer.items()}
+    assert (
+        f"| new traffic visible after (median) | {fresh['lock']} | {fresh['snapshot']} |" in readme
+    )
+    text = DOC.read_text()
+    memory = next(line for line in text.splitlines() if line.startswith("| Chicago metro | "))
+    cells = [c.strip() for c in memory.strip("|").split("|")]
+    assert f"| hierarchy memory | {cells[1]} | {cells[2]} |" in readme
+    http = {
+        line.split("|")[1].strip(): [c.strip() for c in line.strip("|").split("|")]
+        for line in text.splitlines()
+        if line.startswith(("| lock | epochs | 4 |", "| snapshot | epochs | 4 |"))
+    }
+    assert f"| over HTTP, 4 clients: p99.9 | {http['lock'][6]} | {http['snapshot'][6]} |" in readme
+    found = re.search(
+        r"The core answers (\S+ \S+) queries per second .*?one serving process delivers "
+        r"(\S+ \S+?)\.(?:\s|$)",
+        text,
+    )
+    assert found is not None
+    core, served = found.groups()
+    assert f"delivers {served} routes per second against the core's {core} queries" in flat

@@ -12,8 +12,10 @@ DISPATCH_ROUTER=scipy python ...             # force the scipy fallback
 
 Measured results are in [`docs/routing_native.md`](../docs/routing_native.md) (routing),
 [`docs/routing_dispatch.md`](../docs/routing_dispatch.md) (nearest-dasher search, whole runs),
-[`docs/routing_traffic.md`](../docs/routing_traffic.md) (changing weights) and
-[`docs/routing_td.md`](../docs/routing_td.md) (time-dependent routing).
+[`docs/routing_traffic.md`](../docs/routing_traffic.md) (changing weights),
+[`docs/routing_td.md`](../docs/routing_td.md) (time-dependent routing) and
+[`docs/routing_concurrency.md`](../docs/routing_concurrency.md) (many threads while the
+metric changes).
 
 ## What is here
 
@@ -25,11 +27,14 @@ Measured results are in [`docs/routing_native.md`](../docs/routing_native.md) (r
 | `src/nested_dissection.cpp` | metric-independent order by nested dissection (inertial flow, node-split max flow) |
 | `src/cch.cpp` | customizable CH: chordal structure, full customization, partial updates of changed arcs |
 | `src/knn.cpp` | exact k-nearest objects on the road network over a changing object set: network expansion and CH buckets |
-| `src/td.cpp` | time-dependent earliest arrival on a FIFO metric: Dijkstra, A* with CH-Potentials, one-to-many |
+| `src/td.cpp` | time-dependent routing on a FIFO metric: earliest arrival (Dijkstra, A* with CH-Potentials, one-to-many) and latest departure for a deadline (arrive-by) |
+| `src/publish.h` | versioned publication of a metric: a reader-writer lock or snapshots, one interface |
+| `src/service.cpp` | `RoutingService` and `TDService`: queries and batches from any number of threads, each answered from one version it reports, while writes run |
 | `src/dijkstra.h` | point-to-point Dijkstra that stops at the target: the no-preprocessing baseline |
 | `src/heap.h` | indexed 4-ary heap |
 | `src/routingkit_bindings.cpp` | RoutingKit's CH behind the same interface (benchmark only) |
 | `tests/check_ch.cpp` | randomized cross-check of every query against Dijkstra, run under ASan/UBSan |
+| `tests/check_concurrency.cpp` | readers racing writes on both services, run under ThreadSanitizer |
 
 ## Design decisions
 
@@ -139,6 +144,20 @@ cross-check, seed 6).
   overestimating potentials, inflating the A* key, pruning a node that can still reach the
   target, a potential taken only from the target's tree path, and one-to-many stopping at the
   first target are each caught.
+- Arrive-by, on the same graphs: the latest departure for random deadlines against
+  bisection over forward Dijkstra (the latest departure whose earliest arrival makes the
+  deadline), through Dijkstra and A*, and the returned route driven forward must make it.
+  Each arc's inverse exit time is checked directly: leaving at it makes the deadline,
+  a centisecond later does not.
+- `tests/check_concurrency.cpp` (build with `-DDISPATCH_NATIVE_TSAN=ON`): on random grids,
+  four readers issue single queries and two-thread batches while a writer makes 40 partial
+  updates and full customizations (closures included), in both publication modes; every
+  answer must equal Dijkstra under the version it reports, versions must never go backwards
+  for a reader, and the readers must have seen the versions change. The time-dependent
+  service the same, for leave-at and arrive-by, while forecasts replace each other. Clean
+  under ThreadSanitizer. Mutation-tested: a snapshot pin without its mutex, publishing the
+  writer's own hierarchy, a lock-mode writer taking the lock shared, a batch that pins per
+  entry, and a rebind that reads the previous (possibly freed) hierarchy are each caught.
 - `tests/unit/test_native_ch.py`, `tests/unit/test_native_cch.py`: the Python package against
   scipy, on random graphs and on Madison, before and after closures; RoutingKit agreement,
   closures included (our closed marker is above RoutingKit's infinity, and an unclamped one
@@ -165,6 +184,13 @@ cross-check, seed 6).
 - **A CCH is bigger and, on the largest graph, slower to query.** Chordal shortcuts are not
   witness-pruned: 4x the memory of the static hierarchy, and on the three-state graph
   queries about 2x slower (81.8 µs against 40.1 µs p50). On the metro graph they are level.
+- **One writer at a time, and a second hierarchy for snapshots.** Writes are serialized;
+  a snapshot write customizes the writer's private hierarchy and publishes a copy, so the
+  service holds two (1.5× the lock's memory) and a new metric becomes visible a copy later.
+  The lock needs neither, but stops every query for a whole customization
+  ([`docs/routing_concurrency.md`](../docs/routing_concurrency.md)). `CHQuery` over a
+  `CustomizableCH` is still unsynchronized on purpose: the single-threaded simulation uses
+  it directly, and concurrent callers use the services.
 - **Serial build.** Contraction is single-threaded, which is also what keeps it
   byte-deterministic. A parallel build would need independent-set rounds and a check that
   the output is still unique.
