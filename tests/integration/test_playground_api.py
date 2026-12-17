@@ -82,6 +82,9 @@ def test_overview_and_status(client: TestClient) -> None:
     assert status["junctions"] == 6491 and status["turn_restrictions"] > 0
     assert status["mode"] in ("snapshot", "lock") and status["closures"] == []
     assert {e["label"] for e in status["examples"]} == {"Leave at 17:30", "Arrive by 18:30"}
+    graph = RoadGraph.for_city("madison")
+    for e in status["examples"]:
+        assert e["source_at"] == [float(graph.lat[e["source"]]), float(graph.lon[e["source"]])]
     assert client.get("/api/playground/atlantis").status_code == 404
 
 
@@ -106,6 +109,7 @@ def test_leave_at_routes_against_references(client: TestClient, reference: RoadG
             assert r["arrive_s"] == pytest.approx(real)
             assert f["arrive_s"] <= r["arrive_s"] + 1e-9  # nothing beats the forecast's route
         assert trip["live"]["traffic_at_s"] == p.day.starts[epoch]
+        assert trip["service"]["versions"]["live"] >= trip["live"]["version"]
         meaning = p.meaning("live", trip["live"]["version"])
         assert meaning is not None and meaning.epoch == epoch
 
@@ -282,7 +286,7 @@ def test_traffic_layer(client: TestClient) -> None:
     assert slow.max() > 200  # incidents show
     plain = client.get(f"{CITY}/layer", headers={"accept-encoding": "identity"})
     assert plain.json() == body
-    assert gzip.decompress(playground._layer_bytes("madison")) == plain.content
+    assert gzip.decompress(p.layer_gz) == plain.content
 
 
 def test_snap_and_validation(client: TestClient, reference: RoadGraph) -> None:

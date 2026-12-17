@@ -32,7 +32,7 @@ import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from functools import cache, lru_cache
+from functools import cache
 from typing import Any
 
 import numpy as np
@@ -146,6 +146,9 @@ class Playground:
         self.set_epoch(0)
         graph.nearest_node(Location(float(graph.lat[0]), float(graph.lon[0])))  # k-d tree
         self.examples = self._find_examples()
+        # Built now, not on first request: building it holds the GIL for a while, which a
+        # trip query timed meanwhile would report as its own.
+        self.layer_gz = gzip.compress(json.dumps(layer(self), separators=(",", ":")).encode(), 6)
 
     # -- versions ----------------------------------------------------------------------------
 
@@ -420,6 +423,10 @@ class Playground:
                     "arrive_by_s": deadline,
                 }
             )
+        for example in out:
+            for end in ("source", "target"):
+                j = example[end]
+                example[f"{end}_at"] = [float(graph.lat[j]), float(graph.lon[j])]
         return out
 
 
@@ -463,11 +470,6 @@ def layer(p: Playground) -> dict[str, Any]:
         "roads": len(roads),
         **out,
     }
-
-
-@lru_cache(maxsize=4)
-def _layer_bytes(city: str) -> bytes:
-    return gzip.compress(json.dumps(layer(playground(city)), separators=(",", ":")).encode(), 6)
 
 
 # -- lock against snapshot, live -------------------------------------------------------------
@@ -583,7 +585,6 @@ def reset() -> None:
         for p in _playgrounds.values():
             p.pool.shutdown()
         _playgrounds.clear()
-    _layer_bytes.cache_clear()
 
 
 # -- endpoints --------------------------------------------------------------------------------
@@ -639,7 +640,7 @@ def status(city: str) -> dict[str, Any]:
 
 @router.get("/{city}/layer")
 def traffic_layer(city: str, request: Request) -> Response:
-    body = _layer_bytes(city)
+    body = playground(city).layer_gz
     if "gzip" in request.headers.get("accept-encoding", ""):
         return Response(body, media_type="application/json", headers={"content-encoding": "gzip"})
     return Response(gzip.decompress(body), media_type="application/json")
@@ -669,9 +670,11 @@ def trip(
     if source == target:
         raise HTTPException(422, "pick two different places")
     try:
-        return p.trip(source, target, depart_s, arrive_by_s)
+        out = p.trip(source, target, depart_s, arrive_by_s)
     except UnreachableError as exc:
         raise HTTPException(404, str(exc)) from exc
+    out["service"] = {"versions": p.versions, "last": p.last}
+    return out
 
 
 @router.get("/{city}/profile")
