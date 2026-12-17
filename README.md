@@ -7,10 +7,11 @@ network (209k junctions) in about 42 µs, absorbs a change to every road's trave
 there, and serves all of this from many threads while the traffic keeps changing. The
 simulator uses it to compare dispatch strategies on identical, seeded workloads.
 
-[![DispatchLab walkthrough](docs/media/demo.gif)](docs/media/demo.mp4)
+[![DispatchLab walkthrough: the Chicago route planner, a simulated drive with a road closure, live lock-vs-snapshot, and dispatch strategies compared](docs/media/dispatchlab-demo.gif)](docs/media/dispatchlab-demo.mp4)
 
-[75-second walkthrough](docs/media/demo.mp4) (the preview above plays at 2.5× speed). Everything in it
-is the running app. Captions mark each figure as **live** (measured on the server while
+[Full 80-second walkthrough](docs/media/dispatchlab-demo.mp4) (the preview above plays at 1.6× speed). It covers
+the route planner and a simulated drive in Chicago, the live lock-vs-snapshot comparison, and
+two dispatch strategy comparisons. Everything in it is the running app. Captions mark each figure as **live** (measured on the server while
 recording), **published** (from a committed benchmark report) or **simulated** (the traffic
 and the orders).
 
@@ -107,7 +108,7 @@ one-to-all distance field pays for itself.
 
 ## The route planner
 
-![route planner](docs/media/route-planner.jpg)
+![route planner](docs/media/route-planner-chicago.jpg)
 
 Pick two places on the map and a time on a simulated weekday evening (15:00-20:00: rush hour
 and incidents). Three planners route the trip on the engine, and the panel leads with the
